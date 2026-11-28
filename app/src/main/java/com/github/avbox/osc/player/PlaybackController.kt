@@ -210,6 +210,11 @@ class PlaybackController {
         progress.inheritProgressIfNeeded()
     }
 
+    /** 播放接口返回的 position（毫秒），写成开播起始进度。 */
+    fun applyServerPosition(positionMs: Long) {
+        WatchProgressStore.saveServerPosition(progressOwner(), progressKey(), positionMs)
+    }
+
     fun migrateProgressOnLineSwitch() {
         val started = progress.startedProgressKey()
         val key = progressKey()

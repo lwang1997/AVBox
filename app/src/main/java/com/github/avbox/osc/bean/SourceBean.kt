@@ -69,6 +69,13 @@ class SourceBean {
             field = safeString(value)
         }
 
+    /** 配置里的内容类型标记；漫画/美图类源为 "comic"。 */
+    var genre: String? = null
+        get() = safeString(field)
+        set(value) {
+            field = safeString(value)
+        }
+
     var icon: String? = null
         get() = safeString(field)
         set(value) {
@@ -87,6 +94,8 @@ class SourceBean {
     private fun safeString(value: String?): String = value ?: ""
 
     fun isSearchable(): Boolean = searchable != 0
+
+    fun vodStyle(): VodStyle? = VodStyle.parse(style)
 
 
     fun isQuickSearch(): Boolean = quickSearch != 0

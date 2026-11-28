@@ -59,6 +59,7 @@ object KVKeys {
     const val LOG_ENABLED = "log_enabled"
     const val DETAIL_PLAY_FULLSCREEN = "detail_play_fullscreen"
     const val DETAIL_EPISODE_LIST_WIDE = "detail_episode_list_wide"
+    const val PICTURE_READER_VERTICAL = "picture_reader_vertical"
     const val PICTURE_IN_PICTURE_AUTO = "picture_in_picture_auto"
     const val PICTURE_IN_PICTURE_AUTO_DEFAULT = true
     const val AUTO_SWITCH_LINE = "auto_switch_line"

@@ -149,12 +149,32 @@ def playerContent(ru,flag,id,vipFlags):
 
 def liveContent(ru,url):
     result = ru.liveContent(url)
-    return result
+    if isinstance(result, str):
+        return result
+    if result is None:
+        return ""
+    return json.dumps(result,ensure_ascii=False)
 
-def searchContent(ru,key,quick):
-    result = ru.searchContent(key,quick)
+def searchContent(ru,key,quick,pg=None):
+    # pg 为 None 时走旧的两参签名,兼容未实现分页的老脚本
+    if pg is None:
+        result = ru.searchContent(key,quick)
+    else:
+        result = ru.searchContent(key,quick,pg)
     formatJo = json.dumps(result,ensure_ascii=False)
     return formatJo
+
+def isVideoFormat(ru,url):
+    return bool(ru.isVideoFormat(url))
+
+def manualVideoCheck(ru):
+    return bool(ru.manualVideoCheck())
+
+def action(ru,action):
+    result = ru.action(action)
+    if result is None:
+        return ""
+    return result if isinstance(result, str) else json.dumps(result,ensure_ascii=False)
 
 def localProxy(ru,param):
     result = ru.localProxy(str2json(param))

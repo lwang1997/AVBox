@@ -259,6 +259,7 @@
     <string name="common_clear">清空</string>
     <string name="common_loading_more">載入中…</string>
     <string name="common_no_more">沒有更多了</string>
+    <string name="common_load_more">載入更多</string>
     <string name="common_filter">篩選</string>
     <string name="vodcard_search_similar">搜尋相似內容</string>
 
@@ -856,4 +857,10 @@
     <string name="settings_download_auto_resume">啟動時自動恢復</string>
     <string name="settings_download_notify">完成時提醒</string>
     <string name="player_download_current">下載本集</string>
+    <string name="picture_reader_chapters">目錄</string>
+    <string name="picture_reader_prev_chapter">上一章</string>
+    <string name="picture_reader_next_chapter">下一章</string>
+    <string name="picture_reader_mode_vertical">條漫</string>
+    <string name="picture_reader_mode_paged">翻頁</string>
+    <string name="picture_reader_failed">圖片載入失敗</string>
 </resources>

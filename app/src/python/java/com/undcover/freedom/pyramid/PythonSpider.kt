@@ -275,10 +275,14 @@ class PythonSpider : Spider {
     }
 
     override fun searchContent(key: String?, quick: Boolean): String {
-        if (PyLog.isNetworkLogEnabled()) PyLog.nw("searchContent-$name", paramLog(key, quick))
-        val po = requireNotNull(app).callAttr("searchContent", pySpider, key, quick)
+        return searchContent(key, quick, null)
+    }
+
+    override fun searchContent(key: String?, quick: Boolean, pg: String?): String {
+        if (PyLog.isNetworkLogEnabled()) PyLog.nw("searchContent-$name", paramLog(key, quick, pg))
+        val po = requireNotNull(app).callAttr("searchContent", pySpider, key, quick, pg)
         val rsp = po.toString()
-        logPyResp("searchContent", "key=$key", rsp)
+        logPyResp("searchContent", "key=$key pg=${pg ?: "1"}", rsp)
         PyLog.nw("searchContent-$name", rsp)
         return rsp
     }
@@ -302,11 +306,33 @@ class PythonSpider : Spider {
     }
 
     override fun isVideoFormat(url: String?): Boolean {
-        return false
+        if (pySpider == null) return false
+        return try {
+            requireNotNull(app).callAttr("isVideoFormat", pySpider, url).toBoolean()
+        } catch (e: Exception) {
+            AppLog.d("PyLoader", "python isVideoFormat failed: " + e.message)
+            false
+        }
     }
 
     override fun manualVideoCheck(): Boolean {
-        return false
+        if (pySpider == null) return false
+        return try {
+            requireNotNull(app).callAttr("manualVideoCheck", pySpider).toBoolean()
+        } catch (e: Exception) {
+            AppLog.d("PyLoader", "python manualVideoCheck failed: " + e.message)
+            false
+        }
+    }
+
+    override fun action(action: String): String? {
+        if (pySpider == null) return null
+        return try {
+            requireNotNull(app).callAttr("action", pySpider, action).toString()
+        } catch (e: Exception) {
+            AppLog.e("PyLoader", e)
+            null
+        }
     }
 
     override fun destroy() {

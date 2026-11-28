@@ -8,6 +8,7 @@ import com.github.avbox.osc.bean.AbsXml
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.bean.TmdbPosterCache
+import com.github.avbox.osc.bean.VodStyle
 import com.github.avbox.osc.data.AppGraph
 import com.github.avbox.osc.sourcedata.SourceViewModel
 import com.github.avbox.osc.ui.components.toVodInfo
@@ -62,6 +63,9 @@ class PartitionListViewModel : ViewModel(), TmdbPosterCache {
         private set
 
     private var sourceKey: String? = null
+
+    /** 站点级 style，仅在 Vod/Class 都没给样式时兜底。 */
+    fun sourceStyle(): VodStyle? = ApiConfig.get().getSource(sourceKey)?.vodStyle()
     private val scope = viewModelScope
     private val nav = PartitionNavStack()
 

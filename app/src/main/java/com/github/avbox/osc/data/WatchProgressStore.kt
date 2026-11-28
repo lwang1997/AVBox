@@ -120,6 +120,24 @@ object WatchProgressStore {
         }
     }
 
+    /** 爬虫 play result 的 position：只在比本地记录更靠后时覆盖，供开播读取。 */
+    @JvmStatic
+    fun saveServerPosition(owner: String?, progressKey: String?, positionMs: Long) {
+        if (progressKey.isNullOrEmpty() || positionMs <= 0) return
+        if (HistoryHelper.isIncognito() || isDiscarded(progressKey)) return
+        submit {
+            val existing = cache.get(md5(progressKey))
+            val current = when (existing) {
+                is Long -> existing
+                is String -> existing.toLongOrNull() ?: 0L
+                else -> 0L
+            }
+            if (positionMs <= current) return@submit
+            cache.save(md5(progressKey), positionMs)
+            remember(owner, progressKey)
+        }
+    }
+
     @JvmStatic
     fun inherit(owner: String?, fromKey: String?, toKey: String?, positionMs: Long) {
         if (fromKey.isNullOrEmpty() || toKey.isNullOrEmpty()) return

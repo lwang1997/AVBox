@@ -58,9 +58,12 @@ import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.ProvideTmdbPosterLookup
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
+import com.github.avbox.osc.bean.VodStyle
 import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardMenu
 import com.github.avbox.osc.ui.components.VodCardStyle
+import com.github.avbox.osc.ui.components.cardAspectRatio
+import com.github.avbox.osc.ui.components.cardLayout
 import com.github.avbox.osc.ui.components.glassTopBarSurface
 import com.github.avbox.osc.ui.components.rememberVodCardMenuState
 import com.github.avbox.osc.ui.WindowSize
@@ -252,6 +255,7 @@ private fun PartitionListScreen(mode: String, videosJson: String?, onBack: () ->
                     onCardLongClick = { video -> vodMenu.show(video) },
                     onLoadMore = {},
                     topPadding = topPad - 20.dp,
+                    pageStyle = searchVideos.firstOrNull()?.style,
                 )
             }
 
@@ -285,6 +289,8 @@ private fun PartitionListScreen(mode: String, videosJson: String?, onBack: () ->
                     enableLoadMore = true,
                     topPadding = topPad - 20.dp,
                     resetKey = level,
+                    pageStyle = ui.videos.firstOrNull()?.style ?: vm.sort?.style() ?: vm.sourceStyle(),
+                    folderList = vm.sort?.isFolderClass() == true,
                 )
             }
         }
@@ -338,11 +344,15 @@ private fun VideoGrid(
     enableLoadMore: Boolean = false,
     topPadding: Dp = 0.dp,
     resetKey: Any? = null,
+    pageStyle: VodStyle? = null,
+    folderList: Boolean = false,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
     val gridColumns = WindowSize.gridColumns(
         availableWidthDp = (maxWidth - 32.dp).value.toInt(),
         minColumns = 3,
+        style = pageStyle,
+        folderList = folderList,
     )
     val gridState = rememberLazyGridState()
     LaunchedEffect(resetKey) {
@@ -361,7 +371,8 @@ private fun VideoGrid(
                 video = video,
                 onClick = { onCardClick(video) },
                 onLongClick = { onCardLongClick(video) },
-                style = VodCardStyle.Stacked,
+                style = if (folderList) VodCardStyle.List else pageStyle.cardLayout(),
+                aspectRatio = pageStyle.cardAspectRatio(),
             )
         }
         if (enableLoadMore) {

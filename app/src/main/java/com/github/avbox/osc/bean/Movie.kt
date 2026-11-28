@@ -4,6 +4,7 @@ import com.thoughtworks.xstream.annotations.XStreamAlias
 import com.thoughtworks.xstream.annotations.XStreamAsAttribute
 import com.thoughtworks.xstream.annotations.XStreamConverter
 import com.thoughtworks.xstream.annotations.XStreamImplicit
+import com.thoughtworks.xstream.annotations.XStreamOmitField
 import com.thoughtworks.xstream.converters.extended.ToAttributedValueConverter
 import java.io.Serializable
 
@@ -101,6 +102,15 @@ class Movie : Serializable {
         @JvmField
         @XStreamAlias("action")
         var action: String? = null
+
+        /** 官方契约的 vod_player："pics"/"画" 表示图片阅读，不走视频播放器。 */
+        @JvmField
+        @XStreamAlias("player")
+        var player: String? = null
+
+        @JvmField
+        @XStreamOmitField
+        var style: VodStyle? = null
 
         @XStreamAlias("dl")
         class UrlBean : Serializable {

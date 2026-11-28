@@ -32,6 +32,7 @@ data class VodInfo(
     val sourceUnavailable: Boolean = false,
     val updateTime: Long = 0,
     val playerCfg: String = "",
+    val player: String? = null,
     val reverseSort: Boolean = false,
 ) : Serializable {
 
@@ -94,6 +95,7 @@ data class VodInfo(
                 actor = video.actor,
                 director = video.director,
                 des = video.des,
+                player = video.player,
                 seriesFlags = flags,
                 seriesMap = map,
             )

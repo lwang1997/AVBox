@@ -29,6 +29,19 @@ class SearchLoader(
         getSearch(sourceKey, wd, searchToken, searchResult)
     }
 
+    suspend fun getSearch(sourceKey: String?, wd: String?, searchToken: String?, page: String?) {
+        val sourceBean = ApiConfig.get().getSource(sourceKey)
+        if (sourceBean == null) {
+            resultParser.postEmptySearchResult(searchResult, sourceKey, searchToken)
+            return
+        }
+        if (sourceBean.type == 3) {
+            searchFromSpider(sourceBean, wd, searchResult, searchToken, page)
+            return
+        }
+        getSearch(sourceKey, wd, searchToken, searchResult)
+    }
+
     private suspend fun getSearch(sourceKey: String?, wd: String?, searchToken: String?, result: SourceChannel<AbsXml?>) {
         val sourceBean = ApiConfig.get().getSource(sourceKey)
         if (sourceBean == null) {
@@ -37,7 +50,7 @@ class SearchLoader(
         }
         val type = sourceBean.type
         if (type == 3) {
-            searchFromSpider(sourceBean, wd, result, searchToken)
+            searchFromSpider(sourceBean, wd, result, searchToken, null)
         } else if (type == 0 || type == 1) {
             searchFromApi(sourceBean, wd, result, searchToken)
         } else if (type == 4) {
@@ -47,13 +60,13 @@ class SearchLoader(
         }
     }
 
-    private suspend fun searchFromSpider(sourceBean: SourceBean, wd: String?, result: SourceChannel<AbsXml?>, searchToken: String?) {
+    private suspend fun searchFromSpider(sourceBean: SourceBean, wd: String?, result: SourceChannel<AbsXml?>, searchToken: String?, page: String?) {
         try {
             val search = withContext(Dispatchers.IO) {
                 val spider = ApiConfig.get().getCSP(sourceBean)
                 // 搜索无结果是正常情况，只有异常/超时才记为异常
                 SiteHealthChecker.track(sourceBean.key, spider, emptyIsBad = false) {
-                    spider.searchContent(wd, false)
+                    if (page.isNullOrEmpty()) spider.searchContent(wd, false) else spider.searchContent(wd, false, page)
                 }
             }
             withContext(Dispatchers.IO) {

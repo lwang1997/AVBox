@@ -190,15 +190,31 @@ class AbsJson : Serializable {
         var vod_year: String? = null
         @JvmField
         var action: String? = null
+        @JvmField
+        var vod_player: String? = null
 
         @JvmField
         var cate: JsonElement? = null
+
+        @JvmField
+        var style: VodStyle? = null
+
+        @JvmField
+        var land: Int? = null
+
+        @JvmField
+        var circle: Int? = null
+
+        @JvmField
+        var ratio: Float? = null
 
         fun toXmlVideo(): Movie.Video {
             val video = Movie.Video()
             video.tag = vod_tag
             if (video.tag.isNullOrEmpty() && cate?.isJsonNull == false) video.tag = "folder"
             video.action = action
+            video.player = vod_player
+            video.style = style ?: VodStyle.from(land ?: 0, circle ?: 0, ratio ?: 0f)
             video.last = vod_time
             video.id = vod_id
             video.tid = try {

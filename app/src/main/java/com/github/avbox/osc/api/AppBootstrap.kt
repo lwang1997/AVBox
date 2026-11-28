@@ -1,5 +1,8 @@
 package com.github.avbox.osc.api
 
+import android.content.Intent
+import android.os.Handler
+import android.os.Looper
 import android.widget.Toast
 import com.github.catvod.Proxy
 import com.github.avbox.osc.api.ApiConfig
@@ -8,6 +11,7 @@ import com.github.avbox.osc.base.App
 import com.github.avbox.osc.data.CurrentSubscription
 import com.github.avbox.osc.data.PlaybackPorts
 import com.github.avbox.osc.io.FileUtils
+import com.github.avbox.osc.player.PlaybackService
 import com.github.avbox.osc.server.ControlManager
 import com.github.avbox.osc.server.ServerQueryPort
 import com.github.avbox.osc.server.ServerQueryPorts
@@ -15,6 +19,7 @@ import com.github.avbox.osc.boot.BootGuard
 import com.github.avbox.osc.util.KVKeys
 
 import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.MD5
 import com.github.avbox.osc.util.Probe
@@ -57,6 +62,34 @@ object AppBootstrap {
 
             override fun proxyLocal(params: MutableMap<String, String>): Array<Any?>? =
                 ApiConfig.get().proxyLocal(params)
+
+            override fun refreshDanmaku(path: String?): Boolean {
+                val url = path.orEmpty()
+                if (url.isEmpty()) return false
+                val controller = PlaybackService.peek()?.controller() ?: return false
+                Handler(Looper.getMainLooper()).post {
+                    controller.viewBridge()?.checkDanmu(url, null)
+                }
+                return true
+            }
+
+            override fun pushUrl(url: String?): Boolean {
+                val raw = url.orEmpty()
+                if (raw.isEmpty()) return false
+                val context = AppContextHolder.context() ?: return false
+                Handler(Looper.getMainLooper()).post {
+                    // 用类名字符串启动，避免 api -> ui 的新包级依赖。
+                    val intent = Intent().setClassName(context, "com.github.avbox.osc.ui.DetailActivity").apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        putExtra("id", "push://" + java.net.URLEncoder.encode(raw, "UTF-8"))
+                        putExtra("sourceKey", "")
+                        putExtra("title", "")
+                        putExtra("picture", "")
+                    }
+                    context.startActivity(intent)
+                }
+                return true
+            }
         }
         ControlManager.onProxyPortReady = { Proxy.set(it) }
         val startedPort = ControlManager.get().startedPort()

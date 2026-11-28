@@ -48,6 +48,9 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         val state: ResultState,
         val videos: List<Movie.Video>,
         val arrivedAt: Int = Int.MAX_VALUE,
+        val page: Int = 1,
+        val hasMore: Boolean = false,
+        val loadingMore: Boolean = false,
     )
 
     private val _results = MutableStateFlow<List<SourceResult>>(emptyList())
@@ -103,6 +106,7 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
     private var semaphorePermits = SearchSettingsState.config.searchThreads
     private var semaphore = Semaphore(semaphorePermits)
     private val pendingSources = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
+    private val moreSources = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val scope = viewModelScope
     private val searchCaller = SourceViewModel()
 
@@ -259,6 +263,7 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
             entry.value.complete(Unit)
         }
         pendingSources.clear()
+        moreSources.clear()
         val home = ApiConfig.get().homeSourceBean()
         val picked = SearchSourcesState.state.value.pickedKeys
         val sources = ApiConfig.get().getSourceBeanList()
@@ -301,18 +306,51 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         val myToken = token
         if (data.searchToken != myToken.toString()) return
         val sourceKey = data.sourceKey ?: return
-        if (_results.value.none { it.sourceKey == sourceKey }) return
-        pendingSources.remove(sourceKey)?.complete(Unit)
+        val index = _results.value.indexOfFirst { it.sourceKey == sourceKey }
+        if (index < 0) return
         val videos = data.movie?.videoList.orEmpty()
             .filter { !_exactMatch.value || SearchSettings.isExactMatch(it.name, _searchedTitle.value) }
             .sortedByDescending { it.name?.trim() == _searchedTitle.value }
-        updateResult(sourceKey, videos)
+        val page = data.movie?.page ?: 1
+        val pageCount = data.movie?.pagecount ?: 0
+        val total = data.movie?.recordcount ?: 0
+        if (moreSources.remove(sourceKey)) {
+            val old = _results.value[index]
+            val merged = old.videos + videos
+            val hasMore = pageCount > page || (total > 0 && total > merged.size)
+            _results.value = _results.value.toMutableList().also {
+                it[index] = old.copy(videos = merged, page = page, hasMore = hasMore, loadingMore = false)
+            }
+            return
+        }
+        pendingSources.remove(sourceKey)?.complete(Unit)
+        updateResult(sourceKey, videos, page, pageCount > page || (total > 0 && total > videos.size))
     }
 
-    private fun updateResult(sourceKey: String, videos: List<Movie.Video>) {
+    /** 搜索结果按源翻页：把下一页追加到该源的结果里。 */
+    fun loadMore(sourceKey: String) {
+        val result = _results.value.firstOrNull { it.sourceKey == sourceKey } ?: return
+        if (result.state != ResultState.Done || result.loadingMore || !result.hasMore) return
+        if (!moreSources.add(sourceKey)) return
+        updateLoadingMore(sourceKey, true)
+        val myToken = token
+        searchCaller.getSearch(sourceKey, _searchedTitle.value, myToken.toString(), (result.page + 1).toString())
+        scope.launch {
+            kotlinx.coroutines.delay(SEARCH_TIMEOUT_MS)
+            if (moreSources.remove(sourceKey) && myToken == token) updateLoadingMore(sourceKey, false)
+        }
+    }
+
+    private fun updateLoadingMore(sourceKey: String, loading: Boolean) {
+        _results.value = _results.value.map {
+            if (it.sourceKey == sourceKey) it.copy(loadingMore = loading) else it
+        }
+    }
+
+    private fun updateResult(sourceKey: String, videos: List<Movie.Video>, page: Int, hasMore: Boolean) {
         _results.value = _results.value.map {
             if (it.sourceKey == sourceKey) {
-                SourceResult(sourceKey, it.sourceName, ResultState.Done, videos, ++arriveSeq)
+                SourceResult(sourceKey, it.sourceName, ResultState.Done, videos, ++arriveSeq, page, hasMore)
             } else {
                 it
             }

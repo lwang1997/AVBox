@@ -37,9 +37,11 @@ import com.github.avbox.osc.sourcedata.Thunder
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -55,7 +57,10 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import com.github.avbox.osc.ui.components.toVodInfo
+
+private const val PICTURE_FETCH_TIMEOUT_MS = 10_000L
 
 class DetailViewModel : ViewModel(), TmdbPosterCache {
 
@@ -97,6 +102,12 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     val exitingFullscreen = _exitingFullscreen.asStateFlow()
     private val _playSignal = MutableStateFlow(0)
     val playSignal = _playSignal.asStateFlow()
+
+    /** 图片类内容，交给 Activity 打开内置漫画阅读器。 */
+    private val _pictureOpen = MutableSharedFlow<PictureSession>(extraBufferCapacity = 1)
+    val pictureOpen: SharedFlow<PictureSession> = _pictureOpen.asSharedFlow()
+
+    private var pictureRequestToken = 0
     private val _collected = MutableStateFlow(false)
     val collected = _collected.asStateFlow()
     private val _follow = MutableStateFlow<VodFollow?>(null)
@@ -564,9 +575,73 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
 
     internal fun applyPlaybackEntry(entry: DetailPlaybackEntry, resumable: Boolean = false) {
         val plan = DetailPlaybackPolicy.plan(entry, resumable)
+        if (plan.startPlayback && isPictureVod()) {
+            openPictureContent()
+            return
+        }
         // 详情页播放设置：直接全屏（默认，保持原行为）/ 留在小窗（跳过自动全屏，手动全屏不受影响）
         if (plan.enterFullScreen && PlaybackSettingsState.config.detailPlayFullscreen) enterFullscreen()
         if (plan.startPlayback) _playSignal.value += 1
+    }
+
+    private fun isPictureVod(): Boolean {
+        val player = vodInfo?.player?.trim()?.lowercase(Locale.ROOT)
+        if (player == "pics" || player == "pic" || player == "画" || player?.contains("picture") == true) {
+            return true
+        }
+        // 部分漫画源（如 动漫啦）不声明 vod_player，只能按站点配置兜底识别。
+        val source = vodInfo?.sourceKey?.let { ApiConfig.get().getSource(it) }
+        if (source?.genre.equals("comic", ignoreCase = true)) return true
+        return source?.name.orEmpty().contains("漫画")
+    }
+
+    /**
+     * 图片类内容不走视频播放器：
+     * - pics:// 简单模式：解析 playerContent 后打开内置图片阅读页；
+     * - WebView 模式：插件已在 detailContent 阶段弹出自己的阅读器，这里只消费掉播放请求，避免先黑屏起播放器。
+     */
+    private fun openPictureContent() {
+        val info = vodInfo ?: return
+        val series = info.seriesMap?.get(info.playFlag)?.getOrNull(info.playIndex) ?: return
+        val seriesUrl = series.url ?: return
+        val token = ++pictureRequestToken
+        val progressKey = (info.sourceKey ?: "") + info.id + info.playFlag + info.playIndex + (series.name ?: "")
+        val subtitleKey = info.sourceKey.toString() + "-" + info.id + "-" + info.playFlag + "-" + info.playIndex + "-" + (series.name ?: "") + "-subt"
+        viewModelScope.launch {
+            val caller = SourceViewModel()
+            val result = try {
+                withTimeoutOrNull(PICTURE_FETCH_TIMEOUT_MS) {
+                    val pending = async { caller.playResult.flow.first { it != null } }
+                    caller.getPlay(info.sourceKey, info.playFlag, progressKey, seriesUrl, subtitleKey)
+                    pending.await()
+                }
+            } finally {
+                caller.cancelPlayRequest()
+            }
+            if (token != pictureRequestToken) return@launch
+            val data = result ?: return@launch
+            val raw = data.opt("url")
+            val resolved = if (raw is org.json.JSONArray) raw.optString(0, "") else raw?.toString().orEmpty()
+            val full = data.optString("playUrl", "") + resolved
+            if (full.startsWith("pics://")) {
+                val images = full.removePrefix("pics://").split("&&").map { it.trim() }.filter { it.isNotEmpty() }
+                val chapters = info.seriesMap?.get(info.playFlag).orEmpty()
+                    .map { PictureChapter(it.name.orEmpty(), it.url.orEmpty()) }
+                _pictureOpen.tryEmit(
+                    PictureSession(
+                        sourceKey = info.sourceKey,
+                        vodId = info.id,
+                        title = info.name.orEmpty(),
+                        flag = info.playFlag,
+                        chapters = chapters,
+                        chapterIndex = info.playIndex,
+                        images = images,
+                    ),
+                )
+            } else {
+                AppLog.i("echo-pic webview placeholder, reader owns ui")
+            }
+        }
     }
 
     private fun enterFullscreen() {

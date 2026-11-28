@@ -116,6 +116,10 @@ class SourceViewModel : ViewModel() {
         requestScope.launch(searchChain) { searchLoader.getSearch(sourceKey, wd, searchToken) }
     }
 
+    fun getSearch(sourceKey: String?, wd: String?, searchToken: String?, page: String?) {
+        requestScope.launch(searchChain) { searchLoader.getSearch(sourceKey, wd, searchToken, page) }
+    }
+
     fun cancelSearch() {
         searchChain.cancel()
         searchChain = SupervisorJob(rootJob)

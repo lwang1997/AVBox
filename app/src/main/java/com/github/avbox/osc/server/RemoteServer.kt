@@ -121,6 +121,19 @@ class RemoteServer(port: Int, context: Context) : NanoHTTPD(port) {
     private fun nanoStatus(code: Int): NanoHTTPD.Response.Status =
         NanoHTTPD.Response.Status.lookup(code) ?: NanoHTTPD.Response.Status.INTERNAL_ERROR
 
+    /** 爬虫侧 /action：refresh(danmaku)、push；其余动作按 FongMi 语义返回 OK。 */
+    private fun handleAction(params: Map<String, String>): NanoHTTPD.Response {
+        val action = params["do"]
+        AppLog.i("echo-action do=" + action.orEmpty())
+        when (action) {
+            "refresh" -> if ("danmaku" == params["type"]) {
+                ServerQueryPorts.ports?.refreshDanmaku(params["path"])
+            }
+            "push" -> ServerQueryPorts.ports?.pushUrl(params["url"])
+        }
+        return NanoHTTPD.newFixedLengthResponse(NanoHTTPD.Response.Status.OK, NanoHTTPD.MIME_PLAINTEXT, "OK")
+    }
+
     private class ProxyBodyStream(private val delegate: InputStream, private val url: String?) : InputStream() {
 
         private var count = 0
@@ -161,6 +174,9 @@ class RemoteServer(port: Int, context: Context) : NanoHTTPD(port) {
                 fileName = fileName.substring(0, fileName.indexOf('?'))
             }
             if (session.method == NanoHTTPD.Method.GET) {
+                if (fileName == "/action" || fileName.startsWith("/action/")) {
+                    return handleAction(session.parms)
+                }
                 if (isProxyRequest(fileName, session.parms)) {
                     return handleProxy(session)
                 }
@@ -248,6 +264,9 @@ class RemoteServer(port: Int, context: Context) : NanoHTTPD(port) {
                     return createPlainTextResponse(NanoHTTPD.Response.Status.INTERNAL_ERROR, "SERVER INTERNAL ERROR: IOException: " + ioExc.message)
                 } catch (rex: NanoHTTPD.ResponseException) {
                     return createPlainTextResponse(rex.status, rex.message)
+                }
+                if (fileName == "/action" || fileName.startsWith("/action/")) {
+                    return handleAction(session.parms)
                 }
                 for (process in postRequestList) {
                     if (process.isRequest(session, fileName)) {

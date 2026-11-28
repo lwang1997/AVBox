@@ -190,6 +190,7 @@ fun SearchScreen(vm: SearchViewModel = rememberSearchViewModel()) {
                         context.openVodCardOrDetail(it)
                     },
                     onCardLongClick = { vodMenu.show(it) },
+                    onLoadMore = vm::loadMore,
                 )
             }
         }
@@ -226,6 +227,7 @@ private fun SearchResultsContent(
     topPad: Dp,
     onCardClick: (Movie.Video) -> Unit,
     onCardLongClick: (Movie.Video) -> Unit,
+    onLoadMore: (String) -> Unit,
 ) {
     val hits = SearchHits.sources(results)
     if (hits.isEmpty() && !running) {
@@ -267,6 +269,7 @@ private fun SearchResultsContent(
                     listState = railResultState,
                     onCardClick = onCardClick,
                     onCardLongClick = onCardLongClick,
+                    onLoadMore = onLoadMore,
                 )
             }
         } else {
@@ -280,6 +283,7 @@ private fun SearchResultsContent(
                     topPad = topPad,
                     onCardClick = onCardClick,
                     onCardLongClick = onCardLongClick,
+                    onLoadMore = onLoadMore,
                 )
             }
         }

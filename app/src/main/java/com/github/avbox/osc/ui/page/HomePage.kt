@@ -112,6 +112,7 @@ import com.github.avbox.osc.ui.components.SkeletonBox
 import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardMenu
 import com.github.avbox.osc.ui.components.VodCardStyle
+import com.github.avbox.osc.ui.components.cardAspectRatio
 import com.github.avbox.osc.ui.components.clearFocusOnDrag
 import com.github.avbox.osc.ui.components.glassTopBarSurface
 import com.github.avbox.osc.ui.components.heroSpotlightHeight
@@ -750,6 +751,7 @@ private fun PartitionSection(
                         onLongClick = { onCardLongClick(video) },
                         modifier = Modifier.width(cardWidth),
                         style = VodCardStyle.Stacked,
+                        aspectRatio = videos.firstOrNull()?.style.cardAspectRatio() ?: (2f / 3f),
                     )
                 }
                 item(key = "more_$title") {

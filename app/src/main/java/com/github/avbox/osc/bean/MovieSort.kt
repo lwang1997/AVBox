@@ -36,6 +36,19 @@ class MovieSort : Serializable {
         @JvmField
         var flag: String? = null
 
+        @JvmField
+        var land: Int? = null
+
+        @JvmField
+        var circle: Int? = null
+
+        @JvmField
+        var ratio: Float? = null
+
+        fun style(): VodStyle? = VodStyle.from(land ?: 0, circle ?: 0, ratio ?: 0f)
+
+        fun isFolderClass(): Boolean = flag == "1"
+
         constructor(id: String?, name: String?) : this() {
             this.id = id
             this.name = name

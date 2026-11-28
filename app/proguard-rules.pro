@@ -118,6 +118,7 @@
 }
 -keep class fi.iki.elonen.** { *; }
 
+-keep class com.fongmi.android.tv.ui.activity.WebActivity { *; }
 -keep public class com.undcover.freedom.pyramid.** { *; }
 -dontwarn com.undcover.freedom.pyramid.**
 -keep public class com.chaquo.python.** { *; }

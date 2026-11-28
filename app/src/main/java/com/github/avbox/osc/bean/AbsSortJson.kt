@@ -29,6 +29,9 @@ class AbsSortJson : Serializable {
             sortData.id = item.type_id
             sortData.name = item.type_name
             sortData.flag = item.type_flag
+            sortData.land = item.land
+            sortData.circle = item.circle
+            sortData.ratio = item.ratio
             movieSort.sortList?.add(sortData)
         }
         val vods = list
@@ -56,5 +59,11 @@ class AbsSortJson : Serializable {
         var type_name: String? = null
         @JvmField
         var type_flag: String? = null
+        @JvmField
+        var land: Int? = null
+        @JvmField
+        var circle: Int? = null
+        @JvmField
+        var ratio: Float? = null
     }
 }

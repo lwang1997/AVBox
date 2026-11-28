@@ -23,6 +23,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.DownloadKind
 import com.github.avbox.osc.bean.DownloadRequest
@@ -179,6 +180,11 @@ class DetailActivity : BaseActivity(), PageHost {
                 SheetHostScaffold {
                     DetailScreen(activity = this, vm = vm)
                 }
+            }
+        }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                vm.pictureOpen.collect { session -> PictureActivity.start(this@DetailActivity, session) }
             }
         }
     }

@@ -68,6 +68,8 @@ import com.github.avbox.osc.ui.components.FilterSheet
 import com.github.avbox.osc.ui.components.SkeletonBox
 import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardStyle
+import com.github.avbox.osc.ui.components.cardAspectRatio
+import com.github.avbox.osc.ui.components.cardLayout
 import com.kyant.capsule.ContinuousCapsule
 import kotlinx.coroutines.flow.first
 
@@ -151,10 +153,15 @@ fun HomeGridLayout(
             val tabPartition = partitions.firstOrNull { it.sort.id == tabId }
             val tabSort = tabPartition?.sort ?: sorts.firstOrNull { it.id == tabId }
             val tabGridState = gridStates.getOrPut(tabId) { LazyGridState() }
+            val tabVideos = tabPartition?.videos.orEmpty()
+            val tabStyle = tabVideos.firstOrNull()?.style ?: tabSort?.style() ?: sourceKey?.vodStyle()
+            val folderList = tabSort?.isFolderClass() == true
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
             val gridColumns = WindowSize.gridColumns(
                 availableWidthDp = (maxWidth - 32.dp - navStart).value.toInt(),
                 minColumns = 3,
+                style = tabStyle,
+                folderList = folderList,
             )
             LazyVerticalGrid(
                 columns = GridCells.Fixed(gridColumns),
@@ -226,7 +233,7 @@ fun HomeGridLayout(
                     }
 
                     HomeViewModel.PartitionState.Ready -> {
-                        val videos = tabPartition.videos
+                        val videos = tabVideos
                         itemsIndexed(
                             videos,
                             key = { index, video -> "${index}_${video.id}_${video.name}" },
@@ -235,7 +242,8 @@ fun HomeGridLayout(
                                 video = video,
                                 onClick = { onCardClick(video) },
                                 onLongClick = { onCardLongClick(video) },
-                                style = VodCardStyle.Stacked,
+                                style = if (folderList) VodCardStyle.List else tabStyle.cardLayout(),
+                                aspectRatio = tabStyle.cardAspectRatio(),
                             )
                         }
                         item(key = "more_$tabId", span = { GridItemSpan(maxLineSpan) }) {

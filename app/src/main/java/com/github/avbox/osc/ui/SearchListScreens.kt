@@ -3,6 +3,7 @@ package com.github.avbox.osc.ui
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -37,6 +38,7 @@ import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardStyle
+import com.github.avbox.osc.ui.components.cardAspectRatio
 import com.github.avbox.osc.ui.components.clearFocusOnDrag
 import com.github.avbox.osc.ui.theme.filterChipColors
 
@@ -50,6 +52,7 @@ internal fun SearchListResults(
     topPad: Dp,
     onCardClick: (Movie.Video) -> Unit,
     onCardLongClick: (Movie.Video) -> Unit,
+    onLoadMore: (String) -> Unit,
 ) {
     val context = LocalContext.current
     val focusManager = LocalFocusManager.current
@@ -152,7 +155,30 @@ internal fun SearchListResults(
                             onLongClick = { onCardLongClick(video) },
                             modifier = Modifier.width(110.dp),
                             style = VodCardStyle.Stacked,
+                            aspectRatio = result.videos.firstOrNull()?.style.cardAspectRatio() ?: (2f / 3f),
                         )
+                    }
+                    if (result.state == SearchViewModel.ResultState.Done && (result.hasMore || result.loadingMore)) {
+                        item(key = "more_${result.sourceKey}") {
+                            Box(
+                                modifier = Modifier
+                                    .width(96.dp)
+                                    .padding(top = 8.dp)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                                    .clickable(enabled = !result.loadingMore) { onLoadMore(result.sourceKey) }
+                                    .padding(vertical = 12.dp),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Text(
+                                    text = stringResource(
+                                        if (result.loadingMore) R.string.common_loading_more else R.string.common_load_more,
+                                    ),
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
                     }
                 }
             }

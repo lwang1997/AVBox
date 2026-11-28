@@ -259,6 +259,7 @@
     <string name="common_clear">Clear</string>
     <string name="common_loading_more">Loading…</string>
     <string name="common_no_more">No more results</string>
+    <string name="common_load_more">Load more</string>
     <string name="common_filter">Filter</string>
     <string name="vodcard_search_similar">Search similar</string>
 
@@ -856,4 +857,10 @@
     <string name="settings_download_auto_resume">Resume on launch</string>
     <string name="settings_download_notify">Notify on completion</string>
     <string name="player_download_current">Download this episode</string>
+    <string name="picture_reader_chapters">Chapters</string>
+    <string name="picture_reader_prev_chapter">Previous chapter</string>
+    <string name="picture_reader_next_chapter">Next chapter</string>
+    <string name="picture_reader_mode_vertical">Continuous</string>
+    <string name="picture_reader_mode_paged">Paged</string>
+    <string name="picture_reader_failed">Failed to load images</string>
 </resources>

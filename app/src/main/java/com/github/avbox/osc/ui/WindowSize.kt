@@ -2,6 +2,7 @@ package com.github.avbox.osc.ui
 
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalConfiguration
+import com.github.avbox.osc.bean.VodStyle
 
 enum class WindowWidthClass { Compact, Medium, Expanded }
 
@@ -35,6 +36,14 @@ object WindowSize {
         if (availableWidthDp <= 0) return minColumns
         val perColumn = TARGET_CARD_WIDTH_DP + GRID_COLUMN_SPACING_DP
         return ((availableWidthDp + GRID_COLUMN_SPACING_DP) / perColumn).coerceAtLeast(minColumns)
+    }
+
+    /** 爬虫卡片样式决定列数：list 单列、横式两列，其余按窗口宽度。 */
+    @JvmStatic
+    fun gridColumns(availableWidthDp: Int, minColumns: Int, style: VodStyle?, folderList: Boolean): Int {
+        if (folderList || style?.isList() == true) return 1
+        if (style?.isLand() == true) return 2
+        return gridColumns(availableWidthDp, minColumns)
     }
 
     @JvmStatic

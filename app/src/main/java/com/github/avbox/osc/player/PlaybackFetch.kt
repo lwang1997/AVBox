@@ -74,6 +74,15 @@ class PlaybackFetch(private val controller: PlaybackController) {
                 if (!prepareOnly) controller.publishQuality(info)
                 controller.setWebPlayUrl(null)
                 controller.setProgressKey(info.optString("proKey", null))
+                if (!prepareOnly) {
+                    val position = info.optLong("position", 0L)
+                    if (position > 0) {
+                        AppLog.i("echo-play position=$position")
+                        controller.applyServerPosition(position)
+                    }
+                }
+                val drm = info.optString("drm", "")
+                if (!TextUtils.isEmpty(drm)) AppLog.i("echo-play drm passthrough unsupported len=" + drm.length)
                 val parse = info.optString("parse", "1") == "1"
                 val jx = info.optString("jx", "0") == "1"
                 controller.setPlaySubtitle(info.optString("subt", ""))
@@ -133,12 +142,18 @@ class PlaybackFetch(private val controller: PlaybackController) {
                 val iso = MediaSources.isIsoFormat(info.optString("format", "")) || MediaSources.isIsoUri(url)
                 if (iso) AppLog.i("echo-iso-play: format=" + info.optString("format", ""))
                 controller.setUserPickedLine(false)
-                val danmaku = info.optString("danmaku", "").trim { it <= ' ' }
+                val danmaku = extractDanmaku(info)
                 val danmuProgressKey = controller.progressKey()
                 controller.setWebUserAgent(null)
                 controller.setWebHeaderMap(null)
                 val extracted = PlaybackController.extractHeaders(info)
-                val headers = if (iso) MediaSources.withIsoHeader(extracted) else extracted
+                val format = info.optString("format", "")
+                val withFormat = if (TextUtils.isEmpty(format)) {
+                    extracted
+                } else {
+                    HashMap(extracted ?: HashMap()).apply { put(MediaSources.HEADER_FORMAT, format) }
+                }
+                val headers = if (iso) MediaSources.withIsoHeader(withFormat) else withFormat
                 if (headers != null) {
                     controller.setWebHeaderMap(headers)
                     val ua = PlaybackController.headerValue(headers, "user-agent")
@@ -200,6 +215,30 @@ class PlaybackFetch(private val controller: PlaybackController) {
         if (name.isNullOrEmpty()) return false
         val value = name.lowercase(Locale.ROOT)
         return value.contains("lyric") || value.contains("lrc") || name.contains("歌词") // i18n: keep
+    }
+
+    /**
+     * 官方契约的 danmaku 既可能是单个 URL/XML 字符串，也可能是 [{name,url}] 列表。
+     * App 的弹幕加载器一次只接一个源，数组时取第一个非空 url。
+     */
+    private fun extractDanmaku(info: JSONObject): String {
+        return when (val value = info.opt("danmaku")) {
+            is String -> value.trim()
+            is JSONArray -> firstDanmakuUrl(value)
+            else -> ""
+        }
+    }
+
+    private fun firstDanmakuUrl(array: JSONArray): String {
+        for (i in 0 until array.length()) {
+            val url = when (val item = array.opt(i)) {
+                is String -> item
+                is JSONObject -> item.optString("url", "")
+                else -> ""
+            }.trim()
+            if (url.isNotEmpty()) return url
+        }
+        return ""
     }
 
     fun searchDanmuForCurrentEpisode() {

@@ -221,11 +221,17 @@ internal fun RailResults(
     listState: LazyListState,
     onCardClick: (Movie.Video) -> Unit,
     onCardLongClick: (Movie.Video) -> Unit,
+    onLoadMore: (String) -> Unit,
 ) {
     val rows = remember(hits, selectedSource) {
         hits
             .filter { selectedSource == null || it.sourceKey == selectedSource }
             .flatMap { result -> result.videos.map { result.sourceName to it } }
+    }
+    val moreSources = remember(hits, selectedSource) {
+        hits.filter {
+            (selectedSource == null || it.sourceKey == selectedSource) && (it.hasMore || it.loadingMore)
+        }
     }
 
     var siteQuery by rememberSaveable { mutableStateOf("") }
@@ -321,6 +327,25 @@ internal fun RailResults(
                         repeat(columns - chunk.size) {
                             Spacer(modifier = Modifier.weight(1f))
                         }
+                    }
+                }
+                items(moreSources, key = { "more_${it.sourceKey}" }) { result ->
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(16.dp))
+                            .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f))
+                            .clickable(enabled = !result.loadingMore) { onLoadMore(result.sourceKey) }
+                            .padding(vertical = 12.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = stringResource(
+                                if (result.loadingMore) R.string.common_loading_more else R.string.common_load_more,
+                            ) + if (selectedSource == null) " · " + result.sourceName else "",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
                     }
                 }
                 if (rows.isEmpty() && !running) {
