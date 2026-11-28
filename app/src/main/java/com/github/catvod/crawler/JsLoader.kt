@@ -220,5 +220,18 @@ class JsLoader {
                 spider.cancelByTag()
             }
         }
+
+        /** 只取消指定站点的进行中请求，避免波及别的页面正在用的爬虫。 */
+        @JvmStatic
+        fun cancel(keys: Collection<String>) {
+            for (key in keys) {
+                val spider = spiders[key] ?: continue
+                try {
+                    spider.cancelByTag()
+                } catch (ignored: Throwable) {
+                    AppLog.d("JsLoader", "cancel spider requests failed")
+                }
+            }
+        }
     }
 }

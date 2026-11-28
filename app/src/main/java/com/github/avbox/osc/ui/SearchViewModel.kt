@@ -143,6 +143,13 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         } catch (ignored: Throwable) {
             AppLog.d("SearchViewModel", "cancel search requests failed")
         }
+        // 退出搜索页（返回主页）时，JS 源的阻塞式请求不受协程取消影响，需要显式取消
+        try {
+            val keys = _results.value.map { it.sourceKey }.filter { it.isNotEmpty() }
+            if (keys.isNotEmpty()) JsLoader.cancel(keys)
+        } catch (ignored: Throwable) {
+            AppLog.d("SearchViewModel", "cancel spider search requests failed")
+        }
     }
 
     private fun fetchHotSearch() {

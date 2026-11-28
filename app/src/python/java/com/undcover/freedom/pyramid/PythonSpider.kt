@@ -159,6 +159,40 @@ class PythonSpider : Spider {
         return sb.toString()
     }
 
+    /**
+     * 与插件 WebViewCFBypass.CF_MARKERS 保持同一份特征。
+     * 用于在 App 日志里判断这次响应是不是 CF 拦截页，以及插件有没有机会弹验证窗。
+     */
+    private val cfMarkers = arrayOf(
+        "cf-browser-verification", "challenge-platform", "cf_chl_opt", "__cf_chl",
+        "Checking your browser", "Just a moment", "Attention Required", "turnstile", "请稍候",
+    )
+
+    private fun logPyResp(api: String, param: String, rsp: String) {
+        val src = if (name.isEmpty()) "?" else name
+        val sb = StringBuilder("echo-pycf ").append(api).append(" src=").append(src)
+        if (param.isNotEmpty()) sb.append(' ').append(param)
+        when {
+            rsp.isEmpty() -> sb.append(" empty")
+            rsp == "{}" -> sb.append(" {}")
+            else -> sb.append(" len=").append(rsp.length)
+        }
+        var cf = "none"
+        for (marker in cfMarkers) {
+            if (rsp.contains(marker)) {
+                cf = marker
+                break
+            }
+        }
+        sb.append(" cf=").append(cf)
+        if (rsp.contains("\"list\":[]") || rsp.contains("\"list\": []")) sb.append(" list_empty")
+        if (api == "playerContent") {
+            val parse = Regex("\"parse\"\\s*:\\s*(\\d)").find(rsp)?.groupValues?.get(1)
+            sb.append(" parse=").append(parse ?: "?")
+        }
+        AppLog.i(sb.toString())
+    }
+
     override fun proxyLocal(params: Map<String, String>?): Array<Any?>? {
         val proxyResult = requireNotNull(app).callAttr("localProxy", pySpider, map2json(params).toString())
         if (proxyResult == null) return null
@@ -201,10 +235,14 @@ class PythonSpider : Spider {
     }
 
     override fun homeContent(filter: Boolean): String {
-        if (pySpider == null) return "{}"
+        if (pySpider == null) {
+            AppLog.i("echo-pycf homeContent src=$name pySpider=null")
+            return "{}"
+        }
         if (PyLog.isNetworkLogEnabled()) PyLog.nw("homeContent-$name", paramLog(filter))
         val po = requireNotNull(app).callAttr("homeContent", pySpider, filter)
         val rsp = po.toString()
+        logPyResp("homeContent", "filter=$filter", rsp)
         PyLog.nw("homeContent-$name", rsp)
         return rsp
     }
@@ -213,6 +251,7 @@ class PythonSpider : Spider {
         PyLog.nw("homeVideoContent-$name", "")
         val po = requireNotNull(app).callAttr("homeVideoContent", pySpider)
         val rsp = po.toString()
+        logPyResp("homeVideoContent", "", rsp)
         PyLog.nw("homeVideoContent-$name", rsp)
         return rsp
     }
@@ -221,6 +260,7 @@ class PythonSpider : Spider {
         if (PyLog.isNetworkLogEnabled()) PyLog.nw("categoryContent-$name", paramLog(tid, pg, filter, map2json(extend).toString()))
         val po = requireNotNull(app).callAttr("categoryContent", pySpider, tid, pg, filter, map2json(extend).toString())
         val rsp = po.toString()
+        logPyResp("categoryContent", "tid=$tid pg=$pg", rsp)
         PyLog.nw("categoryContent-$name", rsp)
         return rsp
     }
@@ -229,6 +269,7 @@ class PythonSpider : Spider {
         if (PyLog.isNetworkLogEnabled()) PyLog.nw("detailContent-$name", paramLog(list2json(ids).toString()))
         val po = requireNotNull(app).callAttr("detailContent", pySpider, list2json(ids).toString())
         val rsp = po.toString()
+        logPyResp("detailContent", "id=${ids?.firstOrNull().orEmpty().take(120)}", rsp)
         PyLog.nw("detailContent-$name", rsp)
         return rsp
     }
@@ -237,6 +278,7 @@ class PythonSpider : Spider {
         if (PyLog.isNetworkLogEnabled()) PyLog.nw("searchContent-$name", paramLog(key, quick))
         val po = requireNotNull(app).callAttr("searchContent", pySpider, key, quick)
         val rsp = po.toString()
+        logPyResp("searchContent", "key=$key", rsp)
         PyLog.nw("searchContent-$name", rsp)
         return rsp
     }
@@ -244,7 +286,9 @@ class PythonSpider : Spider {
     override fun playerContent(flag: String?, id: String, vipFlags: List<String>?): String {
         if (PyLog.isNetworkLogEnabled()) PyLog.nw("playerContent-$name", paramLog(flag, id, list2json(vipFlags).toString()))
         val po = requireNotNull(app).callAttr("playerContent", pySpider, flag, id, list2json(vipFlags).toString())
-        val rsp = replaceLocalUrl(po.toString())
+        val raw = po.toString()
+        logPyResp("playerContent", "flag=$flag id=${id.take(120)}", raw)
+        val rsp = replaceLocalUrl(raw)
         PyLog.nw("playerContent-$name", rsp)
         return rsp
     }

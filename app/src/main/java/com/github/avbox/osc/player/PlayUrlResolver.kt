@@ -4,6 +4,7 @@ import android.annotation.SuppressLint
 import android.annotation.TargetApi
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.net.Uri
 import android.net.http.SslError
 import android.os.Build
 import android.os.Handler
@@ -17,6 +18,7 @@ import android.webkit.JsPromptResult
 import android.webkit.JsResult
 import android.webkit.SslErrorHandler
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -137,6 +139,7 @@ class PlayUrlResolver(private val host: Host) {
     fun initParse(flag: String?, useParse: Boolean, playUrl: String, url: String) {
         parseFlag = flag
         webUrl = url
+        AppLog.i("echo-cfweb initParse flag=$flag useParse=$useParse play=${brief(playUrl)} url=${brief(url)}")
         var parseBean: ParseBean? = null
         host.view()?.showParse(useParse)
         if (useParse) {
@@ -491,12 +494,14 @@ class PlayUrlResolver(private val host: Host) {
         sysWebView = bridge.newSniffWebView()
         val web = sysWebView ?: return
         configWebViewSys(web)
+        AppLog.i("echo-cfweb initWebView multiWindow=${web.settings.supportMultipleWindows()} ua=${brief(web.settings.userAgentString)}")
     }
 
     fun loadUrl(url: String?) {
         val bridge = host.view()
         if (bridge == null || !bridge.isPageAlive()) return
         webSniffGeneration = parseGeneration.get()
+        AppLog.i("echo-cfweb load url=${brief(url)} scheme=${schemeOf(url)} gen=$webSniffGeneration")
         bridge.runOnUi {
             sysWebView?.let { web ->
                 val target = url ?: return@let
@@ -603,6 +608,17 @@ class PlayUrlResolver(private val host: Host) {
         webView.webChromeClient = object : WebChromeClient() {
             override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean = false
 
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message,
+            ): Boolean {
+                // 多窗口是关的，弹窗请求会被丢弃；这里只留痕，确认验证页有没有走 window.open
+                AppLog.i("echo-cfweb onCreateWindow isDialog=$isDialog userGesture=$isUserGesture dropped=true")
+                return false
+            }
+
             override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean = true
 
             override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean = true
@@ -627,17 +643,47 @@ class PlayUrlResolver(private val host: Host) {
             sslErrorHandler.proceed()
         }
 
-        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = false
+        override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+            val target = request.url?.toString().orEmpty()
+            val scheme = request.url?.scheme.orEmpty()
+            AppLog.i("echo-cfweb shouldOverride url=${brief(target)} scheme=$scheme external=${isExternalScheme(scheme)}")
+            return false
+        }
 
-        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean = false
+        override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+            val scheme = schemeOf(url)
+            AppLog.i("echo-cfweb shouldOverride url=${brief(url)} scheme=$scheme external=${isExternalScheme(scheme)}")
+            return false
+        }
 
         override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
             super.onPageStarted(view, url, favicon)
+            AppLog.i("echo-cfweb pageStart url=${brief(url)}")
+        }
+
+        override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
+            super.onReceivedError(view, request, error)
+            if (request.isForMainFrame) {
+                AppLog.i("echo-cfweb mainFrameError url=${brief(request.url?.toString())} code=${error.errorCode} desc=${error.description}")
+            }
+        }
+
+        override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, errorResponse: WebResourceResponse) {
+            super.onReceivedHttpError(view, request, errorResponse)
+            if (request.isForMainFrame) {
+                AppLog.i("echo-cfweb mainFrameHttp url=${brief(request.url?.toString())} status=${errorResponse.statusCode}")
+            }
+        }
+
+        private fun hasCfClearance(url: String): Boolean = try {
+            CookieManager.getInstance().getCookie(url)?.contains("cf_clearance=") == true
+        } catch (th: Throwable) {
+            false
         }
 
         override fun onPageFinished(view: WebView, url: String) {
             super.onPageFinished(view, url)
-            AppLog.i("echo-onPageFinished url:$url")
+            AppLog.i("echo-cfweb pageFinished url=${brief(url)} has_cf=${hasCfClearance(url)}")
             val bridge = host.view()
             if (url != "about:blank" && bridge != null) {
                 bridge.evaluateScript(url, view)
@@ -716,6 +762,18 @@ class PlayUrlResolver(private val host: Host) {
     companion object {
         private const val MSG_PARSE_TIMEOUT = 100
         private const val PARSE_TIMEOUT_MS = 20 * 1000L
+
+        /** 日志里只保留可辨认的前缀，避免整条 CDN 长链污染日志 */
+        private fun brief(url: String?): String = url?.take(180) ?: "null"
+
+        private fun schemeOf(url: String?): String = try {
+            Uri.parse(url.orEmpty()).scheme.orEmpty()
+        } catch (th: Throwable) {
+            ""
+        }
+
+        /** 非 http(s) 导航会被 WebView 交给系统（常见于站点检测到 WebView 后跳 intent://） */
+        private fun isExternalScheme(scheme: String): Boolean = scheme != "http" && scheme != "https"
 
         @JvmStatic
         private fun str(resId: Int, vararg args: Any?): String {
