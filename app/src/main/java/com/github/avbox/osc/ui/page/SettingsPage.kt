@@ -56,6 +56,7 @@ import com.github.avbox.osc.sync.SyncBackup
 import com.github.avbox.osc.ui.ConfigManageActivity
 import com.github.avbox.osc.ui.LogViewActivity
 import com.github.avbox.osc.ui.PlaySettingsActivity
+import com.github.avbox.osc.ui.SourceDebugActivity
 import com.github.avbox.osc.ui.PreferenceSettingsActivity
 import com.github.avbox.osc.ui.SyncSettingsActivity
 import com.github.avbox.osc.ui.ThemeSettingsActivity
@@ -329,8 +330,8 @@ fun SettingsPage(
         }
     }
 
-    // 日志总开关：release 默认关闭且不显示「日志记录」入口；连续点版本号 5 次打开（再点 5 次关闭）
-    var logEntryVisible by remember { mutableStateOf(AppLog.isLogEnabled()) }
+    // 日志入口开关：release 默认关闭且不显示「日志记录」入口；连点版本号 5 次打开（再点 5 次关闭）。源调试入口常驻，不受此门禁控制。
+    var devEntryVisible by remember { mutableStateOf(AppLog.isLogEnabled()) }
     var versionTapCount by remember { mutableIntStateOf(0) }
     var versionTapAt by remember { mutableLongStateOf(0L) }
     val versionTapScope = rememberCoroutineScope()
@@ -342,7 +343,7 @@ fun SettingsPage(
             versionTapCount = 0
             val enabled = !AppLog.isLogEnabled()
             AppLog.setLogEnabled(enabled)
-            logEntryVisible = enabled
+            devEntryVisible = enabled
             Toast.makeText(
                 context,
                 context.getString(
@@ -675,7 +676,7 @@ fun SettingsPage(
                     }
                 }
 
-                if (logEntryVisible) {
+                if (devEntryVisible) {
                     SettingsCard(SettingsCardPosition.MIDDLE) {
                         SettingsRow(
                             title = stringResource(R.string.settings_logs_title),
@@ -684,6 +685,15 @@ fun SettingsPage(
                             onClick = { LogViewActivity.start(context) },
                         )
                     }
+                }
+                // 源调试常驻显示，不需要连点版本号解锁。
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = stringResource(R.string.settings_source_debug_title),
+                        subtitle = stringResource(R.string.settings_source_debug_subtitle),
+                        iconRes = R.drawable.ic_settings_source_debug,
+                        onClick = { SourceDebugActivity.start(context) },
+                    )
                 }
 
                 SettingsCard(SettingsCardPosition.MIDDLE) {
