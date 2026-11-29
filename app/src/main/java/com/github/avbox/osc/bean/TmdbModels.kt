@@ -33,6 +33,10 @@ data class TmdbDetail(
     val lastEpisode: TmdbAirEpisode? = null,
     /** Next episode to air (TV only). Nullable for old cached JSON. */
     val nextEpisode: TmdbAirEpisode? = null,
+    /** TMDB numeric id; 0 for old cached JSON. */
+    val id: Int = 0,
+    /** "movie" / "tv"; empty for old cached JSON. */
+    val mediaType: String = "",
 )
 
 /** Lightweight episode reference used for follow update info. */
@@ -51,6 +55,8 @@ data class TmdbSeason(
 data class TmdbEpisode(
     val name: String,
     val stillPath: String,
+    val seasonNumber: Int = 0,
+    val episodeNumber: Int = 0,
 )
 
 data class TmdbEpisodeRef(

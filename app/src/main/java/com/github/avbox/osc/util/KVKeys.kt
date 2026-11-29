@@ -80,6 +80,13 @@ object KVKeys {
     const val SEARCH_THREADS_DEFAULT = 32
     const val LONG_PRESS_SPEED = "long_press_speed"
     const val LONG_PRESS_SPEED_DEFAULT = 3
+    const val DOUBLE_TAP_SEEK = "double_tap_seek"
+    const val PLAYER_MINI_PROGRESS = "player_mini_progress"
+    const val HOME_CONTINUE_WATCHING = "home_continue_watching"
+    const val LONG_PRESS_SPEED_ADJUST = "long_press_speed_adjust"
+    const val LINE_RULES = "line_rules"
+    const val INTRODB_ENABLED = "introdb_enabled"
+    const val INTRODB_COUNTDOWN = "introdb_countdown"
     const val DOWNLOAD_CONCURRENCY = "download_concurrency"
     const val DOWNLOAD_WIFI_ONLY = "download_wifi_only"
     const val DOWNLOAD_METHOD = "download_method"

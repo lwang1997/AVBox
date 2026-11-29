@@ -5,6 +5,7 @@ package com.github.avbox.osc.ui.player
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
@@ -41,9 +42,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.R
+import com.github.avbox.osc.player.state.IntroSkipPromptKind
 import com.github.avbox.osc.player.state.LockVisibility
 import com.github.avbox.osc.player.state.PlayerActions
 import com.github.avbox.osc.player.state.PlayerUiState
+import java.util.Locale
 
 private val PillShape = RoundedCornerShape(50)
 private const val NET_SPEED_CENTER_DELAY_MS = 300L
@@ -268,15 +271,118 @@ private fun BoxScope.SideButton(
 }
 
 @Composable
-fun PlayerSpeedBoostHint(state: PlayerUiState) {
+fun PlayerSpeedBoostHint(state: PlayerUiState, onLockClicked: () -> Unit = {}) {
+    val locked = state.speedBoostLocked
     PlayerHintVisibility(visible = state.speedBoostVisible && !state.tipVisible) {
         HintPillLayer {
+            Row(
+                modifier = if (locked) Modifier.clickable(onClick = onLockClicked) else Modifier,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "%.2f X".format(state.speedBoostValue),
+                    color = Color.White,
+                    fontSize = playerTextSize(R.dimen.ts_26),
+                    fontWeight = FontWeight.Bold,
+                )
+                if (locked) {
+                    Spacer(Modifier.width(playerDim(R.dimen.vs_12)))
+                    Text(
+                        text = stringResource(R.string.player_speed_boost_locked),
+                        color = Color.White.copy(alpha = 0.85f),
+                        fontSize = playerTextSize(R.dimen.ts_20),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun PlayerSleepTimerBadge(state: PlayerUiState, onClick: () -> Unit) {
+    val endOfEpisode = state.sleepTimerEndOfEpisode
+    val remaining = state.sleepTimerRemainingMs
+    if (!endOfEpisode && remaining <= 0L) return
+
+    val text = if (endOfEpisode) {
+        stringResource(R.string.player_sleep_timer_end_of_episode_badge)
+    } else {
+        stringResource(R.string.player_sleep_timer_remaining, formatSleepRemaining(remaining))
+    }
+    Box(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .align(Alignment.TopEnd)
+                .padding(end = playerEdgePadding(), top = playerDim(R.dimen.vs_60))
+                .shadow(4.dp, PillShape)
+                .background(Color.Black.copy(alpha = OVERLAY_PILL_ALPHA), PillShape)
+                .clickable(onClick = onClick)
+                .padding(horizontal = playerDim(R.dimen.vs_20), vertical = playerDim(R.dimen.vs_5)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
             Text(
-                text = "%.1f X".format(state.speedBoostValue),
+                text = text,
                 color = Color.White,
-                fontSize = playerTextSize(R.dimen.ts_26),
-                fontWeight = FontWeight.Bold,
+                fontSize = playerTextSize(R.dimen.ts_20),
             )
         }
+    }
+}
+
+@Composable
+fun PlayerIntroSkipPrompt(
+    state: PlayerUiState,
+    onSkipNow: () -> Unit,
+    onCancel: () -> Unit,
+) {
+    val prompt = state.introSkipPrompt ?: return
+    val label = if (prompt.kind == IntroSkipPromptKind.INTRO) {
+        stringResource(R.string.player_intro_skip_countdown, prompt.remainingSec)
+    } else {
+        stringResource(R.string.player_credits_skip_countdown, prompt.remainingSec)
+    }
+    Box(Modifier.fillMaxSize()) {
+        Row(
+            Modifier
+                .align(Alignment.BottomEnd)
+                .padding(end = playerEdgePadding(), bottom = playerDim(R.dimen.vs_60))
+                .shadow(4.dp, PillShape)
+                .background(Color.Black.copy(alpha = OVERLAY_PILL_ALPHA), PillShape)
+                .padding(horizontal = playerDim(R.dimen.vs_20), vertical = playerDim(R.dimen.vs_5)),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = label,
+                color = Color.White,
+                fontSize = playerTextSize(R.dimen.ts_20),
+            )
+            Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
+            Text(
+                text = stringResource(R.string.player_intro_skip_now),
+                color = Color.White,
+                fontSize = playerTextSize(R.dimen.ts_20),
+                fontWeight = FontWeight.SemiBold,
+                modifier = Modifier.clickable(onClick = onSkipNow),
+            )
+            Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
+            Text(
+                text = stringResource(R.string.player_intro_skip_cancel),
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = playerTextSize(R.dimen.ts_20),
+                modifier = Modifier.clickable(onClick = onCancel),
+            )
+        }
+    }
+}
+
+private fun formatSleepRemaining(ms: Long): String {
+    val totalSeconds = ((ms + 999L) / 1000L).coerceAtLeast(0L)
+    val hours = totalSeconds / 3600L
+    val minutes = (totalSeconds % 3600L) / 60L
+    val seconds = totalSeconds % 60L
+    return if (hours > 0L) {
+        String.format(Locale.ROOT, "%d:%02d:%02d", hours, minutes, seconds)
+    } else {
+        String.format(Locale.ROOT, "%02d:%02d", minutes, seconds)
     }
 }

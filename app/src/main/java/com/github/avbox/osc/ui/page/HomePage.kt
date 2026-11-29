@@ -136,12 +136,16 @@ private val HomeCapsuleArrowInset = 5.dp
 fun HomePage(
     vm: HomeViewModel,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    onOpenRecords: () -> Unit = {},
 ) {
     val navStart = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
     val navBottom = contentPadding.calculateBottomPadding()
     val screenHeightDp = LocalConfiguration.current.screenHeightDp
     val context = LocalContext.current
     val currentSource by vm.currentSource.collectAsStateWithLifecycle()
+    val continueWatching by vm.continueWatching.collectAsStateWithLifecycle()
+    val continuePlayedPercents by vm.playedPercents.collectAsStateWithLifecycle()
+    val continueEpisodeTotals by vm.episodeTotals.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val rec by vm.rec.collectAsStateWithLifecycle()
     val partitions by vm.partitions.collectAsStateWithLifecycle()
@@ -334,6 +338,7 @@ fun HomePage(
                         pullState = pullState,
                         onCardClick = { video -> handleCardClick(vm, video, context) },
                         onCardLongClick = { video -> vodMenu.show(video) },
+                        onOpenRecords = onOpenRecords,
                     )
                 }
             } else LazyColumn(
@@ -394,10 +399,22 @@ fun HomePage(
                         }
                     }
                 }
+                if (continueWatching.isNotEmpty()) {
+                    item(key = "continue") {
+                        HomeContinueRow(
+                            items = continueWatching,
+                            playedPercents = continuePlayedPercents,
+                            episodeTotals = continueEpisodeTotals,
+                            modifier = Modifier.padding(start = navStart),
+                            onOpenAll = onOpenRecords,
+                        )
+                    }
+                }
                 item(key = "cats") {
                     HomeCategoryChips(
                         sorts = sorts,
                         onOpenSort = { sort -> PartitionListActivity.startForPartition(context, sort) },
+                        topPadding = if (continueWatching.isNotEmpty()) 12.dp else 24.dp,
                         modifier = Modifier.padding(start = navStart),
                     )
                 }
@@ -766,10 +783,11 @@ private fun PartitionSection(
 private fun HomeCategoryChips(
     sorts: List<MovieSort.SortData>,
     onOpenSort: (MovieSort.SortData) -> Unit,
+    topPadding: Dp = 24.dp,
     modifier: Modifier = Modifier,
 ) {
     if (sorts.isEmpty()) return
-    Column(modifier = modifier.padding(top = 24.dp, bottom = 12.dp)) {
+    Column(modifier = modifier.padding(top = topPadding, bottom = 12.dp)) {
         Text(
             text = stringResource(R.string.home_all_categories),
             style = MaterialTheme.typography.titleLarge,
@@ -792,7 +810,7 @@ private fun HomeCategoryChips(
 }
 
 @Composable
-private fun HomeCapsule(
+internal fun HomeCapsule(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

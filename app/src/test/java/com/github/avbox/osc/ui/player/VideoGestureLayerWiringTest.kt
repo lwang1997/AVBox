@@ -42,9 +42,11 @@ class VideoGestureLayerWiringTest {
         val calls = mutableListOf<String>()
         override fun inPlayback(): Boolean = true
         override fun onSingleTap() { calls += "singleTap" }
-        override fun onDoubleTapTogglePlay() { calls += "doubleTap" }
+        override fun onDoubleTapAt(xFraction: Float) { calls += "doubleTap" }
         override fun onLongPressStart() { calls += "longPressStart" }
-        override fun onLongPressEnd() { calls += "longPressEnd" }
+        override fun onLongPressSpeedMove(totalDeltaX: Float) { calls += "longPressSpeedMove" }
+        override fun onLongPressSpeedLock() { calls += "longPressSpeedLock" }
+        override fun onLongPressEnd(locked: Boolean) { calls += "longPressEnd" }
         override fun onSeekPreview(totalDeltaX: Float) { calls += "seekPreview" }
         override fun onSeekCommit() { calls += "seekCommit" }
         override fun onSeekCancel() { calls += "seekCancel" }

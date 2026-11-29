@@ -3,14 +3,16 @@ package com.github.avbox.osc.player.usecase
 import androidx.media3.common.util.UriUtil
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.net.Http
-import kotlinx.coroutines.async
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * 视频流广告内容探测（参考 type4-server player/adfilter.js）。
@@ -21,6 +23,7 @@ import java.util.concurrent.ConcurrentHashMap
  *
  * 只处理 VOD 清单（带 #EXT-X-ENDLIST / PLAYLIST-TYPE），跳过首尾块，
  * 并发 10、整体 8s 超时（超时按已返回的结果过滤）。
+ * 超过 4 小时的超长清单只走规则过滤，避免异质拼接的合集被多数派误删。
  */
 object AdContentProbe {
 
@@ -28,7 +31,10 @@ object AdContentProbe {
 
     private const val FIRST_BYTES = 49152
     private const val FULL_BYTES = 98304
-    private const val MAX_BLOCKS = 240
+    // 按实测约 27s/块估算：1200 块 ≈ 9 小时，覆盖长片与合集；再大则收益低、误删风险高。
+    private const val MAX_BLOCKS = 1200
+    // 超长合集多由不同片源/编码拼接，指纹多数派会把少数派画面误判成广告；超过 4 小时只走规则过滤。
+    private const val MAX_PROBE_DURATION_SEC = 4 * 60 * 60.0
     private const val CONCURRENCY = 10
     private const val TIMEOUT_MS = 8000L
     private const val CACHE_TTL_MS = 10 * 60 * 1000L
@@ -36,6 +42,12 @@ object AdContentProbe {
     private data class CacheEntry(val fp: Fingerprint?, val size: Long, val ts: Long)
 
     private val cache = ConcurrentHashMap<String, CacheEntry>()
+
+    /**
+     * 探测协程落在独立作用域：超时后不再等待进行中的阻塞请求取消，
+     * 避免清单解析被卡住（进行中的请求会继续跑完并写入缓存，供重试复用）。
+     */
+    private val probeScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     /** [vcodec, acodec, rate, spsHash, aprof, ach] */
     private data class Fingerprint(val vcodec: Int, val acodec: Int, val rate: Int, val sps: String, val aprof: Int, val ach: Int)
@@ -45,6 +57,7 @@ object AdContentProbe {
     private class Block(var start: Int, var end: Int) {
         var firstUri = ""
         var firstDur = 0.0
+        var dur = 0.0
         var segs = 0
     }
 
@@ -70,6 +83,11 @@ object AdContentProbe {
         val normalized = content.replace(Regex("\r\n"), "\n")
         val lines = normalized.split("\n").toTypedArray()
         val blocks = parseBlocks(lines, baseUrl)
+        val totalDur = blocks.sumOf { it.dur }
+        if (totalDur > MAX_PROBE_DURATION_SEC) {
+            AppLog.i("$TAG skip: duration=${totalDur.toLong()}s > ${MAX_PROBE_DURATION_SEC.toLong()}s")
+            return content
+        }
         if (blocks.size < 3 || blocks.size > MAX_BLOCKS) {
             AppLog.i("$TAG skip: blocks=${blocks.size}")
             return content
@@ -153,6 +171,7 @@ object AdContentProbe {
             }
             if (t.startsWith("#")) continue
             b.segs += 1
+            b.dur += dur
             if (b.firstUri.isEmpty()) {
                 b.firstUri = UriUtil.resolve(baseUrl, t)
                 b.firstDur = dur
@@ -178,23 +197,27 @@ object AdContentProbe {
     }
 
     private suspend fun probeAll(candidates: List<Block>, headers: Map<String, String>?): Array<Fingerprint?> {
-        val fps = arrayOfNulls<Fingerprint>(candidates.size)
-        coroutineScope {
-            val sem = Semaphore(CONCURRENCY)
-            val jobs = candidates.mapIndexed { idx, block ->
-                async {
+        val results = ConcurrentHashMap<Int, Fingerprint>()
+        val remaining = AtomicInteger(candidates.size)
+        val sem = Semaphore(CONCURRENCY)
+        candidates.forEachIndexed { idx, block ->
+            probeScope.launch {
+                try {
                     sem.withPermit {
-                        val v = probe(block.firstUri, block.firstDur, headers)
-                        fps[idx] = v.fp
+                        probe(block.firstUri, block.firstDur, headers).fp?.let { results[idx] = it }
                     }
+                } finally {
+                    remaining.decrementAndGet()
                 }
             }
-            val completed = withTimeoutOrNull(TIMEOUT_MS) { jobs.joinAll(); true }
-            if (completed == null) {
-                AppLog.i("$TAG timeout, use partial results")
-                jobs.forEach { it.cancel() }
-            }
         }
+        val completed = withTimeoutOrNull(TIMEOUT_MS) {
+            while (remaining.get() > 0) delay(30)
+            true
+        }
+        if (completed == null) AppLog.i("$TAG timeout, use partial results")
+        val fps = arrayOfNulls<Fingerprint>(candidates.size)
+        for ((idx, fp) in results) fps[idx] = fp
         return fps
     }
 

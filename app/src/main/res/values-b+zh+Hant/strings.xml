@@ -100,6 +100,8 @@
     <string name="home_no_source">尚未設定訂閱介面</string>
     <string name="home_load_timeout">首頁載入逾時，請檢查網路後重試</string>
     <string name="home_recommend">推薦</string>
+    <string name="home_continue_watching">繼續觀看</string>
+    <string name="home_continue_all">全部</string>
     <string name="home_all_categories">全部分類</string>
 
     <string name="search_settings">搜尋設定</string>
@@ -113,6 +115,7 @@
     <string name="search_hot_empty">暫無熱搜資料</string>
     <string name="search_no_exact_result">未找到與「%1$s」完全一致的結果</string>
     <string name="search_no_result">「%1$s」暫無搜尋結果</string>
+    <string name="search_variant_hint">已按《%1$s》擴展</string>
 
     <string name="cast_title">投放到裝置</string>
     <string name="cast_hint">確認電視/盒子已安裝AVBox或已開啟DLNA投放\n電視/盒子與手機連線在同一Wi-Fi下</string>
@@ -163,6 +166,15 @@
 
     <string name="player_params_speed">調整倍速</string>
     <string name="player_params_time">片頭片尾</string>
+    <string name="player_sleep_timer">定時關閉</string>
+    <string name="player_sleep_timer_title">選擇定時關閉</string>
+    <string name="player_sleep_timer_minutes">%1$d 分鐘</string>
+    <string name="player_sleep_timer_end_of_episode">播完本集</string>
+    <string name="player_sleep_timer_off">關閉定時</string>
+    <string name="player_sleep_timer_remaining">定時 %1$s</string>
+    <string name="player_sleep_timer_end_of_episode_badge">本集結束關閉</string>
+    <string name="player_sleep_timer_done">定時關閉已暫停播放</string>
+    <string name="player_speed_boost_locked">已鎖定 · 點擊恢復</string>
     <string name="player_params_player">播放器</string>
     <string name="player_params_set_start">設為片頭</string>
     <string name="player_params_set_end">設為片尾</string>
@@ -361,6 +373,17 @@
     <string name="detail_collapse">收合</string>
     <string name="detail_expand">展開</string>
     <string name="detail_line">線路</string>
+    <string name="detail_line_manage">管理</string>
+    <string name="detail_line_manage_title">線路管理</string>
+    <string name="detail_line_rename">重新命名</string>
+    <string name="detail_line_rename_title">重新命名線路</string>
+    <string name="detail_line_rename_hint">留空恢復原名</string>
+    <string name="detail_line_move_up">上移</string>
+    <string name="detail_line_move_down">下移</string>
+    <string name="detail_line_set_default">預設</string>
+    <string name="detail_line_default">預設線路</string>
+    <string name="detail_line_restore">恢復預設</string>
+    <string name="detail_line_manage_done">完成</string>
     <string name="detail_line_video_count">共 %1$d 個視頻</string>
     <string name="detail_episodes">選集</string>
     <string name="detail_episodes_of">%1$s 選集</string>
@@ -441,6 +464,18 @@
     <string name="settings_play_kernel_prewarm">核心預熱</string>
     <string name="settings_play_kernel_prewarm_subtitle">啟動後預先建立並常駐，加快起播</string>
     <string name="settings_play_prefer_aac">AAC 優先</string>
+    <string name="settings_play_double_tap_seek">雙擊左右快進 10 秒</string>
+    <string name="settings_play_double_tap_seek_subtitle">雙擊畫面中間仍為播放/暫停</string>
+    <string name="settings_play_long_press_speed_adjust">長按倍速可左右調節</string>
+    <string name="settings_play_long_press_speed_adjust_subtitle">上滑鎖定倍速，點擊提示可恢復</string>
+    <string name="settings_play_introdb">TheIntroDB 片頭片尾</string>
+    <string name="settings_play_introdb_subtitle">TMDB 命中時自動使用社群時間軸，關閉後不發請求</string>
+    <string name="settings_play_introdb_countdown">跳過前 3 秒倒數</string>
+    <string name="settings_play_introdb_countdown_subtitle">可立即跳過或取消本段提示</string>
+    <string name="player_intro_skip_countdown">跳過片頭 · %1$d</string>
+    <string name="player_credits_skip_countdown">跳過片尾 · %1$d</string>
+    <string name="player_intro_skip_now">立即跳過</string>
+    <string name="player_intro_skip_cancel">取消</string>
     <string name="settings_music_page">音樂播放頁</string>
     <string name="settings_music_page_subtitle">辨識為純音訊時自動開啟</string>
 
@@ -578,6 +613,10 @@
     <string name="settings_detail_play">詳情頁播放</string>
     <string name="settings_detail_play_fullscreen">直接全螢幕</string>
     <string name="settings_detail_play_inline">留在小窗</string>
+    <string name="settings_continue_watching">首頁「繼續觀看」</string>
+    <string name="settings_continue_watching_subtitle">關閉後首頁不顯示繼續觀看橫條</string>
+    <string name="settings_play_mini_progress">常駐細進度條</string>
+    <string name="settings_play_mini_progress_subtitle">控件隱藏時在底部顯示播放進度</string>
     <string name="player_fullscreen">全螢幕</string>
     <string name="settings_danmu_switch">彈幕開關</string>
     <string name="settings_danmu_auto_search">自動搜尋彈幕</string>

@@ -10,12 +10,22 @@ class VideoGestureHandlerTest {
     private class Recorder : VideoGestureActions {
         val calls = mutableListOf<String>()
         var playback = true
+        var fraction = Float.NaN
+        var lockedOnEnd = false
 
         override fun inPlayback(): Boolean = playback
         override fun onSingleTap() { calls += "singleTap" }
-        override fun onDoubleTapTogglePlay() { calls += "doubleTap" }
+        override fun onDoubleTapAt(xFraction: Float) {
+            fraction = xFraction
+            calls += "doubleTap"
+        }
         override fun onLongPressStart() { calls += "longPressStart" }
-        override fun onLongPressEnd() { calls += "longPressEnd" }
+        override fun onLongPressSpeedMove(totalDeltaX: Float) { calls += "longPressSpeedMove" }
+        override fun onLongPressSpeedLock() { calls += "longPressSpeedLock" }
+        override fun onLongPressEnd(locked: Boolean) {
+            lockedOnEnd = locked
+            calls += "longPressEnd"
+        }
         override fun onSeekPreview(totalDeltaX: Float) { calls += "seekPreview:$totalDeltaX" }
         override fun onSeekCommit() { calls += "seekCommit" }
         override fun onSeekCancel() { calls += "seekCancel" }
@@ -360,11 +370,10 @@ class VideoGestureHandlerTest {
         assertFalse("右半屏竖移不该调音量", h.onMove(800f, 500f, slop = 8f))
         assertEquals("长按期间根本不该选出滑动模式", VideoGestureHandler.Mode.UNDECIDED, h.currentMode)
         h.endSession(cancelled = false, nowMs = 1500L)
-        assertEquals(
-            "整个会话只应有倍速开始/恢复,不得夹带滑动动作",
-            listOf("longPressStart", "longPressEnd"),
-            r.calls,
-        )
+        assertEquals("longPressStart", r.calls.first())
+        assertEquals("longPressEnd", r.calls.last())
+        assertTrue("长按期间只允许倍速调节", r.calls.all { it == "longPressStart" || it == "longPressSpeedMove" || it == "longPressEnd" })
+        assertTrue("不得夹带 seek/亮度/音量", r.calls.none { it.startsWith("seek") || it.startsWith("brightness") || it.startsWith("volume") })
     }
 
     @Test
@@ -375,7 +384,31 @@ class VideoGestureHandlerTest {
         h.maybeLongPress()
         h.onMove(700f, 400f, slop = 8f)
         h.endSession(cancelled = false, nowMs = 1500L)
-        assertEquals(listOf("longPressStart", "longPressEnd"), r.calls)
+        assertEquals(listOf("longPressStart", "longPressSpeedMove", "longPressEnd"), r.calls)
+        assertFalse("未上滑超过阈值不该锁定", r.lockedOnEnd)
+    }
+
+    @Test
+    fun longPressLocksSpeedAfterUpwardSwipe() {
+        val r = Recorder()
+        val h = VideoGestureHandler(r, longPressLockThresholdPx = 48f)
+        h.beginSession(session(), 300f, 300f)
+        h.maybeLongPress()
+        h.onMove(300f, 240f, slop = 8f)
+        assertTrue("上滑越过阈值应锁定", r.calls.contains("longPressSpeedLock"))
+        h.endSession(cancelled = false, nowMs = 1500L)
+        assertTrue("松手时仍应带着锁定标记", r.lockedOnEnd)
+    }
+
+    @Test
+    fun doubleTapReportsHorizontalFraction() {
+        val r = Recorder()
+        val h = VideoGestureHandler(r)
+        h.beginSession(session(screenWidth = 1000), 250f, 300f)
+        h.endSession(cancelled = false, nowMs = 1000L)
+        h.beginSession(session(screenWidth = 1000), 250f, 300f)
+        assertEquals(VideoGestureHandler.EndResult.DOUBLE_TAP, h.endSession(cancelled = false, nowMs = 1120L))
+        assertEquals(0.25f, r.fraction, 0.001f)
     }
 
     @Test

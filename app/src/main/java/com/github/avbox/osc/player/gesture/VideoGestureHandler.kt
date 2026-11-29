@@ -6,11 +6,19 @@ interface VideoGestureActions {
 
     fun onSingleTap()
 
-    fun onDoubleTapTogglePlay()
+    /** 双击位置以屏幕宽度归一化（0f 左边界，1f 右边界）。 */
+    fun onDoubleTapAt(xFraction: Float)
 
     fun onLongPressStart()
 
-    fun onLongPressEnd()
+    /** 长按期间水平位移，用于调节倍速档位。 */
+    fun onLongPressSpeedMove(totalDeltaX: Float)
+
+    /** 长按期间上滑越过阈值，锁定当前倍速。 */
+    fun onLongPressSpeedLock()
+
+    /** [locked] 为 true 时保持当前倍速，false 时恢复原速。 */
+    fun onLongPressEnd(locked: Boolean)
 
     fun onSeekPreview(totalDeltaX: Float)
 
@@ -52,6 +60,8 @@ class VideoGestureHandler(
     val doubleTapTimeoutMs: Long = 300L,
     val doubleTapMinTimeMs: Long = 40L,
     private val commitFraction: Float = 0.03f,
+    /** 上滑锁定倍速的位移阈值（像素）；0 表示不启用锁定。 */
+    private val longPressLockThresholdPx: Float = 0f,
 ) {
 
     enum class Mode { UNDECIDED, SEEK, BRIGHTNESS, VOLUME, NONE }
@@ -63,6 +73,7 @@ class VideoGestureHandler(
     private var lastX = 0f
     private var moved = false
     private var longPressed = false
+    private var longPressLocked = false
 
     var lastTapTime: Long = -1L
         private set
@@ -84,6 +95,7 @@ class VideoGestureHandler(
         this.mode = Mode.UNDECIDED
         this.moved = false
         this.longPressed = false
+        this.longPressLocked = false
 
         if (session.locked) return GestureVerdict.CLAIMED
         if (session.edge) return GestureVerdict.IGNORE
@@ -94,6 +106,11 @@ class VideoGestureHandler(
         val s = session ?: return false
         if (longPressed) {
             lastX = x
+            if (!longPressLocked && longPressLockThresholdPx > 0f && y - downY <= -longPressLockThresholdPx) {
+                longPressLocked = true
+                actions.onLongPressSpeedLock()
+            }
+            if (!longPressLocked) actions.onLongPressSpeedMove(x - downX)
             return false
         }
         lastX = x
@@ -163,13 +180,16 @@ class VideoGestureHandler(
     fun endSession(cancelled: Boolean, nowMs: Long): EndResult {
         val s = session ?: return EndResult.NONE
         val endedMode = mode
+        val tapFraction = if (s.screenWidth > 0) downX / s.screenWidth else 0.5f
         session = null
         mode = Mode.UNDECIDED
 
         if (longPressed) {
             longPressed = false
+            val locked = longPressLocked
+            longPressLocked = false
             tapPending = false
-            actions.onLongPressEnd()
+            actions.onLongPressEnd(locked)
             return EndResult.NONE
         }
 
@@ -191,7 +211,7 @@ class VideoGestureHandler(
         if (last > 0 && nowMs - last in doubleTapMinTimeMs..doubleTapTimeoutMs) {
             lastTapTime = -1L
             tapPending = false
-            actions.onDoubleTapTogglePlay()
+            actions.onDoubleTapAt(tapFraction)
             return EndResult.DOUBLE_TAP
         }
         lastTapTime = nowMs

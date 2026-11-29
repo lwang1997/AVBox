@@ -2,6 +2,7 @@ package com.github.avbox.osc.player.controller
 
 import android.content.pm.ActivityInfo
 import android.content.res.Configuration
+import android.os.SystemClock
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import com.github.avbox.osc.R
@@ -25,6 +26,23 @@ internal class PlayerActionsDelegate(private val host: VideoPlayerController) : 
     private val idleHideMillis = 10000L
 
     private var keySeekProgress = 0
+
+    private var sleepTimerEndAtMs = 0L
+
+    private val sleepTimerTick = object : Runnable {
+        override fun run() {
+            val remaining = sleepTimerEndAtMs - SystemClock.elapsedRealtime()
+            if (remaining <= 0L) {
+                cancelSleepTimer()
+                host.videoView?.pause()
+                applyShowBottom()
+                Toast.makeText(host.context, R.string.player_sleep_timer_done, Toast.LENGTH_SHORT).show()
+                return
+            }
+            host.state.updateSleepTimerRemainingMs(remaining)
+            host.uiHandler.postDelayed(this, 1000L)
+        }
+    }
 
     private val keySeekCommitRunnable by lazy { Runnable { commitKeySeek() } }
 
@@ -281,6 +299,69 @@ internal class PlayerActionsDelegate(private val host: VideoPlayerController) : 
         host.state.updateLocked(newLocked)
         if (newLocked) hideBottom()
         host.showLockView()
+    }
+
+    override fun onSleepTimerClicked() {
+        keepControlsAlive()
+        val items = mutableListOf(
+            host.context.getString(R.string.player_sleep_timer_minutes, 15),
+            host.context.getString(R.string.player_sleep_timer_minutes, 30),
+            host.context.getString(R.string.player_sleep_timer_minutes, 60),
+            host.context.getString(R.string.player_sleep_timer_minutes, 90),
+            host.context.getString(R.string.player_sleep_timer_end_of_episode),
+            host.context.getString(R.string.player_sleep_timer_off),
+        )
+        host.state.openSelectDialog(
+            SelectDialogState(
+                tip = host.context.getString(R.string.player_sleep_timer_title),
+                items = items,
+                defaultIndex = -1,
+                onSelected = { index ->
+                    when (index) {
+                        0 -> startSleepTimer(15)
+                        1 -> startSleepTimer(30)
+                        2 -> startSleepTimer(60)
+                        3 -> startSleepTimer(90)
+                        4 -> startSleepTimerEndOfEpisode()
+                        else -> cancelSleepTimer()
+                    }
+                },
+            ),
+        )
+    }
+
+    private fun startSleepTimer(minutes: Int) {
+        cancelSleepTimer()
+        sleepTimerEndAtMs = SystemClock.elapsedRealtime() + minutes * 60_000L
+        host.state.updateSleepTimerRemainingMs(minutes * 60_000L)
+        host.uiHandler.postDelayed(sleepTimerTick, 1000L)
+    }
+
+    private fun startSleepTimerEndOfEpisode() {
+        cancelSleepTimer()
+        host.state.updateSleepTimerEndOfEpisode(true)
+        host.state.updateSleepTimerRemainingMs(0L)
+    }
+
+    internal fun cancelSleepTimer() {
+        sleepTimerEndAtMs = 0L
+        host.uiHandler.removeCallbacks(sleepTimerTick)
+        host.state.clearSleepTimerState()
+    }
+
+    override fun onIntroSkipNow() {
+        host.skipIntroNow()
+    }
+
+    override fun onIntroSkipCancel() {
+        host.cancelIntroPrompt()
+    }
+
+    override fun onSpeedBoostLockClicked() {
+        if (!host.state.speedBoostLocked) return
+        host.setSpeedFromGesture(host.state.speedOld)
+        host.state.updateSpeedBoostLocked(false)
+        host.state.updateSpeedBoostVisible(false)
     }
 
     override fun onParseSelected(position: Int) {

@@ -107,7 +107,11 @@ fun HomeGridLayout(
     pullState: PullToRefreshState,
     onCardClick: (Movie.Video) -> Unit,
     onCardLongClick: (Movie.Video) -> Unit,
+    onOpenRecords: () -> Unit = {},
 ) {
+    val continueWatching by vm.continueWatching.collectAsStateWithLifecycle()
+    val continuePlayedPercents by vm.playedPercents.collectAsStateWithLifecycle()
+    val continueEpisodeTotals by vm.episodeTotals.collectAsStateWithLifecycle()
     val sorts by vm.sorts.collectAsStateWithLifecycle()
     val partitions by vm.partitions.collectAsStateWithLifecycle()
     val sourceKey by vm.currentSource.collectAsStateWithLifecycle()
@@ -182,6 +186,17 @@ fun HomeGridLayout(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(HomeGridItemSpacing),
             ) {
+                if (continueWatching.isNotEmpty()) {
+                    item(key = "continue", span = { GridItemSpan(maxLineSpan) }) {
+                        HomeContinueRow(
+                            items = continueWatching,
+                            playedPercents = continuePlayedPercents,
+                            episodeTotals = continueEpisodeTotals,
+                            horizontalInset = 0.dp,
+                            onOpenAll = onOpenRecords,
+                        )
+                    }
+                }
                 if (tabSort != null && tabSort.filters.isNotEmpty()) {
                     item(key = "chips_${tabSort.id}", span = { GridItemSpan(maxLineSpan) }) {
                         Box(

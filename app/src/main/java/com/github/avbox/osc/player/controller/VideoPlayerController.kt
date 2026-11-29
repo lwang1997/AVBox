@@ -17,12 +17,18 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.media3.ui.SubtitleView
 import com.github.avbox.osc.R
 import com.github.avbox.osc.api.ApiConfig
+import com.github.avbox.osc.api.TheIntroDbApi
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.player.BasePlayerView
 import com.github.avbox.osc.player.PlayerKernelView
 import com.github.avbox.osc.player.core.VideoCodecInfo
 import com.github.avbox.osc.player.gesture.VideoGestureHandler
+import com.github.avbox.osc.player.state.IntroSkipEvaluator
+import com.github.avbox.osc.player.state.IntroSkipPrompt
+import com.github.avbox.osc.player.state.IntroSkipPromptKind
 import com.github.avbox.osc.player.state.LockVisibility
+import com.github.avbox.osc.player.state.PlaybackSettingsState
 import com.github.avbox.osc.player.state.PlayerUiState
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.player.state.VideoRect
@@ -36,8 +42,14 @@ import com.github.avbox.osc.util.DanmuSettingsState
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.PlayerUtils
 import com.github.avbox.osc.util.SubtitleHelper
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.json.JSONObject
 import java.util.HashMap
 
@@ -202,6 +214,13 @@ class VideoPlayerController(
     internal val uiHandler by lazy { Handler(Looper.getMainLooper()) }
 
     private var progressTicking = false
+
+    private val introEvaluator = IntroSkipEvaluator()
+    private val introScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var introEpisodeToken: String? = null
+    private var introPromptToken = 0
+    private var introDecision: IntroSkipEvaluator.Decision? = null
+    private var introTick: Runnable? = null
     private val progressRunnable by lazy { Runnable { onProgressTick() } }
 
     private var armedContentGen = -1
@@ -236,7 +255,10 @@ class VideoPlayerController(
 
     init {
         gestureActions = VideoGestureActionsImpl(this)
-        gestureHandler = VideoGestureHandler(gestureActions)
+        gestureHandler = VideoGestureHandler(
+            gestureActions,
+            longPressLockThresholdPx = 48f * resources.displayMetrics.density,
+        )
         actions = PlayerActionsDelegate(this)
         config = PlayerConfigDelegate(this)
 
@@ -417,6 +439,7 @@ class VideoPlayerController(
             if (snapshot.durationMs > 0) state.updateDuration(snapshot.durationMs)
             if (snapshot.positionMs > 0 || snapshot.durationMs > 0) state.updatePosition(snapshot.positionMs)
             state.updateBufferedPercent(snapshot.bufferedPercent)
+            maybeHandleIntroSkip(snapshot)
             if (view?.isPlaying == true) listener?.onNearEndProgress(snapshot.positionMs.toLong(), snapshot.durationMs.toLong())
         }
         if (state.dragging) return
@@ -436,6 +459,108 @@ class VideoPlayerController(
         uiHandler.removeCallbacks(progressRunnable)
         progressTicking = false
     }
+
+    private fun maybeHandleIntroSkip(snapshot: ProgressSnapshot) {
+        if (!PlaybackSettingsState.config.introDbEnabled) return
+        if (snapshot.durationMs <= 0) return
+        val vod: VodInfo = listener?.currentPlaybackVod() ?: return
+        val token = buildString {
+            append(vod.sourceKey.orEmpty())
+            append('|').append(vod.id.orEmpty())
+            append('|').append(vod.playFlag.orEmpty())
+            append('|').append(vod.playIndex)
+        }
+        if (token != introEpisodeToken) {
+            introEpisodeToken = token
+            clearIntroPrompt()
+            val st = playerConfig?.optInt("st", 0) ?: 0
+            val et = playerConfig?.optInt("et", 0) ?: 0
+            introEvaluator.resetForEpisode(token, st, et)
+            if (vod.tmdbId > 0) {
+                introScope.launch {
+                    val data = TheIntroDbApi.lookup(
+                        vod.tmdbId,
+                        vod.tmdbMediaType,
+                        vod.tmdbSeason,
+                        vod.tmdbEpisode,
+                    )
+                    withContext(Dispatchers.Main) {
+                        introEvaluator.setTimestamps(token, data)
+                    }
+                }
+            }
+        }
+        if (state.introSkipPrompt != null) return
+        val decision = introEvaluator.onPosition(
+            snapshot.positionMs.toLong(),
+            snapshot.durationMs.toLong(),
+        ) ?: return
+        showIntroPrompt(decision)
+    }
+
+    private fun showIntroPrompt(decision: IntroSkipEvaluator.Decision) {
+        introDecision = decision
+        if (!PlaybackSettingsState.config.introSkipCountdown) {
+            executeIntroSkip(decision)
+            return
+        }
+        val promptToken = ++introPromptToken
+        var remaining = 3
+        state.updateIntroSkipPrompt(IntroSkipPrompt(decision.kind.toPromptKind(), remaining))
+        val tick = object : Runnable {
+            override fun run() {
+                if (promptToken != introPromptToken) return
+                remaining -= 1
+                if (remaining <= 0) {
+                    executeIntroSkip(decision)
+                } else {
+                    state.updateIntroSkipPrompt(IntroSkipPrompt(decision.kind.toPromptKind(), remaining))
+                    uiHandler.postDelayed(this, 1_000L)
+                }
+            }
+        }
+        introTick = tick
+        uiHandler.postDelayed(tick, 1_000L)
+    }
+
+    private fun executeIntroSkip(decision: IntroSkipEvaluator.Decision) {
+        clearIntroPrompt()
+        if (decision.kind == IntroSkipEvaluator.Kind.CREDITS && decision.targetMs < 0) {
+            videoView?.pause()
+            return
+        }
+        videoView?.seekTo(decision.targetMs)
+        startProgress()
+    }
+
+    private fun clearIntroPrompt() {
+        introPromptToken++
+        introTick?.let { uiHandler.removeCallbacks(it) }
+        introTick = null
+        introDecision = null
+        state.updateIntroSkipPrompt(null)
+    }
+
+    internal fun skipIntroNow() {
+        introDecision?.let { executeIntroSkip(it) }
+    }
+
+    internal fun cancelIntroPrompt() {
+        introDecision?.let { introEvaluator.cancel(it.kind) }
+        clearIntroPrompt()
+    }
+
+    internal fun releaseIntro() {
+        clearIntroPrompt()
+        introScope.cancel()
+    }
+
+    private fun IntroSkipEvaluator.Kind.toPromptKind(): IntroSkipPromptKind =
+        if (this == IntroSkipEvaluator.Kind.INTRO) {
+            IntroSkipPromptKind.INTRO
+        } else {
+            IntroSkipPromptKind.CREDITS
+        }
 
     internal fun updateSeekUiHint(curr: Int, seekTo: Int) {
         state.updateSeekHintForward(seekTo > curr)

@@ -222,7 +222,13 @@ internal fun RailResults(
     onCardClick: (Movie.Video) -> Unit,
     onCardLongClick: (Movie.Video) -> Unit,
     onLoadMore: (String) -> Unit,
+    searchedTitle: String = "",
 ) {
+    val expandedTitles = remember(hits, searchedTitle) {
+        hits.mapNotNull { result ->
+            result.matchedTitle?.takeIf { it.isNotBlank() && it != searchedTitle }
+        }.distinct()
+    }
     val rows = remember(hits, selectedSource) {
         hits
             .filter { selectedSource == null || it.sourceKey == selectedSource }
@@ -299,6 +305,16 @@ internal fun RailResults(
                 contentPadding = PaddingValues(start = 10.dp, end = 12.dp, top = topPad + 8.dp, bottom = 12.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
             ) {
+                if (expandedTitles.isNotEmpty()) {
+                    item(key = "rail_variant_hint") {
+                        Text(
+                            text = stringResource(R.string.search_variant_hint, expandedTitles.joinToString("、")),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(vertical = 4.dp),
+                        )
+                    }
+                }
                 if (running) {
                     item(key = "rail_progress") {
                         LinearWavyProgressIndicator(

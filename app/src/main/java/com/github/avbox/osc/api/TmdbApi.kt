@@ -274,7 +274,7 @@ object TmdbApi {
         }
     }
 
-    fun parseDetail(json: String): TmdbDetail? {
+    fun parseDetail(json: String, mediaType: String = "movie"): TmdbDetail? {
         val root = parseJsonObject(json) ?: return null
         return TmdbDetail(
             overview = root.stringOrNull("overview").orEmpty(),
@@ -293,6 +293,8 @@ object TmdbApi {
             totalEpisodes = root.intOrNull("number_of_episodes") ?: 0,
             lastEpisode = parseAirEpisode(root, "last_episode_to_air"),
             nextEpisode = parseAirEpisode(root, "next_episode_to_air"),
+            id = root.intOrNull("id") ?: 0,
+            mediaType = mediaType,
         )
     }
 
@@ -666,7 +668,7 @@ object TmdbApi {
                 AppLog.i("echo-tmdb http path=detail code=${response.code} body=${text.take(180)}")
                 throw HttpException(response.code)
             }
-            return parseDetail(text)
+            return parseDetail(text, mediaType)
         }
 
         override suspend fun person(apiKey: String, apiBaseUrl: String, id: Int): TmdbPerson? {

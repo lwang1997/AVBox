@@ -33,6 +33,11 @@ data class PlaybackSettingsConfig(
     val preloadDuration: Int,
     val anime4kDeblur: Boolean,
     val subtitleTextStyle: Int,
+    val doubleTapSeek: Boolean,
+    val longPressSpeedAdjust: Boolean,
+    val miniProgress: Boolean,
+    val introDbEnabled: Boolean,
+    val introSkipCountdown: Boolean,
 )
 
 object PlaybackSettingsState {
@@ -64,6 +69,11 @@ object PlaybackSettingsState {
         preloadDuration = KV.get(KVKeys.PRELOAD_DURATION, KVKeys.PRELOAD_DURATION_DEFAULT),
         anime4kDeblur = KV.get(KVKeys.ANIME4K_DEBLUR, false),
         subtitleTextStyle = KV.get(KVKeys.SUBTITLE_TEXT_STYLE, 0),
+        doubleTapSeek = KV.get(KVKeys.DOUBLE_TAP_SEEK, true),
+        longPressSpeedAdjust = KV.get(KVKeys.LONG_PRESS_SPEED_ADJUST, true),
+        miniProgress = KV.get(KVKeys.PLAYER_MINI_PROGRESS, true),
+        introDbEnabled = KV.get(KVKeys.INTRODB_ENABLED, true),
+        introSkipCountdown = KV.get(KVKeys.INTRODB_COUNTDOWN, true),
     )
 
     var playType: Int
@@ -221,6 +231,41 @@ object PlaybackSettingsState {
         set(value) {
             KV.put(KVKeys.SUBTITLE_TEXT_STYLE, value)
             current = current.copy(subtitleTextStyle = value)
+        }
+
+    var doubleTapSeek: Boolean
+        get() = current.doubleTapSeek
+        set(value) {
+            KV.put(KVKeys.DOUBLE_TAP_SEEK, value)
+            current = current.copy(doubleTapSeek = value)
+        }
+
+    var longPressSpeedAdjust: Boolean
+        get() = current.longPressSpeedAdjust
+        set(value) {
+            KV.put(KVKeys.LONG_PRESS_SPEED_ADJUST, value)
+            current = current.copy(longPressSpeedAdjust = value)
+        }
+
+    var miniProgress: Boolean
+        get() = current.miniProgress
+        set(value) {
+            KV.put(KVKeys.PLAYER_MINI_PROGRESS, value)
+            current = current.copy(miniProgress = value)
+        }
+
+    var introDbEnabled: Boolean
+        get() = current.introDbEnabled
+        set(value) {
+            KV.put(KVKeys.INTRODB_ENABLED, value)
+            current = current.copy(introDbEnabled = value)
+        }
+
+    var introSkipCountdown: Boolean
+        get() = current.introSkipCountdown
+        set(value) {
+            KV.put(KVKeys.INTRODB_COUNTDOWN, value)
+            current = current.copy(introSkipCountdown = value)
         }
 
     fun reloadSubtitleTextStyle() {

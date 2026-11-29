@@ -43,6 +43,17 @@ object HomeSettings {
 
     val layoutFlow: StateFlow<HomeLayout> = mutableLayout
 
+    private val mutableContinueWatching = MutableStateFlow(KV.get(KVKeys.HOME_CONTINUE_WATCHING, true))
+
+    val continueWatchingFlow: StateFlow<Boolean> = mutableContinueWatching
+
+    var continueWatchingEnabled: Boolean
+        get() = KV.get(KVKeys.HOME_CONTINUE_WATCHING, true)
+        set(value) {
+            KV.put(KVKeys.HOME_CONTINUE_WATCHING, value)
+            mutableContinueWatching.value = value
+        }
+
     private fun smallestWidthDp(): Int =
         AppContextHolder.context()?.resources?.configuration?.smallestScreenWidthDp ?: 0
 }

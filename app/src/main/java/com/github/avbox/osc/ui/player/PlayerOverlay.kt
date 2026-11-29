@@ -4,13 +4,17 @@ import android.content.res.Configuration
 import android.content.res.Resources
 import android.util.TypedValue
 import androidx.annotation.DimenRes
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
@@ -34,6 +38,7 @@ import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.R
 import com.github.avbox.osc.player.state.ParamsChoice
+import com.github.avbox.osc.player.state.PlaybackSettingsState
 import com.github.avbox.osc.player.state.PlayerActions
 import com.github.avbox.osc.player.state.PlayerUiState
 import com.github.avbox.osc.util.AppLog
@@ -111,7 +116,22 @@ fun PlayerOverlay(
         ) {
             PlayerInfoOsd(state, actions, maxWidth)
         }
-        PlayerSpeedBoostHint(state)
+        PlayerSpeedBoostHint(state, actions::onSpeedBoostLockClicked)
+        PlayerSleepTimerBadge(state, actions::onSleepTimerClicked)
+        PlayerIntroSkipPrompt(state, actions::onIntroSkipNow, actions::onIntroSkipCancel)
+
+        if (PlaybackSettingsState.config.miniProgress &&
+            !state.controlsVisible &&
+            !state.overlayPanelOpen &&
+            !state.previewMode &&
+            !state.loadingVisible &&
+            state.duration > 0
+        ) {
+            PlayerMiniProgress(
+                state = state,
+                modifier = Modifier.align(Alignment.BottomCenter),
+            )
+        }
 
         if (state.comparing) {
             CompareBadge(
@@ -184,6 +204,27 @@ fun PlayerOverlay(
                 .onFailure { AppLog.e("echo-osd-refresh-failed: $it") }
             delay(1000)
         }
+    }
+}
+
+@Composable
+private fun PlayerMiniProgress(state: PlayerUiState, modifier: Modifier = Modifier) {
+    val fraction = if (state.duration > 0) {
+        (state.position.toFloat() / state.duration.toFloat()).coerceIn(0f, 1f)
+    } else {
+        0f
+    }
+    Canvas(
+        modifier
+            .fillMaxWidth()
+            .height(3.dp)
+            .background(Color.Black.copy(alpha = 0.25f)),
+    ) {
+        if (fraction <= 0f) return@Canvas
+        drawRect(
+            color = Color.White.copy(alpha = 0.86f),
+            size = Size(size.width * fraction, size.height),
+        )
     }
 }
 

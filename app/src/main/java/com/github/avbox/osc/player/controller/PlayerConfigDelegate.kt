@@ -146,6 +146,7 @@ internal class PlayerConfigDelegate(private val host: VideoPlayerController) {
             } else {
                 null
             },
+            onSleepTimer = { host.actions.onSleepTimerClicked() },
             onDownloadClicked = host.downloadRequestHandler,
         )
     }

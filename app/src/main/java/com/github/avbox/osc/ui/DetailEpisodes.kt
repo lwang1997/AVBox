@@ -68,6 +68,7 @@ import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.TmdbEpisode
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeMatcher
+import com.github.avbox.osc.util.EpisodeTitleCleaner
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.ui.components.LocalSheetDismiss
 import com.github.avbox.osc.ui.theme.filterChipColors
@@ -248,7 +249,7 @@ private fun ThumbnailEpisodeRow(
     ) {
         itemsIndexed(episodes) { index, ep ->
             EpisodeCard(
-                name = ep.name ?: (index + 1).toString(),
+                name = EpisodeTitleCleaner.clean(ep.name).ifEmpty { (index + 1).toString() },
                 episodeNumber = episodeNumbers.getOrNull(index)?.takeIf { it > 0 } ?: (index + 1),
                 episode = episodeMeta.getOrNull(index),
                 selected = index == playIndex,
@@ -369,7 +370,7 @@ private fun WideEpisodeList(
     ) {
         episodes.forEachIndexed { index, ep ->
             WideEpisodeRow(
-                name = ep.name ?: (index + 1).toString(),
+                name = EpisodeTitleCleaner.clean(ep.name).ifEmpty { (index + 1).toString() },
                 selected = index == playIndex,
                 onClick = { onClick(index) },
             )
@@ -449,7 +450,7 @@ private fun EpisodeCard(
     onClick: () -> Unit,
 ) {
     val stillPath = episode?.stillPath.orEmpty()
-    val title = episode?.name?.takeIf { it.isNotBlank() } ?: name
+    val title = EpisodeTitleCleaner.clean(episode?.name).ifEmpty { name }
     Column(
         modifier = Modifier
             .width(EpisodeThumbWidth)
@@ -710,7 +711,7 @@ internal fun EpisodeSheet(
                             .height(40.dp),
                         label = {
                             Text(
-                                text = ep.name ?: (index + 1).toString(),
+                                text = EpisodeTitleCleaner.clean(ep.name).ifEmpty { (index + 1).toString() },
                                 maxLines = 1,
                                 softWrap = false,
                                 textAlign = TextAlign.Center,

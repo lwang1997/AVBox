@@ -100,6 +100,8 @@
     <string name="home_no_source">No subscription configured</string>
     <string name="home_load_timeout">Home page timed out. Check your network and try again</string>
     <string name="home_recommend">Recommended</string>
+    <string name="home_continue_watching">Continue watching</string>
+    <string name="home_continue_all">See all</string>
     <string name="home_all_categories">All Categories</string>
 
     <string name="search_settings">Search Settings</string>
@@ -113,6 +115,7 @@
     <string name="search_hot_empty">No trending data</string>
     <string name="search_no_exact_result">No exact match for “%1$s”</string>
     <string name="search_no_result">No results for “%1$s”</string>
+    <string name="search_variant_hint">Expanded as “%1$s”</string>
 
     <string name="cast_title">Cast to Device</string>
     <string name="cast_hint">Make sure the TV/box has AVBox installed or DLNA casting enabled\nThe TV/box and the phone are connected to the same Wi-Fi</string>
@@ -163,6 +166,15 @@
 
     <string name="player_params_speed">Speed</string>
     <string name="player_params_time">Opening &amp; ending</string>
+    <string name="player_sleep_timer">Sleep timer</string>
+    <string name="player_sleep_timer_title">Sleep timer</string>
+    <string name="player_sleep_timer_minutes">%1$d min</string>
+    <string name="player_sleep_timer_end_of_episode">End of episode</string>
+    <string name="player_sleep_timer_off">Turn off timer</string>
+    <string name="player_sleep_timer_remaining">Sleep in %1$s</string>
+    <string name="player_sleep_timer_end_of_episode_badge">Stop after this episode</string>
+    <string name="player_sleep_timer_done">Sleep timer paused playback</string>
+    <string name="player_speed_boost_locked">Locked · tap to restore</string>
     <string name="player_params_player">Player</string>
     <string name="player_params_set_start">Set opening</string>
     <string name="player_params_set_end">Set ending</string>
@@ -361,6 +373,17 @@
     <string name="detail_collapse">Collapse</string>
     <string name="detail_expand">Expand</string>
     <string name="detail_line">Line</string>
+    <string name="detail_line_manage">Manage</string>
+    <string name="detail_line_manage_title">Manage lines</string>
+    <string name="detail_line_rename">Rename</string>
+    <string name="detail_line_rename_title">Rename line</string>
+    <string name="detail_line_rename_hint">Leave empty to restore original</string>
+    <string name="detail_line_move_up">Up</string>
+    <string name="detail_line_move_down">Down</string>
+    <string name="detail_line_set_default">Default</string>
+    <string name="detail_line_default">Default line</string>
+    <string name="detail_line_restore">Restore defaults</string>
+    <string name="detail_line_manage_done">Done</string>
     <string name="detail_line_video_count">%1$d videos</string>
     <string name="detail_episodes">Episodes</string>
     <string name="detail_episodes_of">%1$s Episodes</string>
@@ -441,6 +464,18 @@
     <string name="settings_play_kernel_prewarm">Player Engine Prewarm</string>
     <string name="settings_play_kernel_prewarm_subtitle">Pre-create the player engine and keep it resident for faster start-up</string>
     <string name="settings_play_prefer_aac">Prefer AAC</string>
+    <string name="settings_play_double_tap_seek">Double-tap sides to seek 10s</string>
+    <string name="settings_play_double_tap_seek_subtitle">Double-tapping the center still toggles playback</string>
+    <string name="settings_play_long_press_speed_adjust">Adjust speed by sliding while held</string>
+    <string name="settings_play_long_press_speed_adjust_subtitle">Swipe up to lock the speed, tap the hint to restore</string>
+    <string name="settings_play_introdb">TheIntroDB intro/credits</string>
+    <string name="settings_play_introdb_subtitle">Use community timestamps when TMDB matches; no requests when off</string>
+    <string name="settings_play_introdb_countdown">3-second skip countdown</string>
+    <string name="settings_play_introdb_countdown_subtitle">Skip immediately or cancel this prompt</string>
+    <string name="player_intro_skip_countdown">Skip intro · %1$d</string>
+    <string name="player_credits_skip_countdown">Skip credits · %1$d</string>
+    <string name="player_intro_skip_now">Skip now</string>
+    <string name="player_intro_skip_cancel">Cancel</string>
     <string name="settings_music_page">Music Player Page</string>
     <string name="settings_music_page_subtitle">Open automatically for audio-only content</string>
 
@@ -578,6 +613,10 @@
     <string name="settings_detail_play">Detail page playback</string>
     <string name="settings_detail_play_fullscreen">Go fullscreen</string>
     <string name="settings_detail_play_inline">Stay inline</string>
+    <string name="settings_continue_watching">Home "Continue watching"</string>
+    <string name="settings_continue_watching_subtitle">Hide the continue-watching row on the home page when off</string>
+    <string name="settings_play_mini_progress">Always-on mini progress bar</string>
+    <string name="settings_play_mini_progress_subtitle">Show playback progress at the bottom while controls are hidden</string>
     <string name="player_fullscreen">Fullscreen</string>
     <string name="settings_danmu_switch">Danmaku Switch</string>
     <string name="settings_danmu_auto_search">Auto-search Danmaku</string>

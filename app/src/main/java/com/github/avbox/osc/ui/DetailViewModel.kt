@@ -15,6 +15,9 @@ import com.github.avbox.osc.data.AppGraph
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.FollowDays
 import com.github.avbox.osc.data.HistoryWriter
+import com.github.avbox.osc.data.LineRule
+import com.github.avbox.osc.data.LineRuleStore
+import com.github.avbox.osc.data.LineRules
 import com.github.avbox.osc.data.VodFollow
 import com.github.avbox.osc.player.PlaybackService
 import com.github.avbox.osc.player.PlaybackSession
@@ -89,6 +92,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
 
     private val _vodUi = MutableStateFlow<VodUiSnapshot?>(null)
     val vodUi: StateFlow<VodUiSnapshot?> = _vodUi.asStateFlow()
+    private val _lineRules = MutableStateFlow<Map<String, LineRule>>(emptyMap())
+    val lineRules: StateFlow<Map<String, LineRule>> = _lineRules.asStateFlow()
     private val _fullScreen = MutableStateFlow(false)
     val fullScreen = _fullScreen.asStateFlow()
     /** 无 TMDB 选集的展示样式：true=单列全宽，false=紧凑宫格。持久化到 KV。 */
@@ -555,13 +560,29 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     }
 
     private fun commitVodInfo(info: VodInfo) {
-        vodInfo = info
-        _vodUi.update { it?.copy(info = info, rev = it.rev + 1) }
+        val enriched = enrichTmdbRef(info)
+        vodInfo = enriched
+        _vodUi.update { it?.copy(info = enriched, rev = it.rev + 1) }
     }
 
     private fun publishVodInfo(info: VodInfo?) {
-        vodInfo = info
-        _vodUi.value = info?.let { VodUiSnapshot(0, it) }
+        val enriched = info?.let { enrichTmdbRef(it) }
+        vodInfo = enriched
+        _vodUi.value = enriched?.let { VodUiSnapshot(0, it) }
+    }
+
+    private fun enrichTmdbRef(info: VodInfo): VodInfo {
+        val detail = _tmdbDetail.value
+        if (detail == null || detail.id <= 0) {
+            return info.copy(tmdbId = 0, tmdbSeason = 0, tmdbEpisode = 0, tmdbMediaType = "")
+        }
+        val episode = _tmdbEpisodeMeta.value?.getOrNull(info.playIndex)
+        return info.copy(
+            tmdbId = detail.id,
+            tmdbMediaType = detail.mediaType.ifEmpty { TmdbApi.MEDIA_TV },
+            tmdbSeason = episode?.seasonNumber ?: 0,
+            tmdbEpisode = episode?.episodeNumber ?: 0,
+        )
     }
 
     internal fun onPlayRequested(entry: DetailPlaybackEntry) {
@@ -865,6 +886,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                 }
                 val restored = restoredSelection(info)
                 info = info.copy(playFlag = restored.first, playIndex = restored.second)
+                info = applyLineRules(info)
                 resetEngineState(keepChips = true)
                 val playingList = info.seriesMap?.get(info.playFlag)
                 if (!playingList.isNullOrEmpty()) {
@@ -1119,6 +1141,33 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         if (position != manualLineSwitchTargetIndex) manualLineSwitchPending = false
         commitVodInfo(info.copy(playIndex = position))
         onPlayRequested(DetailPlaybackEntry.Episode)
+    }
+
+    private fun applyLineRules(info: VodInfo): VodInfo {
+        val flags = info.seriesFlags.orEmpty().mapNotNull { it.name }.filter { it.isNotEmpty() }
+        if (flags.isEmpty()) return info
+        val rules = LineRuleStore.rulesFor(info.sourceKey)
+        _lineRules.value = rules
+        val resolved = LineRules.resolveSelection(flags, rules, info.playFlag) ?: return info
+        return if (resolved == info.playFlag) info else info.copy(playFlag = resolved, playIndex = 0)
+    }
+
+    /** 保存当前 sourceKey 的线路规则；若隐藏了当前线路，自动回退到可见线路。 */
+    fun saveLineRules(rules: Map<String, LineRule>) {
+        val info = vodInfo ?: return
+        LineRuleStore.save(info.sourceKey, rules)
+        _lineRules.value = rules
+        val flags = info.seriesFlags.orEmpty().mapNotNull { it.name }.filter { it.isNotEmpty() }
+        val resolved = LineRules.resolveSelection(flags, rules, info.playFlag)
+        if (resolved != null && resolved != info.playFlag) {
+            commitVodInfo(info.copy(playFlag = resolved, playIndex = 0))
+        }
+    }
+
+    fun restoreLineRules() {
+        val info = vodInfo ?: return
+        LineRuleStore.clear(info.sourceKey)
+        _lineRules.value = emptyMap()
     }
 
     fun onFlagClick(flagName: String) {

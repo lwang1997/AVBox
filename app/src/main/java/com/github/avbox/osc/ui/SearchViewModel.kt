@@ -13,6 +13,7 @@ import com.github.avbox.osc.sourcedata.SourceViewModel
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.SearchSettingsState
+import com.github.avbox.osc.util.SearchVariants
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.UserAgentPool
@@ -51,6 +52,14 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         val page: Int = 1,
         val hasMore: Boolean = false,
         val loadingMore: Boolean = false,
+        val matchedTitle: String? = null,
+    )
+
+    private data class SearchPage(
+        val videos: List<Movie.Video>,
+        val page: Int,
+        val pageCount: Int,
+        val total: Int,
     )
 
     private val _results = MutableStateFlow<List<SourceResult>>(emptyList())
@@ -105,7 +114,8 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
     private var arriveSeq = 0
     private var semaphorePermits = SearchSettingsState.config.searchThreads
     private var semaphore = Semaphore(semaphorePermits)
-    private val pendingSources = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<Unit>>()
+    private val pendingSources = java.util.concurrent.ConcurrentHashMap<String, kotlinx.coroutines.CompletableDeferred<SearchPage>>()
+    private val attemptTitles = java.util.concurrent.ConcurrentHashMap<String, String>()
     private val moreSources = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private val scope = viewModelScope
     private val searchCaller = SourceViewModel()
@@ -114,6 +124,7 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         private val SEARCH_SEQ = java.util.concurrent.atomic.AtomicInteger(0)
 
         private const val SEARCH_TIMEOUT_MS = 30_000L
+        private const val VARIANT_TIMEOUT_MS = 15_000L
 
         private const val DOUBAN_HOT_URL =
             "https://movie.douban.com/j/new_search_subjects?sort=U&range=0,10&tags=&playable=1&start=0&year_range="
@@ -260,9 +271,10 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
             AppLog.d("SearchViewModel", "cancel previous search requests failed")
         }
         for (entry in pendingSources) {
-            entry.value.complete(Unit)
+            entry.value.complete(SearchPage(emptyList(), 1, 0, 0))
         }
         pendingSources.clear()
+        attemptTitles.clear()
         moreSources.clear()
         val home = ApiConfig.get().homeSourceBean()
         val picked = SearchSourcesState.state.value.pickedKeys
@@ -283,15 +295,37 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
                     async {
                         semaphore.withPermit {
                             if (myToken != token) return@async
-                            val done = kotlinx.coroutines.CompletableDeferred<Unit>()
-                            pendingSources[bean.key.orEmpty()] = done
-                            try {
-                                withTimeoutOrNull(SEARCH_TIMEOUT_MS) {
-                                    searchCaller.getSearch(bean.key, t, tokenStr)
+                            val key = bean.key.orEmpty()
+                            val titles = if (_exactMatch.value) {
+                                listOf(t)
+                            } else {
+                                listOf(t) + SearchVariants.variants(t)
+                            }
+                            var lastVideos: List<Movie.Video> = emptyList()
+                            var matchedTitle = titles.first()
+                            var hasMore = false
+                            for ((attemptIndex, attempt) in titles.withIndex()) {
+                                if (myToken != token) return@async
+                                val done = kotlinx.coroutines.CompletableDeferred<SearchPage>()
+                                pendingSources[key] = done
+                                attemptTitles[key] = attempt
+                                val timeout = if (attemptIndex == 0) SEARCH_TIMEOUT_MS else VARIANT_TIMEOUT_MS
+                                val page = withTimeoutOrNull(timeout) {
+                                    searchCaller.getSearch(bean.key, attempt, tokenStr)
                                     done.await()
                                 }
-                            } finally {
-                                pendingSources.remove(bean.key, done)
+                                pendingSources.remove(key, done)
+                                if (page == null) break
+                                if (page.videos.isNotEmpty()) {
+                                    lastVideos = page.videos
+                                    matchedTitle = attempt
+                                    hasMore = page.pageCount > page.page ||
+                                        (page.total > 0 && page.total > page.videos.size)
+                                    break
+                                }
+                            }
+                            if (myToken == token) {
+                                updateResult(key, lastVideos, 1, hasMore, matchedTitle)
                             }
                         }
                     }
@@ -308,9 +342,10 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         val sourceKey = data.sourceKey ?: return
         val index = _results.value.indexOfFirst { it.sourceKey == sourceKey }
         if (index < 0) return
+        val attemptTitle = attemptTitles[sourceKey] ?: _searchedTitle.value
         val videos = data.movie?.videoList.orEmpty()
-            .filter { !_exactMatch.value || SearchSettings.isExactMatch(it.name, _searchedTitle.value) }
-            .sortedByDescending { it.name?.trim() == _searchedTitle.value }
+            .filter { !_exactMatch.value || SearchSettings.isExactMatch(it.name, attemptTitle) }
+            .sortedByDescending { it.name?.trim() == attemptTitle }
         val page = data.movie?.page ?: 1
         val pageCount = data.movie?.pagecount ?: 0
         val total = data.movie?.recordcount ?: 0
@@ -323,8 +358,7 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
             }
             return
         }
-        pendingSources.remove(sourceKey)?.complete(Unit)
-        updateResult(sourceKey, videos, page, pageCount > page || (total > 0 && total > videos.size))
+        pendingSources.remove(sourceKey)?.complete(SearchPage(videos, page, pageCount, total))
     }
 
     /** 搜索结果按源翻页：把下一页追加到该源的结果里。 */
@@ -334,7 +368,12 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         if (!moreSources.add(sourceKey)) return
         updateLoadingMore(sourceKey, true)
         val myToken = token
-        searchCaller.getSearch(sourceKey, _searchedTitle.value, myToken.toString(), (result.page + 1).toString())
+        searchCaller.getSearch(
+            sourceKey,
+            result.matchedTitle ?: _searchedTitle.value,
+            myToken.toString(),
+            (result.page + 1).toString(),
+        )
         scope.launch {
             kotlinx.coroutines.delay(SEARCH_TIMEOUT_MS)
             if (moreSources.remove(sourceKey) && myToken == token) updateLoadingMore(sourceKey, false)
@@ -347,10 +386,25 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         }
     }
 
-    private fun updateResult(sourceKey: String, videos: List<Movie.Video>, page: Int, hasMore: Boolean) {
+    private fun updateResult(
+        sourceKey: String,
+        videos: List<Movie.Video>,
+        page: Int,
+        hasMore: Boolean,
+        matchedTitle: String?,
+    ) {
         _results.value = _results.value.map {
             if (it.sourceKey == sourceKey) {
-                SourceResult(sourceKey, it.sourceName, ResultState.Done, videos, ++arriveSeq, page, hasMore)
+                SourceResult(
+                    sourceKey,
+                    it.sourceName,
+                    ResultState.Done,
+                    videos,
+                    ++arriveSeq,
+                    page,
+                    hasMore,
+                    matchedTitle = matchedTitle,
+                )
             } else {
                 it
             }

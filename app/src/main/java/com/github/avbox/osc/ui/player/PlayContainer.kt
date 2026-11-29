@@ -615,6 +615,10 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
     fun clearLyricView() = subtitles.clearLyricView()
 
     fun releasePlayerKernel() {
+        (playerController as? VideoPlayerController)?.let {
+            it.actions.cancelSleepTimer()
+            it.releaseIntro()
+        }
         val e = engine
         val view = kernelView
         if (e != null) {

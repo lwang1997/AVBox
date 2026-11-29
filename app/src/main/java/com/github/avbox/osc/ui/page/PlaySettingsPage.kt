@@ -242,6 +242,46 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         onCheckedChange = { PlaybackSettingsState.preferAac = it },
                     )
                 }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_play_double_tap_seek),
+                        subtitle = stringResource(R.string.settings_play_double_tap_seek_subtitle),
+                        checked = config.doubleTapSeek,
+                        onCheckedChange = { PlaybackSettingsState.doubleTapSeek = it },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_play_long_press_speed_adjust),
+                        subtitle = stringResource(R.string.settings_play_long_press_speed_adjust_subtitle),
+                        checked = config.longPressSpeedAdjust,
+                        onCheckedChange = { PlaybackSettingsState.longPressSpeedAdjust = it },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_play_mini_progress),
+                        subtitle = stringResource(R.string.settings_play_mini_progress_subtitle),
+                        checked = config.miniProgress,
+                        onCheckedChange = { PlaybackSettingsState.miniProgress = it },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_play_introdb),
+                        subtitle = stringResource(R.string.settings_play_introdb_subtitle),
+                        checked = config.introDbEnabled,
+                        onCheckedChange = { PlaybackSettingsState.introDbEnabled = it },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_play_introdb_countdown),
+                        subtitle = stringResource(R.string.settings_play_introdb_countdown_subtitle),
+                        checked = config.introSkipCountdown,
+                        onCheckedChange = { PlaybackSettingsState.introSkipCountdown = it },
+                    )
+                }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
                         title = stringResource(R.string.settings_music_page),

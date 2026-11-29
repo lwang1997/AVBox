@@ -12,6 +12,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -41,6 +42,7 @@ import com.github.avbox.osc.event.UiChange
 import com.github.avbox.osc.event.UiEvents
 import com.github.avbox.osc.util.AppLanguage
 import com.github.avbox.osc.util.DanmuSettingsState
+import com.github.avbox.osc.util.HomeSettings
 import com.github.avbox.osc.util.LanguageManager
 import com.github.avbox.osc.util.SearchSettingsState
 import com.github.avbox.osc.util.restartApp
@@ -52,6 +54,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     val playbackConfig = PlaybackSettingsState.config
     val danmuConfig = DanmuSettingsState.config
     val searchConfig = SearchSettingsState.config
+    val continueWatchingEnabled by HomeSettings.continueWatchingFlow.collectAsState()
     val danmuLineApi = DanmakuApi.lineApiUrl()
     val danmuApiStatusRes = when {
         danmuConfig.api.isNotBlank() -> R.string.common_set
@@ -95,7 +98,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         onSelect = { columns -> UiSettingsState.collectColumns = columns },
                     )
                 }
-                SettingsCard(SettingsCardPosition.LAST) {
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     val detailPlayLabels = listOf(
                         stringResource(R.string.settings_detail_play_fullscreen),
                         stringResource(R.string.settings_detail_play_inline),
@@ -107,6 +110,15 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         options = detailPlayLabels,
                         selectedIndex = if (playbackConfig.detailPlayFullscreen) 0 else 1,
                         onSelect = { idx -> PlaybackSettingsState.detailPlayFullscreen = idx == 0 },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_continue_watching),
+                        leadingIconRes = R.drawable.ic_tab_history,
+                        subtitle = stringResource(R.string.settings_continue_watching_subtitle),
+                        checked = continueWatchingEnabled,
+                        onCheckedChange = { HomeSettings.continueWatchingEnabled = it },
                     )
                 }
             }

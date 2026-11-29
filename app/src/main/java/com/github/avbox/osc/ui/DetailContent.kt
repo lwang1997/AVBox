@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -34,8 +35,11 @@ import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.R
 import com.github.avbox.osc.api.ApiConfig
 import com.github.avbox.osc.data.FollowDays
+import com.github.avbox.osc.data.LineRules
 import com.github.avbox.osc.ui.components.FollowReminderSheet
+import com.github.avbox.osc.ui.components.MediaBadgeRow
 import com.github.avbox.osc.ui.page.jumpToSearch
+import com.github.avbox.osc.util.MediaBadges
 
 internal val HeroScrollFadeDistance = 300.dp
 
@@ -58,6 +62,12 @@ internal fun DetailContent(
     val info = vodUi?.info ?: return
 
     val flags = info.seriesFlags.orEmpty()
+    val lineRules by vm.lineRules.collectAsState()
+    val allFlagNames = remember(flags) { flags.mapNotNull { it.name }.filter { it.isNotEmpty() } }
+    val visibleFlagNames = remember(allFlagNames, lineRules) {
+        LineRules.orderedFlags(allFlagNames, lineRules)
+    }
+    var lineManageOpen by rememberSaveable { mutableStateOf(false) }
     val currentFlag = info.playFlag
     val episodes = info.seriesMap?.get(currentFlag).orEmpty()
     val playIndex = info.playIndex
@@ -148,17 +158,21 @@ internal fun DetailContent(
                                 .padding(start = 12.dp)
                                 .widthIn(max = 180.dp),
                         )
+                        TextButton(onClick = { lineManageOpen = true }) {
+                            Text(stringResource(R.string.detail_line_manage))
+                        }
                     }
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
-                        itemsIndexed(flags, key = { i, f -> "${i}_${f.name}" }) { _, flag ->
+                        itemsIndexed(visibleFlagNames, key = { i, f -> "${i}_$f" }) { _, flag ->
                             LineCard(
-                                name = flag.name ?: "",
-                                count = info.seriesMap?.get(flag.name)?.size ?: 0,
-                                selected = flag.name == currentFlag,
-                                onClick = { vm.onFlagClick(flag.name ?: "") },
+                                name = LineRules.displayName(flag, lineRules),
+                                count = info.seriesMap?.get(flag)?.size ?: 0,
+                                selected = flag == currentFlag,
+                                onClick = { vm.onFlagClick(flag) },
+                                onLongClick = { lineManageOpen = true },
                             )
                         }
                     }
@@ -189,6 +203,19 @@ internal fun DetailContent(
             onSave = saveFollowAndClose,
         )
     }
+
+    if (lineManageOpen) {
+        DetailLineManageSheet(
+            flags = allFlagNames,
+            rules = lineRules,
+            onDismissRequest = { lineManageOpen = false },
+            onChange = { rules -> vm.saveLineRules(rules) },
+            onRestore = {
+                vm.restoreLineRules()
+                lineManageOpen = false
+            },
+        )
+    }
 }
 
 @Composable
@@ -197,10 +224,12 @@ private fun LineCard(
     count: Int,
     selected: Boolean,
     onClick: () -> Unit,
+    onLongClick: () -> Unit,
 ) {
     DetailItemCard(
         selected = selected,
         onClick = onClick,
+        onLongClick = onLongClick,
         modifier = Modifier.width(DetailItemWidth),
     ) {
         Text(
@@ -211,6 +240,13 @@ private fun LineCard(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+        val badges = MediaBadges.detect(name)
+        if (badges.isNotEmpty()) {
+            MediaBadgeRow(
+                badges = badges,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
         Text(
             text = stringResource(R.string.detail_line_video_count, count),
             style = MaterialTheme.typography.bodySmall,

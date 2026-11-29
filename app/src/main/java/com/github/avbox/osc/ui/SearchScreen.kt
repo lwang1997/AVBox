@@ -270,6 +270,7 @@ private fun SearchResultsContent(
                     onCardClick = onCardClick,
                     onCardLongClick = onCardLongClick,
                     onLoadMore = onLoadMore,
+                    searchedTitle = searchedTitle,
                 )
             }
         } else {

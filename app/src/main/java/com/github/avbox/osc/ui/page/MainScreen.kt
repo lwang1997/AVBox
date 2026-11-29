@@ -348,7 +348,11 @@ private fun MainContent() {
                         )
                         CompositionLocalProvider(LocalLifecycleOwner provides pageLifecycleOwner) {
                             when (AppTab.entries[page]) {
-                                AppTab.HOME -> HomePage(homeViewModel, pageContentPadding)
+                                AppTab.HOME -> HomePage(
+                                    vm = homeViewModel,
+                                    contentPadding = pageContentPadding,
+                                    onOpenRecords = { selectTab(AppTab.RECORDS.ordinal) },
+                                )
                                 AppTab.RECORDS -> RecordsPage(contentPadding = pageContentPadding)
                                 AppTab.FOLLOWING -> FollowingPage(contentPadding = pageContentPadding)
                                 AppTab.SETTINGS -> SettingsPage(contentPadding = pageContentPadding)

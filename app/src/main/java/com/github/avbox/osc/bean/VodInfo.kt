@@ -34,6 +34,11 @@ data class VodInfo(
     val playerCfg: String = "",
     val player: String? = null,
     val reverseSort: Boolean = false,
+    /** TheIntroDB 需要的 TMDB 引用；0 表示未命中，播放器端跳过查询。 */
+    val tmdbId: Int = 0,
+    val tmdbSeason: Int = 0,
+    val tmdbEpisode: Int = 0,
+    val tmdbMediaType: String = "",
 ) : Serializable {
 
     fun reverse() {

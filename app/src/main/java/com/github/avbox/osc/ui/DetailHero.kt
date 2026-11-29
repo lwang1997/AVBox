@@ -87,6 +87,7 @@ import com.github.avbox.osc.ui.player.playerPressEffect
 import com.github.avbox.osc.ui.components.HeroImageSizes
 import com.github.avbox.osc.ui.components.ImagePalette
 import com.github.avbox.osc.ui.components.LocalTopBarGlassBackdrop
+import com.github.avbox.osc.ui.components.MediaBadgeRow
 import com.github.avbox.osc.ui.components.PosterSize
 import com.github.avbox.osc.ui.components.PressMorphButtonShapes
 import com.github.avbox.osc.ui.components.TopBarActionBox
@@ -99,6 +100,7 @@ import com.github.avbox.osc.ui.components.heroPosterSize
 import com.github.avbox.osc.ui.components.tmdbUrlOf
 import com.github.avbox.osc.ui.page.TmdbPosterStyle
 import com.github.avbox.osc.ui.theme.AppThemeState
+import com.github.avbox.osc.util.MediaBadges
 import com.github.avbox.osc.util.TmdbImages
 import com.kyant.backdrop.backdrops.layerBackdrop
 import com.kyant.backdrop.backdrops.rememberLayerBackdrop
@@ -250,6 +252,9 @@ internal fun DetailHero(
     ).joinToString(MetaSeparator)
     val descriptionText = detail?.overview?.takeIf { it.isNotBlank() }
         ?: description?.takeIf { it.isNotBlank() }
+    val mediaBadges = remember(title, altTitle, note) {
+        MediaBadges.detect(title, altTitle, note)
+    }
     var descriptionExpanded by rememberSaveable(title) { mutableStateOf(false) }
     val configuration = LocalConfiguration.current
     val imageHeight = heroImageHeight(configuration.screenHeightDp)
@@ -297,6 +302,7 @@ internal fun DetailHero(
                 DetailHeroInfoBlock(
                     ratingText = ratingText,
                     metaTail = metaTail,
+                    badges = mediaBadges,
                     descriptionText = descriptionText,
                     descriptionExpanded = descriptionExpanded,
                     onToggleDescription = { descriptionExpanded = !descriptionExpanded },
@@ -389,6 +395,7 @@ internal fun DetailHero(
         DetailHeroInfoBlock(
             ratingText = ratingText,
             metaTail = metaTail,
+            badges = mediaBadges,
             descriptionText = descriptionText,
             descriptionExpanded = descriptionExpanded,
             onToggleDescription = { descriptionExpanded = !descriptionExpanded },
@@ -493,6 +500,7 @@ private fun DetailHeroTopActions(
 private fun DetailHeroInfoBlock(
     ratingText: String?,
     metaTail: String,
+    badges: List<String> = emptyList(),
     descriptionText: String?,
     descriptionExpanded: Boolean,
     onToggleDescription: () -> Unit,
@@ -514,6 +522,12 @@ private fun DetailHeroInfoBlock(
     ) {
         if (ratingText != null || metaTail.isNotEmpty()) {
             DetailHeroRatingLine(rating = ratingText, tail = metaTail, color = captionColor)
+        }
+        if (badges.isNotEmpty()) {
+            MediaBadgeRow(
+                badges = badges,
+                modifier = Modifier.padding(top = 8.dp),
+            )
         }
         if (!descriptionText.isNullOrEmpty()) {
             DetailHeroDescription(

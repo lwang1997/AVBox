@@ -12,6 +12,7 @@ import com.github.avbox.osc.player.gesture.VideoGestureActions
 import com.github.avbox.osc.player.gesture.VideoGestureSession
 import com.github.avbox.osc.player.gesture.isInBottomGestureBand
 import com.github.avbox.osc.player.core.PlayState
+import com.github.avbox.osc.player.state.PlaybackSettingsState
 import com.github.avbox.osc.util.GestureHelper
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.KV
@@ -51,6 +52,33 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
     private var cachedStreamMax = 0
 
     private var shownHint: HintKind = HintKind.NONE
+
+    /** 长按倍速的可选档位，横向每滑动 [longPressStepWidthPx] 进/退一档。 */
+    private val boostSteps = floatArrayOf(1.25f, 1.5f, 2.0f, 2.5f, 3.0f)
+
+    private var longPressBoostIndex = boostSteps.lastIndex
+
+    private val longPressStepWidthPx: Float
+        get() = 40f * host.context.resources.displayMetrics.density
+
+    private fun nearestBoostIndex(speed: Float): Int {
+        var best = 0
+        var bestDiff = Float.MAX_VALUE
+        boostSteps.forEachIndexed { index, value ->
+            val diff = kotlin.math.abs(value - speed)
+            if (diff < bestDiff) {
+                bestDiff = diff
+                best = index
+            }
+        }
+        return best
+    }
+
+    private fun applySpeedBoost(speed: Float) {
+        host.setSpeedFromGesture(speed)
+        host.state.updateSpeedBoostValue(speed)
+        host.state.updateSpeedBoostVisible(true)
+    }
 
     private val audioManager: AudioManager? by lazy {
         host.context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager
@@ -107,22 +135,69 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
         host.actions.toggleControls()
     }
 
-    override fun onDoubleTapTogglePlay() {
+    override fun onDoubleTapAt(xFraction: Float) {
         if (host.isLocked) return
         if (!host.isInPlaybackState()) return
-        host.togglePlayFromGesture()
+        if (!PlaybackSettingsState.config.doubleTapSeek) {
+            host.togglePlayFromGesture()
+            return
+        }
+        when {
+            xFraction <= 0.25f -> seekBy(-DOUBLE_TAP_SEEK_MS)
+            xFraction >= 0.75f -> seekBy(DOUBLE_TAP_SEEK_MS)
+            else -> host.togglePlayFromGesture()
+        }
+    }
+
+    private fun seekBy(deltaMs: Int) {
+        val snapshot = host.progressSnapshot() ?: return
+        if (snapshot.durationMs <= 0) return
+        val current = snapshot.positionMs
+        var target = current + deltaMs
+        if (target < 0) target = 0
+        if (target > snapshot.durationMs) target = snapshot.durationMs
+        if (target == current) return
+        showSeekHintOnly()
+        host.updateSeekUiHint(current, target)
+        host.seekToFromGesture(target.toLong())
+        host.saveProgressFromView()
     }
 
     override fun onLongPressStart() {
         if (host.isLocked) return
         host.state.updateSpeedOld(host.currentSpeed())
-        val boost = KV.get(KVKeys.LONG_PRESS_SPEED, KVKeys.LONG_PRESS_SPEED_DEFAULT).toFloat()
-        host.setSpeedFromGesture(boost)
-        host.state.updateSpeedBoostValue(boost)
-        host.state.updateSpeedBoostVisible(true)
+        host.state.updateSpeedBoostLocked(false)
+        val configured = KV.get(KVKeys.LONG_PRESS_SPEED, KVKeys.LONG_PRESS_SPEED_DEFAULT).toFloat()
+        if (PlaybackSettingsState.config.longPressSpeedAdjust) {
+            longPressBoostIndex = nearestBoostIndex(configured)
+            applySpeedBoost(boostSteps[longPressBoostIndex])
+        } else {
+            applySpeedBoost(configured)
+        }
     }
 
-    override fun onLongPressEnd() {
+    override fun onLongPressSpeedMove(totalDeltaX: Float) {
+        if (!PlaybackSettingsState.config.longPressSpeedAdjust) return
+        if (host.state.speedBoostLocked) return
+        val step = longPressStepWidthPx
+        if (step <= 0f) return
+        val index = (longPressBoostIndex + (totalDeltaX / step).toInt())
+            .coerceIn(0, boostSteps.lastIndex)
+        if (index == longPressBoostIndex) return
+        longPressBoostIndex = index
+        applySpeedBoost(boostSteps[index])
+    }
+
+    override fun onLongPressSpeedLock() {
+        host.state.updateSpeedBoostLocked(true)
+    }
+
+    override fun onLongPressEnd(locked: Boolean) {
+        if (locked) {
+            host.state.updateSpeedBoostLocked(true)
+            return
+        }
+        if (host.state.speedBoostLocked) return
         host.setSpeedFromGesture(host.state.speedOld)
         host.state.updateSpeedBoostVisible(false)
     }
@@ -210,3 +285,5 @@ internal class VideoGestureActionsImpl(private val host: VideoPlayerController) 
         host.showSlideHint(host.context.getString(R.string.player_gesture_percent, (index / streamMax * 100).toInt()), brightness = false)
     }
 }
+
+private const val DOUBLE_TAP_SEEK_MS = 10_000

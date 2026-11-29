@@ -1,6 +1,7 @@
 package com.github.avbox.osc.player.controller
 
 import com.github.avbox.osc.bean.ParseBean
+import com.github.avbox.osc.bean.VodInfo
 
 import org.json.JSONObject
 
@@ -24,6 +25,9 @@ interface VodControlListener {
     fun replay(replay: Boolean)
 
     fun onNearEndProgress(positionMs: Long, durationMs: Long)
+
+    /** 当前播放的影片信息，用于读取 TMDB 引用。 */
+    fun currentPlaybackVod(): VodInfo?
 
     fun selectSubtitle()
 

@@ -1,8 +1,11 @@
 package com.github.avbox.osc.ui.player
 
 import android.text.TextUtils
+import android.widget.Toast
+import com.github.avbox.osc.R
 import com.github.avbox.osc.api.ApiConfig
 import com.github.avbox.osc.bean.ParseBean
+import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.WatchProgressStore
 import com.github.avbox.osc.player.controller.VodControlListener
 import com.github.avbox.osc.player.effect.PictureEffects
@@ -13,6 +16,8 @@ import org.json.JSONObject
 import java.util.HashMap
 
 class PlayContainerControlListener(private val container: PlayContainer) : VodControlListener {
+
+    override fun currentPlaybackVod(): VodInfo? = container.scheduler.vod()
 
     override fun showDanmuSetting() {
         if (!container.isAttached()) return
@@ -101,6 +106,12 @@ class PlayContainerControlListener(private val container: PlayContainer) : VodCo
     }
 
     override fun onNearEndProgress(positionMs: Long, durationMs: Long) {
+        if (container.uiState().sleepTimerEndOfEpisode) {
+            container.uiState().clearSleepTimerState()
+            container.kernelView?.pause()
+            Toast.makeText(container.context, R.string.player_sleep_timer_done, Toast.LENGTH_SHORT).show()
+            return
+        }
         container.scheduler.onNearEndProgress(positionMs, durationMs)
     }
 

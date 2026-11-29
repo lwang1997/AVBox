@@ -54,6 +54,10 @@ class PlayerUiState {
         private set
     var speedBoostValue: Float by mutableStateOf(3.0f)
         private set
+    var speedBoostLocked: Boolean by mutableStateOf(false)
+        private set
+    var introSkipPrompt: IntroSkipPrompt? by mutableStateOf(null)
+        private set
 
     var title: String by mutableStateOf("")
         private set
@@ -120,6 +124,10 @@ class PlayerUiState {
     var timeEndText: String by mutableStateOf("")
         private set
     var parseListVersion: Int by mutableStateOf(0)
+        private set
+    var sleepTimerRemainingMs: Long by mutableStateOf(0L)
+        private set
+    var sleepTimerEndOfEpisode: Boolean by mutableStateOf(false)
         private set
 
     var selectDialog: SelectDialogState? by mutableStateOf(null)
@@ -340,6 +348,14 @@ class PlayerUiState {
         speedBoostVisible = value
     }
 
+    fun updateSpeedBoostLocked(value: Boolean) {
+        speedBoostLocked = value
+    }
+
+    fun updateIntroSkipPrompt(value: IntroSkipPrompt?) {
+        introSkipPrompt = value
+    }
+
     fun updateTopLeftVisible(value: Boolean) {
         topLeftVisible = value
     }
@@ -515,6 +531,19 @@ class PlayerUiState {
     fun updateParseListVersion(value: Int) {
         parseListVersion = value
     }
+
+    fun updateSleepTimerRemainingMs(value: Long) {
+        sleepTimerRemainingMs = value
+    }
+
+    fun updateSleepTimerEndOfEpisode(value: Boolean) {
+        sleepTimerEndOfEpisode = value
+    }
+
+    fun clearSleepTimerState() {
+        sleepTimerRemainingMs = 0L
+        sleepTimerEndOfEpisode = false
+    }
 }
 
 enum class LockVisibility { GONE, HIDDEN, SHOWN }
@@ -554,6 +583,7 @@ class ParamsSheetState(
     val onSetTimeEnd: () -> Unit,
     val onResetTime: () -> Unit,
     val onSearchDanmu: (() -> Unit)?,
+    val onSleepTimer: (() -> Unit)? = null,
     val onDownloadClicked: (() -> Unit)? = null,
 )
 
@@ -664,6 +694,16 @@ interface PlayerActions {
     fun onInfoOsdClicked()
     fun onBackClicked()
     fun onLockClicked()
+    fun onSleepTimerClicked() {}
+
+    /** 长按倍速锁定后，点击提示恢复原速。 */
+    fun onSpeedBoostLockClicked() {}
+
+    /** 立即执行片头/片尾跳过。 */
+    fun onIntroSkipNow() {}
+
+    /** 取消本段的跳过提示。 */
+    fun onIntroSkipCancel() {}
 
     /** 小窗（预览）模式下底栏的全屏按钮。 */
     fun onFullscreenClicked() {}
@@ -686,3 +726,10 @@ interface PlayerActions {
     fun hideSeekHint()
     fun hideSlideHint()
 }
+
+enum class IntroSkipPromptKind { INTRO, CREDITS }
+
+data class IntroSkipPrompt(
+    val kind: IntroSkipPromptKind,
+    val remainingSec: Int,
+)

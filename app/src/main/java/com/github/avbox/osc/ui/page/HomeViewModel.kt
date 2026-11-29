@@ -15,6 +15,10 @@ import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.bean.SiteHealth
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.TmdbPosterCache
+import com.github.avbox.osc.bean.VodInfo
+import com.github.avbox.osc.data.CurrentSubscription
+import com.github.avbox.osc.data.EpisodeTotals
+import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.sourcedata.SourceRuntimeState
 import com.github.avbox.osc.sourcedata.SourceViewModel
 import com.github.avbox.osc.boot.BootGuard
@@ -85,6 +89,8 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
 
     companion object {
         const val HERO_VIDEO_COUNT = 5
+        private const val CONTINUE_WATCHING_QUERY_LIMIT = 8
+        private const val CONTINUE_WATCHING_SHOW_COUNT = 6
     }
 
     private val _currentSource = MutableStateFlow<SourceBean?>(null)
@@ -105,6 +111,13 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     val rec = _rec.asStateFlow()
     private val _partitions = MutableStateFlow<List<Partition>>(emptyList())
     val partitions = _partitions.asStateFlow()
+
+    private val _continueWatching = MutableStateFlow<List<VodInfo>>(emptyList())
+    val continueWatching = _continueWatching.asStateFlow()
+    private val _playedPercents = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val playedPercents = _playedPercents.asStateFlow()
+    private val _episodeTotals = MutableStateFlow<Map<String, Int>>(emptyMap())
+    val episodeTotals = _episodeTotals.asStateFlow()
 
     private val _pageLoading = MutableStateFlow(true)
     val pageLoading = _pageLoading.asStateFlow()
@@ -203,6 +216,31 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
                 if (ready && _pageLoading.value) {
                     _pageLoading.value = false
                 }
+            }
+        }
+        scope.launch(Dispatchers.IO) {
+            combine(
+                AppGraph.historyRepository.observeVodRecords(
+                    CurrentSubscription.cid(),
+                    CONTINUE_WATCHING_QUERY_LIMIT,
+                ),
+                HomeSettings.continueWatchingFlow,
+            ) { records, enabled ->
+                if (!enabled || HistoryHelper.isIncognito()) {
+                    emptyList()
+                } else {
+                    records.sortedByDescending { it.updateTime }.take(CONTINUE_WATCHING_SHOW_COUNT)
+                }
+            }.collect { list -> _continueWatching.value = list }
+        }
+        scope.launch {
+            PlaybackProgress.percents.collect { map ->
+                _playedPercents.value = if (HistoryHelper.isIncognito()) emptyMap() else map
+            }
+        }
+        scope.launch {
+            AppBootstrap.state.collect { boot ->
+                if (boot is AppBootstrap.Boot.Ready) _episodeTotals.value = EpisodeTotals.snapshot()
             }
         }
     }
