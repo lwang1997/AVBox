@@ -31,7 +31,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeTotals
@@ -146,13 +145,13 @@ private fun ContinueCard(
                 ) {
                     Text(
                         text = "$percent%",
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                        style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Medium,
                         color = Color.White,
                         modifier = Modifier
                             .clip(RoundedCornerShape(percent = 50))
                             .background(Color.Black.copy(alpha = 0.55f))
-                            .padding(horizontal = 4.dp, vertical = 1.dp),
+                            .padding(horizontal = 6.dp, vertical = 2.dp),
                     )
                     // 内嵌圆角进度条：避开海报圆角，不压住卡片边缘
                     Box(
