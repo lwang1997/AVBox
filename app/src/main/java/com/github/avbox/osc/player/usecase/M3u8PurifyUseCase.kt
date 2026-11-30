@@ -149,7 +149,6 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
         url: String,
         content: String,
         headers: HashMap<String, String>?,
-        originMaster: String? = null,
     ) {
         val basePath = getBasePath(url)
         // 净化开关已含去广告增强（规则 + 指纹探测），只在开关闭合时进入本管线
@@ -167,12 +166,11 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
         }
         val totalAds = adCount + probeDropped
         if (purified == null || totalAds == 0) {
-            // 没有可删的广告时把原始 master 还回去，让播放器按 RESOLUTION/BANDWIDTH 自适应，
-            // 否则整份多码率清单会被塌缩成下钻到的那一路（弱网下即恒定最低清）。
-            val playUrl = originMaster ?: url
-            val suffix = if (originMaster != null) "，回退原始 master 保留自适应" else ""
-            AppLog.i("echo-m3u8内容解析：未检测到广告$suffix")
-            deliver { callback.startPlayUrl(playUrl, headers) }
+            // 固定播选档阶段挑出的最高档：不走播放器自适应。
+            // 自适应虽然能按带宽降档，但 ExoPlayer 的升档门槛要求已缓冲满 25 秒，
+            // 实测经常长期停在低档，且起播时无带宽估计会直接取最低档。
+            AppLog.i("echo-m3u8内容解析：未检测到广告，直接播最高档")
+            deliver { callback.startPlayUrl(url, headers) }
         } else {
             val key = RemoteServer.putM3u8Content(purified)
             val proxyUrl = ControlManager.get().getAddress(true) + "proxyM3u8?k=" + key
@@ -208,7 +206,7 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
             return
         }
         AppLog.i("echo-m3u82-to-play")
-        processM3u8Content(forwardUrl, content, headers, fallbackUrl)
+        processM3u8Content(forwardUrl, content, headers)
     }
 
     private fun getBasePath(url: String): String {

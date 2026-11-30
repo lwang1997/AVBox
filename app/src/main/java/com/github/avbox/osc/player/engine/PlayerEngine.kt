@@ -23,6 +23,7 @@ import androidx.media3.common.util.Clock
 import androidx.media3.common.util.Size
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.DefaultRenderersFactory
+import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlaybackException
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.Renderer
@@ -178,6 +179,13 @@ class PlayerEngine(
     @Volatile
     private var droppedFramesTotal = 0L
 
+    /**
+     * 渲染器实际拿到的视频格式，由 onVideoInputFormatChanged 更新。
+     * 复用为画面尺寸来源：HLS 多码率时轨道组的选中标记无法区分具体档位。
+     */
+    @Volatile
+    private var lastVideoInputFormat: Format? = null
+
     @Volatile
     private var rebufferCountTotal = 0
 
@@ -253,6 +261,18 @@ class PlayerEngine(
             } else if (playbackState == Player.STATE_BUFFERING && playbackStarted) {
                 rebufferCountTotal++
             }
+        }
+
+        override fun onVideoInputFormatChanged(
+            eventTime: AnalyticsListener.EventTime,
+            format: Format,
+            decoderReuseEvaluation: DecoderReuseEvaluation?,
+        ) {
+            lastVideoInputFormat = format
+            AppLog.i(
+                "echo-exo-video-input: ${format.width}x${format.height} br=${format.bitrate}" +
+                    " avg=${format.averageBitrate} peak=${format.peakBitrate} codecs=${format.codecs}",
+            )
         }
     }
 
@@ -947,33 +967,39 @@ class PlayerEngine(
     }
 
     private fun reportVideoSizeFromTracks(tracks: Tracks) {
+        // HLS 多码率时 Tracks.Group.isTrackSelected 对组内每一档都返回 true，
+        // 直接取第一个命中的档位会把尺寸恒定报成最低档（曾误导清晰度排查）。
+        // 优先采用渲染器实际输入格式，未出画时再回退到轨道列表。
+        val format = lastVideoInputFormat ?: firstSelectedVideoFormat(tracks) ?: return
+        pictureHdrSource = ColorInfo.isTransferHdr(format.colorInfo)
+        if (!videoEffectsOpen) {
+            if (pictureHdrSource) {
+                AppLog.i("echo-picture-hdr: source=true")
+            }
+            return
+        }
+        if (format.width <= 0 || format.height <= 0) return
+        var width = format.width
+        var height = format.height
+        if (format.rotationDegrees == 90 || format.rotationDegrees == 270) {
+            val rotated = width
+            width = height
+            height = rotated
+        }
+        AppLog.i(
+            "echo-picture-size: ${width}x$height rotation=${format.rotationDegrees} hdr=$pictureHdrSource",
+        )
+        videoSizeListener?.onVideoSizeChanged(width, height, 0)
+    }
+
+    private fun firstSelectedVideoFormat(tracks: Tracks): Format? {
         for (group in tracks.groups) {
             if (group.type != C.TRACK_TYPE_VIDEO || !group.isSelected) continue
             for (i in 0 until group.length) {
-                if (!group.isTrackSelected(i)) continue
-                val format = group.getTrackFormat(i)
-                pictureHdrSource = ColorInfo.isTransferHdr(format.colorInfo)
-                if (!videoEffectsOpen) {
-                    if (pictureHdrSource) {
-                        AppLog.i("echo-picture-hdr: source=true")
-                    }
-                    return
-                }
-                if (format.width <= 0 || format.height <= 0) return
-                var width = format.width
-                var height = format.height
-                if (format.rotationDegrees == 90 || format.rotationDegrees == 270) {
-                    val rotated = width
-                    width = height
-                    height = rotated
-                }
-                AppLog.i(
-                    "echo-picture-size: ${width}x$height rotation=${format.rotationDegrees} hdr=$pictureHdrSource",
-                )
-                videoSizeListener?.onVideoSizeChanged(width, height, 0)
-                return
+                if (group.isTrackSelected(i)) return group.getTrackFormat(i)
             }
         }
+        return null
     }
 
     private fun reportAudioFormat(tracks: Tracks) {
