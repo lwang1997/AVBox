@@ -1,0 +1,39 @@
+{
+  "packages": 60,
+  "edges": 302,
+  "cycles": [
+    [
+      "com.github.avbox.osc.api",
+      "com.github.avbox.osc.player",
+      "com.github.avbox.osc.player.state",
+      "com.github.avbox.osc.sourcedata"
+    ],
+    [
+      "com.github.avbox.osc.base",
+      "com.github.avbox.osc.download",
+      "com.github.avbox.osc.player.usecase",
+      "com.github.catvod.crawler",
+      "com.github.catvod.crawler.js",
+      "com.github.catvod.crawler.python"
+    ],
+    [
+      "com.github.avbox.osc.subtitle.format",
+      "com.github.avbox.osc.subtitle.model"
+    ],
+    [
+      "com.github.avbox.osc.ui",
+      "com.github.avbox.osc.ui.base",
+      "com.github.avbox.osc.ui.components",
+      "com.github.avbox.osc.ui.download",
+      "com.github.avbox.osc.ui.music",
+      "com.github.avbox.osc.ui.navbar",
+      "com.github.avbox.osc.ui.page",
+      "com.github.avbox.osc.ui.player"
+    ],
+    [
+      "com.github.avbox.osc.util",
+      "com.github.avbox.osc.util.kv"
+    ]
+  ],
+  "note": "只降不升；用 --update 重新冻结"
+}

@@ -1,0 +1,76 @@
+{
+  "hits": 32,
+  "files": {
+    "app/src/main/java/com/github/avbox/osc/ui/DetailContent.kt": [
+      "import com.github.avbox.osc.api.ApiConfig",
+      "import com.github.avbox.osc.data.FollowDays",
+      "import com.github.avbox.osc.data.LineRules"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/DetailEpisodes.kt": [
+      "import com.github.avbox.osc.data.EpisodeMatcher"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/DetailLineManageSheet.kt": [
+      "import com.github.avbox.osc.data.LineRule"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/CollectPage.kt": [
+      "import com.github.avbox.osc.data.AppGraph",
+      "import com.github.avbox.osc.data.VodCollect"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/ConfigManagePage.kt": [
+      "import com.github.avbox.osc.api.ApiConfig"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/FollowRow.kt": [
+      "import com.github.avbox.osc.data.EpisodeTotals",
+      "import com.github.avbox.osc.data.FollowDays",
+      "import com.github.avbox.osc.data.VodFollow"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/FollowingPage.kt": [
+      "import com.github.avbox.osc.data.AppGraph",
+      "import com.github.avbox.osc.data.EpisodeTotals",
+      "import com.github.avbox.osc.data.PlaybackProgress"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/HistoryPage.kt": [
+      "import com.github.avbox.osc.data.EpisodeTotals",
+      "import com.github.avbox.osc.data.PlaybackProgress"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/HistoryRow.kt": [
+      "import com.github.avbox.osc.data.EpisodeTotals"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/HomeContinueRow.kt": [
+      "import com.github.avbox.osc.data.EpisodeTotals",
+      "import com.github.avbox.osc.data.PlaybackProgress"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/HomePage.kt": [
+      "import com.github.avbox.osc.api.SearchSourcesState",
+      "import com.github.avbox.osc.net.SiteSearch"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/MainScreen.kt": [
+      "import com.github.avbox.osc.api.AppBootstrap"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/PageActions.kt": [
+      "import com.github.avbox.osc.api.ApiConfig",
+      "import com.github.avbox.osc.api.AppBootstrap"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/PreferenceSettingsPage.kt": [
+      "import com.github.avbox.osc.api.DanmakuApi"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/RecordsPage.kt": [
+      "import com.github.avbox.osc.api.AppBootstrap",
+      "import com.github.avbox.osc.data.VodCollect"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/page/SettingsPage.kt": [
+      "import com.github.avbox.osc.api.TmdbPoster",
+      "import com.github.avbox.osc.net.HttpClients"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/player/DanmuSheets.kt": [
+      "import com.github.avbox.osc.api.DanmakuApi"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/player/PlayerBottomBar.kt": [
+      "import com.github.avbox.osc.api.ApiConfig"
+    ],
+    "app/src/main/java/com/github/avbox/osc/ui/player/SubtitleSheets.kt": [
+      "import com.github.avbox.osc.sourcedata.SubtitleViewModel"
+    ]
+  },
+  "note": "只降不升；用 --update 下调"
+}
