@@ -2,6 +2,8 @@
 
 package com.github.avbox.osc.ui.page
 
+import android.widget.Toast
+
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Spring
@@ -53,6 +55,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.core.app.NotificationManagerCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -298,6 +301,16 @@ fun FollowingPage(
                                     },
                                     onWatchedChange = { vm.setWatched(follow.id, it) },
                                     onRebind = { vm.startRebind(follow) },
+                                    onReminderChange = { enabled ->
+                                        vm.setReminder(follow.id, enabled)
+                                        if (enabled && !NotificationManagerCompat.from(context).areNotificationsEnabled()) {
+                                            Toast.makeText(
+                                                context,
+                                                R.string.follow_reminder_permission_hint,
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    },
                                 )
                             }
                         }

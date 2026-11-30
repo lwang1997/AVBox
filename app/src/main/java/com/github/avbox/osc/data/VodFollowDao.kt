@@ -26,6 +26,9 @@ interface VodFollowDao {
     @Query("update vodFollow set `tmdbInfo`=:raw where `id`=:id")
     suspend fun updateTmdbInfo(id: Int, raw: String)
 
+    @Query("update vodFollow set `reminderEnabled`=:enabled, `updatedAt`=:updatedAt where `id`=:id")
+    suspend fun setReminderEnabled(id: Int, enabled: Boolean, updatedAt: Long)
+
     @Query("DELETE FROM vodFollow where `cid`=:cid and `sourceKey`=:sourceKey and `vodId`=:vodId")
     suspend fun deleteByKey(cid: String?, sourceKey: String?, vodId: String?)
 

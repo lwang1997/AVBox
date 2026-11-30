@@ -22,10 +22,13 @@ interface FollowRepository {
         days: Set<Int>,
         hour: Int,
         tmdbInfo: String,
+        reminderEnabled: Boolean?,
     )
 
     /** 更新单条追剧的 TMDB 快照，用于后台刷新。 */
     suspend fun updateTmdbInfo(id: Int, raw: String)
+
+    suspend fun setReminderEnabled(id: Int, enabled: Boolean)
 
     /** 更换追剧绑定的站点：就地更新条目，其余设置保留。 */
     suspend fun rebind(id: Int, sourceKey: String?, vodInfo: VodInfo)
@@ -47,7 +50,7 @@ internal class RoomFollowRepository(
     override suspend fun getAllRaw(): List<VodFollow> = follows().getAllRaw()
 
     override suspend fun upsert(sourceKey: String?, vodInfo: VodInfo, days: Set<Int>, hour: Int) {
-        upsertInternal(sourceKey, vodInfo, days, hour, null)
+        upsertInternal(sourceKey, vodInfo, days, hour, null, null)
     }
 
     override suspend fun upsertWithTmdbInfo(
@@ -56,8 +59,9 @@ internal class RoomFollowRepository(
         days: Set<Int>,
         hour: Int,
         tmdbInfo: String,
+        reminderEnabled: Boolean?,
     ) {
-        upsertInternal(sourceKey, vodInfo, days, hour, tmdbInfo)
+        upsertInternal(sourceKey, vodInfo, days, hour, tmdbInfo, reminderEnabled)
     }
 
     private suspend fun upsertInternal(
@@ -66,6 +70,7 @@ internal class RoomFollowRepository(
         days: Set<Int>,
         hour: Int,
         tmdbInfo: String?,
+        reminderEnabled: Boolean?,
     ) {
         val cid = CurrentSubscription.cid()
         val dao = follows()
@@ -80,12 +85,18 @@ internal class RoomFollowRepository(
         record.pic = vodInfo.pic
         record.updateDays = FollowDays.encode(days)
         record.updateHour = hour.coerceIn(0, 23)
+        record.updatedAt = System.currentTimeMillis()
+        if (reminderEnabled != null) record.reminderEnabled = reminderEnabled
         if (tmdbInfo != null) record.tmdbInfo = tmdbInfo
         dao.insert(record)
     }
 
     override suspend fun updateTmdbInfo(id: Int, raw: String) {
         follows().updateTmdbInfo(id, raw)
+    }
+
+    override suspend fun setReminderEnabled(id: Int, enabled: Boolean) {
+        follows().setReminderEnabled(id, enabled, System.currentTimeMillis())
     }
 
     override suspend fun rebind(id: Int, sourceKey: String?, vodInfo: VodInfo) {
@@ -110,6 +121,7 @@ internal class RoomFollowRepository(
         if (!vodInfo.pic.isNullOrEmpty()) record.pic = vodInfo.pic
         // 刷新时间戳：新身份在同步合并中按 LWW 生效；重新绑回旧站点时也能越过旧墓碑。
         record.addedTime = System.currentTimeMillis()
+        record.updatedAt = record.addedTime
         dao.insert(record)
     }
 

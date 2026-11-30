@@ -2,6 +2,7 @@ package com.github.avbox.osc.ui.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -18,6 +19,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -45,14 +47,16 @@ private const val ReminderSheetHeightFraction = 0.6f
 fun FollowReminderSheet(
     initialDays: Set<Int>,
     initialHour: Int,
+    initialEnabled: Boolean = true,
     autoDays: Set<Int>? = null,
     showAutofillHint: Boolean = false,
     onDismissRequest: () -> Unit,
-    onSave: (days: Set<Int>, hour: Int) -> Unit,
+    onSave: (days: Set<Int>, hour: Int, enabled: Boolean) -> Unit,
 ) {
     val dismissAnimated = LocalSheetDismiss.current
     var selectedDays by rememberSaveable { mutableStateOf(initialDays) }
     var selectedHour by rememberSaveable { mutableStateOf(initialHour) }
+    var reminderEnabled by rememberSaveable { mutableStateOf(initialEnabled) }
     var userEditedDays by rememberSaveable { mutableStateOf(false) }
     var timeMenuOpen by rememberSaveable { mutableStateOf(false) }
 
@@ -191,6 +195,43 @@ fun FollowReminderSheet(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_tab_following),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = stringResource(R.string.follow_reminder_switch_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Text(
+                        text = stringResource(R.string.follow_reminder_switch_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Switch(
+                    checked = reminderEnabled,
+                    onCheckedChange = { reminderEnabled = it },
+                )
+            }
+        }
+
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.cardContainer,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 20.dp, end = 20.dp, top = 12.dp),
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 Icon(
@@ -210,7 +251,7 @@ fun FollowReminderSheet(
 
         Button(
             onClick = {
-                onSave(selectedDays, selectedHour)
+                onSave(selectedDays, selectedHour, reminderEnabled)
                 dismissAnimated()
             },
             modifier = Modifier

@@ -32,7 +32,10 @@ object SyncSnapshot {
             CollectEntry(it.cid, it.sourceKey, it.vodId, it.updateTime, it.name, it.pic)
         }
         val follow = db.getVodFollowDao().getAllRaw().map {
-            FollowEntry(it.cid, it.sourceKey, it.vodId, it.addedTime, it.name, it.pic, it.updateDays, it.updateHour, it.tmdbInfo)
+            FollowEntry(
+                it.cid, it.sourceKey, it.vodId, it.addedTime, it.name, it.pic,
+                it.updateDays, it.updateHour, it.tmdbInfo, it.reminderEnabled, it.updatedAt,
+            )
         }
 
         val progress = ArrayList<ProgressEntry>()
@@ -120,6 +123,8 @@ object SyncSnapshot {
             record.updateDays = e.updateDays
             record.updateHour = e.updateHour
             record.tmdbInfo = e.tmdbInfo
+            record.reminderEnabled = e.reminderEnabled
+            record.updatedAt = e.updatedAt
             followDao.insert(record)
         }
 

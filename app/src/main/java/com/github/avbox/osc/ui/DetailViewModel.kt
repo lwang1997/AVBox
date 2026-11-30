@@ -65,6 +65,8 @@ import com.github.avbox.osc.ui.components.toVodInfo
 
 private const val PICTURE_FETCH_TIMEOUT_MS = 10_000L
 
+private const val DETAIL_URI_HOST = "detail"
+
 class DetailViewModel : ViewModel(), TmdbPosterCache {
 
     val tmdbPosterStyleCode: StateFlow<Int> = TmdbImages.configEpoch
@@ -486,6 +488,15 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     }
 
     private fun parseTarget(intent: Intent?): DetailNavStack.Target? {
+        intent?.data?.takeIf { it.host == DETAIL_URI_HOST }?.let { data ->
+            return DetailNavStack.Target(
+                vodId = data.getQueryParameter("id").orEmpty(),
+                sourceKey = data.getQueryParameter("sourceKey").orEmpty(),
+                title = data.getQueryParameter("title").orEmpty(),
+                picture = data.getQueryParameter("picture").orEmpty(),
+                fromCollect = false,
+            )
+        }
         val bundle = intent?.extras ?: return null
         return DetailNavStack.Target(
             vodId = bundle.getString("id", "").orEmpty(),
@@ -1228,7 +1239,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         _collected.value = !_collected.value
     }
 
-    fun saveFollow(days: Set<Int>, hour: Int) {
+    fun saveFollow(days: Set<Int>, hour: Int, reminderEnabled: Boolean) {
         val info = vodInfo ?: return
         val key = sourceKey
         val vid = vodId
@@ -1247,7 +1258,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                     year = info.year,
                     altName = info.en.orEmpty(),
                 )?.let { FollowTmdbInfo.encode(it) }.orEmpty()
-                AppGraph.followRepository.upsertWithTmdbInfo(key, info, days, hour, tmdbRaw)
+                AppGraph.followRepository.upsertWithTmdbInfo(key, info, days, hour, tmdbRaw, reminderEnabled)
                 val record = AppGraph.followRepository.find(key, vid)
                 withContext(Dispatchers.Main) { _follow.value = record }
             } catch (th: Throwable) {

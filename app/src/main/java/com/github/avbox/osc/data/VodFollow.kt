@@ -43,6 +43,14 @@ class VodFollow : Serializable {
     @ColumnInfo(name = "updateHour")
     var updateHour: Int = 21
 
+    @JvmField
+    @ColumnInfo(name = "reminderEnabled")
+    var reminderEnabled: Boolean = true
+
+    @JvmField
+    @ColumnInfo(name = "updatedAt")
+    var updatedAt: Long = 0
+
     /** JSON snapshot of FollowTmdbInfo; empty when TMDB has no update info. */
     @JvmField
     @ColumnInfo(name = "tmdbInfo")

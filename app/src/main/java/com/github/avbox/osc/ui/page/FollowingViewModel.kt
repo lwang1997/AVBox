@@ -24,7 +24,9 @@ import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.data.VodFollow
 import com.github.avbox.osc.event.UiChange
 import com.github.avbox.osc.event.UiEvents
+import com.github.avbox.osc.follow.FollowReminderNotifier
 import com.github.avbox.osc.sourcedata.SourceViewModel
+import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.HistoryHelper
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -244,6 +246,14 @@ internal class FollowingViewModel(
         } else {
             history.getVodInfo(follow.sourceKey.orEmpty(), follow.vodId.orEmpty())
         }
+
+    fun setReminder(id: Int, enabled: Boolean) {
+        val context = AppContextHolder.context()
+        viewModelScope.launch(Dispatchers.IO) {
+            follows.setReminderEnabled(id, enabled)
+            if (!enabled && context != null) FollowReminderNotifier.cancel(context, id)
+        }
+    }
 
     fun setWatched(id: Int, watched: Boolean) {
         val entry = _items.value.firstOrNull { it.follow.id == id } ?: return

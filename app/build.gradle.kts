@@ -122,6 +122,7 @@ dependencies {
     compileOnly(libs.javax.servlet.api)
     implementation(libs.androidx.appcompat)
     implementation(libs.androidx.media)
+    implementation(libs.androidx.work.runtime)
     implementation(libs.okhttp)
     implementation(libs.okhttp.dnsoverhttps)
     implementation(libs.kotlinx.coroutines.android)

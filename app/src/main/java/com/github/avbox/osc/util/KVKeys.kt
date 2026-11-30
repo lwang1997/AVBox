@@ -177,6 +177,9 @@ object KVKeys {
     // 追剧 TMDB 更新信息自动刷新
     const val FOLLOW_TMDB_LAST_REFRESH_AT = "follow_tmdb_last_refresh_at"
 
+    // 追剧提醒：按条目记录最近一次成功通知的日期，避免同一天重复提醒
+    const val FOLLOW_REMINDER_NOTIFIED = "follow_reminder_at_"
+
     // 站点健康状态：真实使用/闲时补查的结果与最近更新时间
     const val SOURCE_HEALTH_SNAPSHOT = "source_health_snapshot"
     const val SITE_HEALTH_RESULTS = "site_health_results"

@@ -76,8 +76,8 @@ internal fun DetailContent(
     val followSuggestion by vm.followScheduleSuggestion.collectAsState()
     val description = remember(info.des) { removeHtmlTag(info.des) }
     var followScheduleOpen by rememberSaveable { mutableStateOf(false) }
-    val saveFollowAndClose: (Set<Int>, Int) -> Unit = { days, hour ->
-        vm.saveFollow(days, hour)
+    val saveFollowAndClose: (Set<Int>, Int, Boolean) -> Unit = { days, hour, enabled ->
+        vm.saveFollow(days, hour, enabled)
         followScheduleOpen = false
         vm.clearFollowScheduleSuggestion()
     }
@@ -194,6 +194,7 @@ internal fun DetailContent(
             initialDays = followRecord?.let { FollowDays.decode(it.updateDays) }?.takeIf { it.isNotEmpty() }
                 ?: setOf(0),
             initialHour = followRecord?.updateHour ?: 21,
+            initialEnabled = followRecord?.reminderEnabled ?: true,
             autoDays = followSuggestion?.days,
             showAutofillHint = followSuggestion?.fromTmdb == true,
             onDismissRequest = {

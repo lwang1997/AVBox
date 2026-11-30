@@ -24,7 +24,7 @@ object SyncMerger {
         val follow = mergeByKey(
             local.follow, remote.follow,
             key = { businessKey(it.cid, it.sourceKey, it.vodId) },
-            merge = { a, b -> if (a.addedTime >= b.addedTime) a else b },
+            merge = { a, b -> if (followStamp(a) >= followStamp(b)) a else b },
         )
 
         val progress = mergeProgress(local.progress, remote.progress)
@@ -66,6 +66,8 @@ object SyncMerger {
 
     private fun businessKey(cid: String?, sourceKey: String?, vodId: String?): String =
         listOf(cid.orEmpty(), sourceKey.orEmpty(), vodId.orEmpty()).joinToString("\u0001")
+
+    private fun followStamp(entry: FollowEntry): Long = maxOf(entry.addedTime, entry.updatedAt)
 
     private fun <T> mergeByKey(
         local: List<T>,

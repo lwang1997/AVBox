@@ -113,6 +113,7 @@ internal fun FollowRow(
     onLongClick: () -> Unit,
     onWatchedChange: (Boolean) -> Unit,
     onRebind: () -> Unit,
+    onReminderChange: (Boolean) -> Unit,
 ) {
     var progressEntered by rememberSaveable { mutableStateOf(false) }
     val days = FollowDays.decode(follow.updateDays)
@@ -127,7 +128,7 @@ internal fun FollowRow(
     }
     val hourText = formatReminderTime(follow.updateHour)
     val scopedDay = selectedDay?.takeIf { it in days }
-    val scheduleText = when {
+    val scheduleBase = when {
         days.isEmpty() -> stringResource(R.string.following_no_schedule)
         scopedDay == today -> stringResource(R.string.following_update_today_time, hourText)
         scopedDay != null -> stringResource(
@@ -135,6 +136,11 @@ internal fun FollowRow(
             stringResource(WeekdayRes[scopedDay]) + " " + hourText,
         )
         else -> stringResource(R.string.following_update_days, daysText)
+    }
+    val scheduleText = if (follow.reminderEnabled) {
+        scheduleBase
+    } else {
+        scheduleBase + stringResource(R.string.follow_reminder_off_suffix)
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -205,13 +211,21 @@ internal fun FollowRow(
                             stringResource(R.string.following_not_watched),
                             stringResource(R.string.following_watched),
                             stringResource(R.string.following_rebind_site),
+                            stringResource(
+                                if (follow.reminderEnabled) {
+                                    R.string.follow_reminder_turn_off
+                                } else {
+                                    R.string.follow_reminder_turn_on
+                                },
+                            ),
                         ),
                         selectedIndex = if (watched) 1 else 0,
                         onSelect = { index ->
                             when (index) {
                                 0 -> onWatchedChange(false)
                                 1 -> onWatchedChange(true)
-                                else -> onRebind()
+                                2 -> onRebind()
+                                else -> onReminderChange(!follow.reminderEnabled)
                             }
                         },
                         contentDescription = stringResource(R.string.player_menu_more),

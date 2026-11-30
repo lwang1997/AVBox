@@ -61,6 +61,8 @@ data class FollowEntry(
     val updateHour: Int = 21,
     /** JSON snapshot of FollowTmdbInfo */
     val tmdbInfo: String = "",
+    val reminderEnabled: Boolean = true,
+    val updatedAt: Long = 0L,
 )
 
 data class ProgressEntry(
