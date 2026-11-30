@@ -42,6 +42,17 @@ object SourceHealthReport {
         else -> HealthOutcome.OK
     }
 
+    /**
+     * 综合判定：异常 → 失败；有分类按耗时分档；无分类但搜索可用 → 跳过（仅搜索源）；
+     * 无分类且搜索也不可用 → 失败（不放过真问题）。
+     */
+    fun classify(hasError: Boolean, hasClasses: Boolean, searchWorks: Boolean, latencyMs: Long): HealthOutcome = when {
+        hasError -> HealthOutcome.FAIL
+        hasClasses -> outcomeOf(true, latencyMs)
+        searchWorks -> HealthOutcome.SKIP
+        else -> HealthOutcome.FAIL
+    }
+
     fun summarize(rows: List<HealthProbeResult>, elapsedMs: Long = 0L): HealthSummary = HealthSummary(
         total = rows.size,
         ok = rows.count { it.outcome == HealthOutcome.OK },
@@ -103,9 +114,12 @@ object SourceHealthReport {
     private fun line(row: HealthProbeResult): String = buildString {
         append(row.name).append(" (").append(row.key).append(") · ").append(row.engine)
         append(" · ").append(seconds(row.latencyMs))
-        if (row.classes > 0) append(" · 分类 ").append(row.classes).append(" 个")
-        if (row.videos > 0) append(" · 影片 ").append(row.videos).append(" 条")
-        if (row.detail.isNotBlank()) append(" · ").append(row.detail)
+        if (row.detail.isNotBlank()) {
+            append(" · ").append(row.detail)
+        } else {
+            if (row.classes > 0) append(" · 分类 ").append(row.classes).append(" 个")
+            if (row.videos > 0) append(" · 影片 ").append(row.videos).append(" 条")
+        }
     }
 
     private fun seconds(ms: Long): String = String.format(Locale.ROOT, "%.1fs", ms / 1000.0)

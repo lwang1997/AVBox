@@ -21,7 +21,7 @@ data class SiteHealth(
      * 三档可见状态；UNKNOWN 仅表示还没有任何真实采样，不占用颜色。
      * 枚举名保持语义化，不直接写进 UI 文案。
      */
-    enum class State { UNKNOWN, GOOD, SLOW, BAD }
+    enum class State { UNKNOWN, GOOD, SLOW, BAD, NO_LIST }
 
     companion object {
         const val VIA_USE = "use"
@@ -37,6 +37,7 @@ data class SiteHealth(
             "GOOD", "OK", "DEEP_OK", "STATIC_OK" -> State.GOOD
             "SLOW", "WARN", "NEED_DEEP", "CHECKING" -> State.SLOW
             "BAD" -> State.BAD
+            "NO_LIST" -> State.NO_LIST
             else -> State.UNKNOWN
         }
 

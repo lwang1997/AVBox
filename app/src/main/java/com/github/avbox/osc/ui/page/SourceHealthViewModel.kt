@@ -283,6 +283,11 @@ class SourceHealthViewModel : ViewModel() {
         detail = detail,
     )
 
-    private fun checkableSources(): List<SourceBean> = ApiConfig.get().switchSourceBeanList()
-        .filter { it.key != "push_agent" && !it.api.orEmpty().trim().startsWith("custom_") }
+    private fun checkableSources(): List<SourceBean> {
+        val homeKey = runCatching { ApiConfig.get().homeSourceBean().key }.getOrNull()
+        return ApiConfig.get().getSourceBeanList()
+            .filter { it.key != "push_agent" && !it.api.orEmpty().trim().startsWith("custom_") }
+            // hide=1 的线路不在列表展示，体检不列；首页源例外
+            .filter { !it.isHidden() || it.key == homeKey }
+    }
 }

@@ -27,6 +27,26 @@ class SourceBodyCheckTest {
     }
 
     @Test
+    fun videoResults_jsonList() {
+        assertTrue(SourceBodyCheck.hasVideoResults("""{"list":[{"vod_id":"1","vod_name":"x"}]}"""))
+        assertFalse(SourceBodyCheck.hasVideoResults("""{"list":[]}"""))
+        assertFalse(SourceBodyCheck.hasVideoResults("""{"class":[]}"""))
+    }
+
+    @Test
+    fun videoResults_nestedDataList() {
+        assertTrue(SourceBodyCheck.hasVideoResults("""{"data":{"list":[{"vod_id":"1"}]}}"""))
+    }
+
+    @Test
+    fun videoResults_xmlAndGarbage() {
+        assertTrue(SourceBodyCheck.hasVideoResults("<rss><list><video><name>x</name></video></list></rss>"))
+        assertFalse(SourceBodyCheck.hasVideoResults("<rss><list></list></rss>"))
+        assertFalse(SourceBodyCheck.hasVideoResults(""))
+        assertFalse(SourceBodyCheck.hasVideoResults(null))
+    }
+
+    @Test
     fun xmlClasses_detectsTyChild() {
         assertTrue(SourceBodyCheck.hasXmlClasses("""<rss><class><ty id="1">电影</ty><ty id="2">剧集</ty></class></rss>"""))
         assertTrue(SourceBodyCheck.hasXmlClasses("""<rss><class><TY id="1">电影</TY></class></rss>"""))

@@ -16,6 +16,7 @@ class SiteHealthTest {
         assertEquals(SiteHealth.State.GOOD, SiteHealth.stateFromName("GOOD"))
         assertEquals(SiteHealth.State.SLOW, SiteHealth.stateFromName("SLOW"))
         assertEquals(SiteHealth.State.BAD, SiteHealth.stateFromName("BAD"))
+        assertEquals(SiteHealth.State.NO_LIST, SiteHealth.stateFromName("NO_LIST"))
     }
 
     @Test
@@ -42,6 +43,7 @@ class SiteHealthTest {
             "slow" to SiteHealth("slow", SiteHealth.State.SLOW, 9_000L, 2L, SiteHealth.VIA_IDLE),
             "bad" to SiteHealth("bad", SiteHealth.State.BAD, 15_000L, 3L, SiteHealth.VIA_PLAY),
             "unknown" to SiteHealth("unknown", SiteHealth.State.UNKNOWN, 0L, 4L, SiteHealth.VIA_IDLE),
+            "no-list" to SiteHealth("no-list", SiteHealth.State.NO_LIST, 300L, 5L, SiteHealth.VIA_IDLE),
         )
         val json = gson.toJson(map)
         val decoded: Map<String, SiteHealth> = gson.fromJson(json, object : TypeToken<Map<String, SiteHealth>>() {}.type)

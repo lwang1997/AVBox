@@ -45,6 +45,24 @@ class SourceHealthReportTest {
     }
 
     @Test
+    fun classify_errorAlwaysFails() {
+        assertEquals(HealthOutcome.FAIL, SourceHealthReport.classify(true, true, true, 100L))
+        assertEquals(HealthOutcome.FAIL, SourceHealthReport.classify(true, false, true, 100L))
+    }
+
+    @Test
+    fun classify_withClassesUsesLatencyBands() {
+        assertEquals(HealthOutcome.OK, SourceHealthReport.classify(false, true, false, 100L))
+        assertEquals(HealthOutcome.SLOW, SourceHealthReport.classify(false, true, false, 9_000L))
+    }
+
+    @Test
+    fun classify_noClassesOnlySkipsWhenSearchWorks() {
+        assertEquals(HealthOutcome.SKIP, SourceHealthReport.classify(false, false, true, 200L))
+        assertEquals(HealthOutcome.FAIL, SourceHealthReport.classify(false, false, false, 200L))
+    }
+
+    @Test
     fun summarize_countsEachBucket() {
         val summary = SourceHealthReport.summarize(
             listOf(
@@ -103,6 +121,39 @@ class SourceHealthReportTest {
         assertTrue(report.contains("超时（15000ms）"))
         assertTrue(report.contains("影片 20 条"))
         assertTrue(report.contains("本次结果已按权威采样写入站点健康状态"))
+    }
+
+    @Test
+    fun buildReport_doesNotRepeatCategoryCounts() {
+        val rows = listOf(
+            row(key = "a", name = "甲", outcome = HealthOutcome.OK, classes = 4, detail = "分类 4 个"),
+        )
+        val report = SourceHealthReport.buildReport(
+            rows,
+            SourceHealthReport.summarize(rows),
+            1_700_000_000_000L,
+        )
+        assertEquals(1, Regex("分类 4 个").findAll(report).count())
+    }
+
+    @Test
+    fun buildReport_listsNoListSitesAsSkipped() {
+        val rows = listOf(
+            row(
+                key = "search",
+                name = "某搜索",
+                outcome = HealthOutcome.SKIP,
+                classes = 0,
+                detail = "无分类（可能仅搜索源）",
+            ),
+        )
+        val report = SourceHealthReport.buildReport(
+            rows,
+            SourceHealthReport.summarize(rows),
+            1_700_000_000_000L,
+        )
+        assertTrue(report.contains("[跳过] 1"))
+        assertTrue(report.contains("无分类（可能仅搜索源）"))
     }
 
     @Test

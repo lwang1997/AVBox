@@ -1020,4 +1020,5 @@
     <string name="source_tools_tab_debug">單源偵錯</string>
     <string name="source_tools_tab_health">批次健檢</string>
     <string name="health_paused_playing">播放中，健檢已暫停（播放結束後自動繼續）</string>
+    <string name="site_health_no_list">僅搜尋</string>
 </resources>

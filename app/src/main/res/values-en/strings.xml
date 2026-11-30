@@ -1020,4 +1020,5 @@
     <string name="source_tools_tab_debug">Single source</string>
     <string name="source_tools_tab_health">Batch check</string>
     <string name="health_paused_playing">Playback in progress — check paused, resumes when playback ends</string>
+    <string name="site_health_no_list">Search only</string>
 </resources>

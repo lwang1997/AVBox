@@ -5,6 +5,7 @@ import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.data.PlaybackPorts
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.SourceBodyCheck
+import com.github.avbox.osc.util.SourceSearchKeywords
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.net.HttpClients
@@ -21,6 +22,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -68,6 +70,8 @@ object SiteHealthChecker {
     private const val IDLE_GAP_MS = 1_000L
     private const val IDLE_BATCH_SIZE = 10
     private const val IDLE_ROUND_BUDGET_MS = 45_000L
+    private const val SEARCH_VERIFY_TIMEOUT_MS = SourceSearchKeywords.TIMEOUT_MS
+    private val SEARCH_KEYWORDS = SourceSearchKeywords.CANDIDATES
 
     private val gson = GsonBuilder()
         .registerTypeAdapter(SiteHealth.State::class.java, SiteHealth.StateAdapter)
@@ -281,6 +285,16 @@ object SiteHealthChecker {
         recordState(key, state, latencyMs.coerceAtLeast(0L), SiteHealth.VIA_IDLE)
     }
 
+    /**
+     * 首页能解析但没有分类：站点可能只实现搜索（列表不可用），
+     * 不当成“异常”标红，单独记 NO_LIST。
+     */
+    fun recordNoListCheck(key: String?, latencyMs: Long) {
+        if (key.isNullOrEmpty()) return
+        failCounts[key] = 0
+        recordState(key, SiteHealth.State.NO_LIST, latencyMs.coerceAtLeast(0L), SiteHealth.VIA_IDLE)
+    }
+
     fun clearResults() {
         KV.delete(KVKeys.SITE_HEALTH_RESULTS)
         KV.delete(KVKeys.SITE_HEALTH_CHECKED_AT)
@@ -338,6 +352,8 @@ object SiteHealthChecker {
         val homeKey = runCatching { ApiConfig.get().homeSourceBean().key }.getOrNull()
         return ApiConfig.get().getSourceBeanList()
             .filter { !it.key.isNullOrEmpty() && !isControl(it) }
+            // 隐藏线路（hide=1）不出现在列表里，状态没人看，不补查；首页源例外
+            .filter { !it.isHidden() || it.key == homeKey }
             .filter { isStale(it.key.orEmpty(), now) }
             // 不为补查新建 JS/Python 引擎：没加载过的 spider 源交给真实使用
             .filter { it.type != TYPE_SPIDER || runCatching { ApiConfig.get().isEngineLoaded(it) }.getOrDefault(false) }
@@ -380,7 +396,14 @@ object SiteHealthChecker {
         try {
             val result = task.get(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             if (result != null && gen == generation.get()) {
-                record(key, result.ok, result.latencyMs, SiteHealth.VIA_IDLE, authoritative = true)
+                if (result.ok) {
+                    record(key, true, result.latencyMs, SiteHealth.VIA_IDLE, authoritative = true)
+                } else if (searchWorks(bean)) {
+                    // 有响应但没分类、搜索可用：只供搜索的站点，不标红
+                    recordNoListCheck(key, result.latencyMs)
+                } else {
+                    record(key, false, PROBE_TIMEOUT_MS, SiteHealth.VIA_IDLE)
+                }
             }
         } catch (e: CancellationException) {
             // 被真实使用抢占：本次结果作废，不写状态
@@ -424,6 +447,64 @@ object SiteHealthChecker {
         // 与真实首页加载保持一致：分类是硬指标，必须解析出有效分类才算可用
         val body = SpiderReaper.track(spider) { spider.homeContent(true) }
         return ProbeResult(SourceBodyCheck.hasJsonClasses(body), elapsed(start))
+    }
+
+    /** 试搜确认：无分类的站点用两个通用关键词各搜一次，能出影片才算“仅搜索”。 */
+    private fun searchWorks(bean: SourceBean): Boolean {
+        for (keyword in SEARCH_KEYWORDS) {
+            val body = when (bean.type) {
+                TYPE_SPIDER -> searchSpiderBody(bean, keyword)
+                TYPE_XML_API, TYPE_JSON_API, TYPE_EXTENDED_API -> searchHttpBody(bean, keyword)
+                else -> null
+            } ?: continue
+            if (SourceBodyCheck.hasVideoResults(body)) return true
+        }
+        return false
+    }
+
+    private fun searchSpiderBody(bean: SourceBean, keyword: String): String? {
+        val key = bean.key ?: return null
+        val holder = arrayOfNulls<Spider>(1)
+        val future = probeExecutor.submit(Callable {
+            val spider = ApiConfig.get().getCSP(bean)
+            holder[0] = spider
+            if (spider is SpiderNull) null else SpiderReaper.track(spider) { spider.searchContent(keyword, false) }
+        })
+        return try {
+            future.get(SEARCH_VERIFY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+        } catch (e: CancellationException) {
+            null
+        } catch (e: TimeoutException) {
+            future.cancel(true)
+            runCatching { holder[0]?.cancelByTag() }
+            null
+        } catch (e: InterruptedException) {
+            Thread.currentThread().interrupt()
+            null
+        } catch (t: Throwable) {
+            AppLog.i("echo-site-health search failed: " + key + " " + t.message)
+            null
+        }
+    }
+
+    private fun searchHttpBody(bean: SourceBean, keyword: String): String? {
+        val api = bean.api ?: return null
+        val request: HttpRequest.() -> Unit = {
+            for ((headerKey, headerValue) in bean.header.orEmpty()) headers(headerKey, headerValue)
+            params("wd", keyword)
+            if (bean.type == TYPE_JSON_API || bean.type == TYPE_EXTENDED_API) params("ac", "detail")
+            if (bean.type == TYPE_EXTENDED_API) params("quick", "false")
+        }
+        val probeClient = runCatching { HttpClients.probeClient() }.getOrNull()
+        return try {
+            runBlocking {
+                withTimeoutOrNull(SEARCH_VERIFY_TIMEOUT_MS) {
+                    if (probeClient != null) Http.get(api, probeClient, request) else Http.get(api, request)
+                }
+            }
+        } catch (t: Throwable) {
+            null
+        }
     }
 
     /** 接口类站点（type 0/1/4）没有 spider，补查直接取分类接口。 */

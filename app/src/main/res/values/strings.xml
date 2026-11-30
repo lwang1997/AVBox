@@ -1020,4 +1020,5 @@
     <string name="source_tools_tab_debug">单源调试</string>
     <string name="source_tools_tab_health">批量体检</string>
     <string name="health_paused_playing">播放中，体检已暂停（播放结束后自动继续）</string>
+    <string name="site_health_no_list">仅搜索</string>
 </resources>

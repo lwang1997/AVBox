@@ -21,12 +21,14 @@ fun SiteHealthBadge(health: SiteHealth?, modifier: Modifier = Modifier) {
         SiteHealth.State.GOOD -> stringResource(R.string.site_health_ok)
         SiteHealth.State.SLOW -> stringResource(R.string.site_health_warn)
         SiteHealth.State.BAD -> stringResource(R.string.site_health_bad)
+        SiteHealth.State.NO_LIST -> stringResource(R.string.site_health_no_list)
         SiteHealth.State.UNKNOWN -> return
     }
     val colors = when (state) {
         SiteHealth.State.GOOD -> Color(0xFFE8F5E9) to Color(0xFF1B5E20)
         SiteHealth.State.SLOW -> Color(0xFFFFF8E1) to Color(0xFF7A5B00)
         SiteHealth.State.BAD -> Color(0xFFFFEBEE) to Color(0xFFB71C1C)
+        SiteHealth.State.NO_LIST -> Color(0xFFECEFF1) to Color(0xFF455A64)
         SiteHealth.State.UNKNOWN -> return
     }
     Surface(
