@@ -99,7 +99,7 @@ internal class LiveCatchupController(
         vm.updateTimeshift { it.copy(isShiyi = true) }
         val shiyiUrl = buildCatchupUrl(item.urlAt(vm.currentSourceIndex()), epg)
         if (TextUtils.isEmpty(shiyiUrl)) return
-        AppLog.i("echo-回看地址playUrl :$shiyiUrl")
+        AppLog.i("echo-回看地址playUrl :$shiyiUrl") // i18n: keep(日志)
         playUrl = shiyiUrl
         videoView.setUrl(shiyiUrl, host.liveChannelHeader())
         videoView.start()

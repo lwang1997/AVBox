@@ -607,13 +607,13 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
 
     private fun isPictureVod(): Boolean {
         val player = vodInfo?.player?.trim()?.lowercase(Locale.ROOT)
-        if (player == "pics" || player == "pic" || player == "画" || player?.contains("picture") == true) {
+        if (player == "pics" || player == "pic" || player == "画" || player?.contains("picture") == true) { // i18n: keep(播放器标识值)
             return true
         }
         // 部分漫画源（如 动漫啦）不声明 vod_player，只能按站点配置兜底识别。
         val source = vodInfo?.sourceKey?.let { ApiConfig.get().getSource(it) }
         if (source?.genre.equals("comic", ignoreCase = true)) return true
-        return source?.name.orEmpty().contains("漫画")
+        return source?.name.orEmpty().contains("漫画") // i18n: keep(站点名匹配关键字)
     }
 
     /**

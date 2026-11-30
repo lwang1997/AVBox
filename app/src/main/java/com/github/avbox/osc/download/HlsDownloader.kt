@@ -137,7 +137,8 @@ internal object HlsDownloader {
                 async {
                     if (segmentFiles[segment.index]?.length() ?: 0L > 0L) return@async
                     semaphore.withPermit {
-                        downloadSegment(task, segment, segmentFiles[segment.index]!!)
+                        val file = requireNotNull(segmentFiles[segment.index]) { "segment file missing: " + segment.index }
+                        downloadSegment(task, segment, file)
                         val nowDone = synchronized(lock) {
                             done++
                             done
