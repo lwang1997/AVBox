@@ -89,27 +89,68 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
     }
 
     private fun extractForwardUrl(baseUrl: String, content: String): String {
+        // 多码率 master 必须挑「画质最高」的一路再下钻，不能取第一条：
+        // Twitter 系 CDN 的 STREAM-INF 按码率升序排列，首条恒为最低档，
+        // 取第一条会让整份 master 被塌缩成最低清（表现为「只能播最低分辨率」）。
         val lines = RegexUtils.getPattern("\\r?\\n").split(content, -1)
+        var bestUrl = ""
+        var bestArea = -1L
+        var bestBandwidth = -1L
         for (i in lines.indices) {
             val line = lines[i].trim { it <= ' ' }
-            if (line.startsWith("#EXT-X-STREAM-INF")) {
-                for (j in i + 1 until lines.size) {
-                    val targetLine = lines[j].trim { it <= ' ' }
-                    if (targetLine.isEmpty()) continue
-                    if (isValidM3u8Line(targetLine)) {
-                        return resolveForwardUrl(baseUrl, targetLine)
+            if (!line.startsWith("#EXT-X-STREAM-INF")) continue
+            val area = streamResolutionArea(line)
+            val bandwidth = streamBandwidth(line)
+            for (j in i + 1 until lines.size) {
+                val targetLine = lines[j].trim { it <= ' ' }
+                if (targetLine.isEmpty()) continue
+                if (isValidM3u8Line(targetLine)) {
+                    val better = if (area != bestArea) {
+                        area > bestArea
+                    } else {
+                        bandwidth > bestBandwidth
                     }
+                    if (better) {
+                        bestArea = area
+                        bestBandwidth = bandwidth
+                        bestUrl = resolveForwardUrl(baseUrl, targetLine)
+                    }
+                    break
                 }
             }
         }
-        return ""
+        if (bestUrl.isNotEmpty()) {
+            AppLog.i("echo-m3u8-pick-best: area=$bestArea bandwidth=$bestBandwidth url=$bestUrl")
+        }
+        return bestUrl
+    }
+
+    private fun streamResolutionArea(streamInf: String): Long {
+        val m = RegexUtils.getPattern("RESOLUTION=(\\d+)x(\\d+)").matcher(streamInf)
+        if (!m.find()) return 0L
+        val w = m.group(1)?.toLongOrNull() ?: return 0L
+        val h = m.group(2)?.toLongOrNull() ?: return 0L
+        return w * h
+    }
+
+    private fun streamBandwidth(streamInf: String): Long {
+        val avg = RegexUtils.getPattern("AVERAGE-BANDWIDTH=(\\d+)").matcher(streamInf)
+        if (avg.find()) return avg.group(1)?.toLongOrNull() ?: 0L
+        val b = RegexUtils.getPattern("BANDWIDTH=(\\d+)").matcher(streamInf)
+        if (b.find()) return b.group(1)?.toLongOrNull() ?: 0L
+        return 0L
     }
 
     private fun isValidM3u8Line(line: String): Boolean {
         return !line.startsWith("#") && (line.endsWith(".m3u8") || line.contains(".m3u8?"))
     }
 
-    private suspend fun processM3u8Content(url: String, content: String, headers: HashMap<String, String>?) {
+    private suspend fun processM3u8Content(
+        url: String,
+        content: String,
+        headers: HashMap<String, String>?,
+        originMaster: String? = null,
+    ) {
         val basePath = getBasePath(url)
         // 净化开关已含去广告增强（规则 + 指纹探测），只在开关闭合时进入本管线
         val segBefore = countSegments(content)
@@ -126,8 +167,12 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
         }
         val totalAds = adCount + probeDropped
         if (purified == null || totalAds == 0) {
-            AppLog.i("echo-m3u8内容解析：未检测到广告")
-            deliver { callback.startPlayUrl(url, headers) }
+            // 没有可删的广告时把原始 master 还回去，让播放器按 RESOLUTION/BANDWIDTH 自适应，
+            // 否则整份多码率清单会被塌缩成下钻到的那一路（弱网下即恒定最低清）。
+            val playUrl = originMaster ?: url
+            val suffix = if (originMaster != null) "，回退原始 master 保留自适应" else ""
+            AppLog.i("echo-m3u8内容解析：未检测到广告$suffix")
+            deliver { callback.startPlayUrl(playUrl, headers) }
         } else {
             val key = RemoteServer.putM3u8Content(purified)
             val proxyUrl = ControlManager.get().getAddress(true) + "proxyM3u8?k=" + key
@@ -163,7 +208,7 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
             return
         }
         AppLog.i("echo-m3u82-to-play")
-        processM3u8Content(forwardUrl, content, headers)
+        processM3u8Content(forwardUrl, content, headers, fallbackUrl)
     }
 
     private fun getBasePath(url: String): String {
