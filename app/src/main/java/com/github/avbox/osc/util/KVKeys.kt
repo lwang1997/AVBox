@@ -178,6 +178,7 @@ object KVKeys {
     const val FOLLOW_TMDB_LAST_REFRESH_AT = "follow_tmdb_last_refresh_at"
 
     // 站点健康状态：真实使用/闲时补查的结果与最近更新时间
+    const val SOURCE_HEALTH_SNAPSHOT = "source_health_snapshot"
     const val SITE_HEALTH_RESULTS = "site_health_results"
     const val SITE_HEALTH_CHECKED_AT = "site_health_checked_at"
     const val SITE_HEALTH_IDLE_LAST_AT = "site_health_idle_last_at"

@@ -53,6 +53,11 @@ object SyncBackup {
         KVKeys.SYNC_DATA_ETAG,
         KVKeys.SYNC_DATA_CACHE,
         KVKeys.SYNC_LAST_SYNC_AT,
+        // 站点健康是设备本地判定（跟网络环境走），不随设置备份/恢复
+        KVKeys.SITE_HEALTH_RESULTS,
+        KVKeys.SITE_HEALTH_CHECKED_AT,
+        KVKeys.SITE_HEALTH_IDLE_LAST_AT,
+        KVKeys.SOURCE_HEALTH_SNAPSHOT,
     )
 
     private val EXCLUDE_PREFIXES = listOf("cache_", "jsRuntime_", "boot_")

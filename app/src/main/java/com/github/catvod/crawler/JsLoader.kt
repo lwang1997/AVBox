@@ -178,6 +178,25 @@ class JsLoader {
         }
     }
 
+    /**
+     * 释放按需创建的引擎（例如体检探测临时加载的）。先从缓存移除，
+     * 再交给 SpiderReaper 等 inflight 归零后销毁，避免打断正在跑的调用。
+     */
+    fun release(key: String?) {
+        if (key.isNullOrEmpty()) return
+        val spider = synchronized(creationLock) {
+            val removed = spiders.remove(key) ?: return
+            if (recentKey == key) recentKey = ""
+            removed
+        }
+        try {
+            spider.cancelByTag()
+        } catch (ignored: Throwable) {
+            AppLog.d("JsLoader", "cancel spider failed")
+        }
+        SpiderReaper.retire(spider)
+    }
+
     private fun destroyLater(spider: Spider) {
         destroyExecutor.execute {
             try {
@@ -202,6 +221,10 @@ class JsLoader {
     }
 
     companion object {
+
+        /** 是否已经为这个站点加载过 JS 引擎（补查据此避免为探测新建引擎）。 */
+        @JvmStatic
+        fun isLoaded(key: String?): Boolean = !key.isNullOrEmpty() && spiders.containsKey(key)
 
         private val spiders = ConcurrentHashMap<String, Spider>()
         private val classes = ConcurrentHashMap<String, Class<*>>()

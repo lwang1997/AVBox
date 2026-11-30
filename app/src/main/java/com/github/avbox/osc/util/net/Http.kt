@@ -27,6 +27,11 @@ object Http {
         return executeWithRetry(HttpRequest(url).apply(init).build(), client())
     }
 
+    /** 指定客户端（如体检专用通道），避免与主客户端抢连接。 */
+    suspend fun get(url: String, client: OkHttpClient, init: HttpRequest.() -> Unit = {}): String {
+        return executeWithRetry(HttpRequest(url).apply(init).build(), client)
+    }
+
     suspend fun once(url: String, init: HttpRequest.() -> Unit = {}): String {
         return executeChecked(HttpRequest(url).apply(init).build(), client(), retry = false) { it.body.string() }
     }

@@ -347,6 +347,27 @@ class SpiderLoader {
         }, epoch)
     }
 
+    /**
+     * 是否已经加载过该站点的引擎实例。JS 看 JsLoader 缓存，Python 只有最近的 key 可用，
+     * jar 走类加载不占常驻引擎，一律视为可探测。
+     */
+    /** 释放体检临时加载的 JS 引擎；Python 侧没有按 key 释放的接口。 */
+    fun releaseTemporaryEngine(sourceBean: SourceBean) {
+        val api = sourceBean.api.orEmpty()
+        val key = sourceBean.key ?: return
+        if (api.endsWith(".js") || api.contains(".js?")) jsLoader.release(key)
+    }
+
+    fun isEngineLoaded(sourceBean: SourceBean): Boolean {
+        val api = sourceBean.api.orEmpty()
+        val key = sourceBean.key ?: return false
+        return when {
+            api.endsWith(".js") || api.contains(".js?") -> JsLoader.isLoaded(key)
+            api.contains(".py") -> currentPyKey == key
+            else -> true
+        }
+    }
+
     fun getCSP(sourceBean: SourceBean): Spider {
         val api = sourceBean.api ?: ""
         if (api.endsWith(".js") || api.contains(".js?")) {

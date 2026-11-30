@@ -1,5 +1,7 @@
 package com.github.avbox.osc.bean
 
+import com.google.gson.JsonDeserializer
+
 /**
  * 单个站点的实时健康快照。状态来自真实请求结果或闲时低优先级补查，
  * 不再做「只看本地文件是否存在」的静态推断。UI 只读。
@@ -25,5 +27,21 @@ data class SiteHealth(
         const val VIA_USE = "use"
         const val VIA_PLAY = "play"
         const val VIA_IDLE = "idle"
+
+        /**
+         * 兼容两代枚举名：写入走 Gson 默认名（GOOD/SLOW/BAD），旧缓存里还有
+         * OK/DEEP_OK/STATIC_OK 等历史名。漏认当前名会把状态读成 UNKNOWN，
+         * 表现为重启后徽章消失。
+         */
+        fun stateFromName(name: String?): State = when (name) {
+            "GOOD", "OK", "DEEP_OK", "STATIC_OK" -> State.GOOD
+            "SLOW", "WARN", "NEED_DEEP", "CHECKING" -> State.SLOW
+            "BAD" -> State.BAD
+            else -> State.UNKNOWN
+        }
+
+        val StateAdapter: JsonDeserializer<State> = JsonDeserializer { json, _, _ ->
+            if (json == null || json.isJsonNull) State.UNKNOWN else stateFromName(json.asString)
+        }
     }
 }

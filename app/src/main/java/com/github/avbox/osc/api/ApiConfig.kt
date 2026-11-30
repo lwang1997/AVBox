@@ -741,6 +741,14 @@ class ApiConfig private constructor() {
         return spiderLoader.getCSP(sourceBean)
     }
 
+    fun isEngineLoaded(sourceBean: SourceBean): Boolean {
+        return spiderLoader.isEngineLoaded(sourceBean)
+    }
+
+    fun releaseTemporaryEngine(sourceBean: SourceBean) {
+        spiderLoader.releaseTemporaryEngine(sourceBean)
+    }
+
     fun warmSearchSpiders() {
         warmQueue.warmSearchSpiders(ArrayList(sourceBeanList.values), homeSourceBean())
     }

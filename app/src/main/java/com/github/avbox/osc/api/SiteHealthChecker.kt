@@ -4,16 +4,23 @@ import com.github.avbox.osc.bean.SiteHealth
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.data.PlaybackPorts
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.SourceBodyCheck
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
+import com.github.avbox.osc.net.HttpClients
+import com.github.avbox.osc.util.net.Http
+import com.github.avbox.osc.util.net.HttpRequest
 import com.github.catvod.crawler.Spider
 import com.github.catvod.crawler.SpiderNull
 import com.github.catvod.crawler.SpiderReaper
 import com.google.gson.GsonBuilder
-import com.google.gson.JsonDeserializer
-import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.ProcessLifecycleOwner
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -22,10 +29,12 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.Future
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 
 /**
  * 站点健康状态。状态只来自三类真实采样：
@@ -44,24 +53,24 @@ object SiteHealthChecker {
     private const val BAD_AFTER_FAILS = 2
 
     private const val PROBE_TIMEOUT_MS = 20_000L
+    private const val TYPE_XML_API = 0
+    private const val TYPE_JSON_API = 1
+    private const val TYPE_SPIDER = 3
+    private const val TYPE_EXTENDED_API = 4
     private const val IDLE_START_DELAY_MS = 10_000L
-    private const val IDLE_ROUND_INTERVAL_MS = 3L * 60 * 1000
     private const val IDLE_RECHECK_MS = 60_000L
-    private const val IDLE_FRESH_MS = 60L * 60 * 1000
-    private const val IDLE_QUIET_MS = 5_000L
+    private const val FOREGROUND_ROUND_DELAY_MS = 3_000L
+    private const val IDLE_MIN_GAP_MS = 30_000L
+    /** 良好状态 30 分钟内不重复探测；异常/偏慢 5 分钟复检，能较快纠正偶发误判。 */
+    private const val IDLE_FRESH_MS = 30L * 60 * 1000
+    private const val PROBLEM_FRESH_MS = 5L * 60 * 1000
+    private const val IDLE_QUIET_MS = 12_000L
     private const val IDLE_GAP_MS = 1_000L
     private const val IDLE_BATCH_SIZE = 10
+    private const val IDLE_ROUND_BUDGET_MS = 45_000L
 
-    // 旧缓存里的 OK/DEEP_OK/STATIC_OK 归入良好，WARN/NEED_DEEP/CHECKING 归入偏慢。
     private val gson = GsonBuilder()
-        .registerTypeAdapter(SiteHealth.State::class.java, JsonDeserializer<SiteHealth.State> { json, _, _ ->
-            if (json.isJsonNull) SiteHealth.State.UNKNOWN else when (json.asString) {
-                "OK", "DEEP_OK", "STATIC_OK" -> SiteHealth.State.GOOD
-                "WARN", "NEED_DEEP", "CHECKING" -> SiteHealth.State.SLOW
-                "BAD" -> SiteHealth.State.BAD
-                else -> SiteHealth.State.UNKNOWN
-            }
-        })
+        .registerTypeAdapter(SiteHealth.State::class.java, SiteHealth.StateAdapter)
         .create()
 
     private val _results: MutableStateFlow<Map<String, SiteHealth>> by lazy {
@@ -72,8 +81,15 @@ object SiteHealthChecker {
     private val generation = AtomicInteger()
     private val idleScheduled = AtomicBoolean(false)
     private val idleRunning = AtomicBoolean(false)
-    private val idleExecutor: ExecutorService = Executors.newSingleThreadExecutor { runnable ->
-        Thread(runnable, "site-health-idle").apply {
+    private val roundExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "site-health-round").apply {
+            isDaemon = true
+            priority = Thread.MIN_PRIORITY
+        }
+    }
+
+    private val refreshExecutor: ScheduledExecutorService = Executors.newSingleThreadScheduledExecutor { runnable ->
+        Thread(runnable, "site-health-refresh").apply {
             isDaemon = true
             priority = Thread.MIN_PRIORITY
         }
@@ -85,38 +101,77 @@ object SiteHealthChecker {
         }
     }
 
+    private val foreground = AtomicBoolean(false)
+
+    private val lifecycleBound = AtomicBoolean(false)
+
     @Volatile
     private var lastUseAt = 0L
 
+    @Volatile
+    private var lastRoundStartedAt = 0L
+
     /** 连续失败计数：成功清零。只在连续失败时判异常，避免偶发抖动误报。 */
     private val failCounts = ConcurrentHashMap<String, Int>()
+
+    /** 当前在跑的补查；真实使用到来时立刻取消，保证内容加载/播放优先。 */
+    private val activeProbe = AtomicReference<ProbeCall?>()
 
     fun bumpGeneration() {
         generation.incrementAndGet()
     }
 
-    /** 应用启动后调度一次闲时补查；常驻节流由 KV 时间戳控制。 */
+    /** 应用启动后开始常驻低频补查；只在应用处于前台时真正探测。 */
     fun onAppLaunch() {
+        bindLifecycle()
         if (!idleScheduled.compareAndSet(false, true)) return
-        idleExecutor.execute {
-            try {
-                Thread.sleep(IDLE_START_DELAY_MS)
-                // 常驻低频心跳：没到轮次间隔或当前不闲时会快速跳过，不产生请求
-                while (true) {
-                    runIdleRound()
-                    Thread.sleep(IDLE_RECHECK_MS)
+        roundExecutor.scheduleWithFixedDelay(
+            { runIdleRound() },
+            IDLE_START_DELAY_MS,
+            IDLE_RECHECK_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    /** 自己订阅前后台，避免 base 反过来依赖 api（那会造出包循环）。 */
+    private fun bindLifecycle() {
+        if (!lifecycleBound.compareAndSet(false, true)) return
+        runCatching {
+            val owner = ProcessLifecycleOwner.get()
+            owner.lifecycle.addObserver(object : DefaultLifecycleObserver {
+                override fun onStart(source: LifecycleOwner) {
+                    onForeground()
                 }
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-            } catch (t: Throwable) {
-                AppLog.e("echo-site-health idle failed: " + t.message)
-            }
+
+                override fun onStop(source: LifecycleOwner) {
+                    onBackground()
+                }
+            })
+            if (owner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) onForeground()
+        }.onFailure { t ->
+            AppLog.e("echo-site-health lifecycle bind failed: " + t.message)
         }
     }
 
-    /** 切换站点时调用：让闲时补查让位给马上发生的真实使用。 */
+    /** 回到前台：补一轮，让用户打开 App 就能看到较新的状态。 */
+    fun onForeground() {
+        foreground.set(true)
+        roundExecutor.schedule(
+            { runIdleRound() },
+            FOREGROUND_ROUND_DELAY_MS,
+            TimeUnit.MILLISECONDS,
+        )
+    }
+
+    /** 切到后台：停止补查，避免后台耗电与流量。 */
+    fun onBackground() {
+        foreground.set(false)
+    }
+
+    /** 真实使用到来：记账并立刻掐掉在跑的补查，保证内容加载/播放优先。 */
     fun noteUse() {
         lastUseAt = System.currentTimeMillis()
+        activeProbe.get()?.cancel()
     }
 
     /**
@@ -127,17 +182,17 @@ object SiteHealthChecker {
         noteUse()
         val key = bean.key ?: return
         if (key.isEmpty()) return
-        idleExecutor.execute {
-            try {
-                Thread.sleep(1_000L)
-                if (isFresh(key)) return@execute
-                probe(bean)
-            } catch (e: InterruptedException) {
-                Thread.currentThread().interrupt()
-            } catch (t: Throwable) {
-                AppLog.e("echo-site-health switch probe failed: " + t.message)
-            }
-        }
+        refreshExecutor.schedule(
+            {
+                try {
+                    if (!isFresh(key)) probe(bean)
+                } catch (t: Throwable) {
+                    AppLog.e("echo-site-health switch probe failed: " + t.message)
+                }
+            },
+            1L,
+            TimeUnit.SECONDS,
+        )
     }
 
     /** 包住一次 spider 调用，用真实结果更新站点状态；不改变原有异常语义。 */
@@ -211,6 +266,21 @@ object SiteHealthChecker {
         recordState(key, state, latencyMs.coerceAtLeast(0L), SiteHealth.VIA_PLAY)
     }
 
+    /**
+     * 主动体检结论：单次结论即可定档，失败直接判异常（不等连续两次），
+     * 避免「体检说失败、首页线路标识还显示偏慢」的不一致。
+     */
+    fun recordManualCheck(key: String?, ok: Boolean, latencyMs: Long) {
+        if (key.isNullOrEmpty()) return
+        failCounts[key] = 0
+        val state = when {
+            !ok -> SiteHealth.State.BAD
+            latencyMs > GOOD_MAX_MS -> SiteHealth.State.SLOW
+            else -> SiteHealth.State.GOOD
+        }
+        recordState(key, state, latencyMs.coerceAtLeast(0L), SiteHealth.VIA_IDLE)
+    }
+
     fun clearResults() {
         KV.delete(KVKeys.SITE_HEALTH_RESULTS)
         KV.delete(KVKeys.SITE_HEALTH_CHECKED_AT)
@@ -221,25 +291,26 @@ object SiteHealthChecker {
 
     private fun runIdleRound() {
         if (!idleRunning.compareAndSet(false, true)) return
+        val startedAt = System.currentTimeMillis()
+        if (startedAt - lastRoundStartedAt < IDLE_MIN_GAP_MS) {
+            idleRunning.set(false)
+            return
+        }
+        lastRoundStartedAt = startedAt
         val gen = generation.get()
         try {
-            val lastRound = KV.get(KVKeys.SITE_HEALTH_IDLE_LAST_AT, 0L)
-            if (System.currentTimeMillis() - lastRound < IDLE_ROUND_INTERVAL_MS) return
             if (!isIdle()) return
-            val now = System.currentTimeMillis()
-            val beans = ApiConfig.get().getSourceBeanList()
-                .filter { !it.key.isNullOrEmpty() && !isControl(it) }
-                .filter { isStale(it.key.orEmpty(), now) }
-                .sortedBy { _results.value[it.key]?.checkedAt ?: 0L }
-                .take(IDLE_BATCH_SIZE)
+            val beans = staleBeans()
             if (beans.isEmpty()) {
-                KV.put(KVKeys.SITE_HEALTH_IDLE_LAST_AT, now)
+                KV.put(KVKeys.SITE_HEALTH_IDLE_LAST_AT, System.currentTimeMillis())
                 return
             }
             for (bean in beans) {
                 if (gen != generation.get()) return
-                // 每站之间只让位给真实使用；播放页附着只在轮次开始时判断一次，避免中途停摆
-                if (System.currentTimeMillis() - lastUseAt >= IDLE_QUIET_MS) probe(bean)
+                // 用户在操作、有播放页或播放会话时立刻停，不打断真实使用
+                if (!isIdle()) return
+                if (System.currentTimeMillis() - startedAt > IDLE_ROUND_BUDGET_MS) return
+                probe(bean)
                 Thread.sleep(IDLE_GAP_MS)
             }
             KV.put(KVKeys.SITE_HEALTH_IDLE_LAST_AT, System.currentTimeMillis())
@@ -254,15 +325,35 @@ object SiteHealthChecker {
 
     /** 闲时判定：正在播放或有页面附着时不打扰；最近有真实使用则让路。 */
     private fun isIdle(): Boolean {
+        if (!foreground.get()) return false
         if (PlaybackPorts.ports?.hasAttachedPage() == true) return false
+        // 后台/画中画播放时也停：不让补查抢带宽，也不动 proxy 正在用的 spider 路由
+        if (PlaybackPorts.ports?.currentVod() != null) return false
         return System.currentTimeMillis() - lastUseAt >= IDLE_QUIET_MS
+    }
+
+    /** 待补查站点：当前首页源优先，其余按上次检测时间从旧到新。 */
+    private fun staleBeans(): List<SourceBean> {
+        val now = System.currentTimeMillis()
+        val homeKey = runCatching { ApiConfig.get().homeSourceBean().key }.getOrNull()
+        return ApiConfig.get().getSourceBeanList()
+            .filter { !it.key.isNullOrEmpty() && !isControl(it) }
+            .filter { isStale(it.key.orEmpty(), now) }
+            // 不为补查新建 JS/Python 引擎：没加载过的 spider 源交给真实使用
+            .filter { it.type != TYPE_SPIDER || runCatching { ApiConfig.get().isEngineLoaded(it) }.getOrDefault(false) }
+            .sortedWith(
+                compareBy(
+                    { it.key != homeKey },
+                    { _results.value[it.key]?.checkedAt ?: 0L },
+                ),
+            )
+            .take(IDLE_BATCH_SIZE)
     }
 
     private fun isStale(key: String, now: Long): Boolean {
         val health = _results.value[key] ?: return true
-        // 异常/偏慢的站点更快复检，让偶发误判能早点被纠正
         val freshMs = when (health.state) {
-            SiteHealth.State.BAD, SiteHealth.State.SLOW -> 10L * 60 * 1000
+            SiteHealth.State.BAD, SiteHealth.State.SLOW -> PROBLEM_FRESH_MS
             else -> IDLE_FRESH_MS
         }
         return health.checkedAt <= 0L || now - health.checkedAt >= freshMs
@@ -274,24 +365,25 @@ object SiteHealthChecker {
     private fun probe(bean: SourceBean) {
         val key = bean.key ?: return
         val gen = generation.get()
+        val call = ProbeCall()
+        activeProbe.set(call)
         val task: Future<ProbeResult?> = probeExecutor.submit(Callable {
-            val start = System.nanoTime()
-            val spider = ApiConfig.get().getCSP(bean)
-            if (spider is SpiderNull) {
-                // HTTP 类站点（type 0/1/4）没有 spider，不能用 homeContent 判定，
-                // 否则会被误判为失败；这类站点交给真实使用时的采样即可。
-                null
-            } else {
-                // 与真实首页加载保持一致：分类是硬指标，必须解析出有效分类才算可用
-                val body = SpiderReaper.track(spider) { spider.homeContent(true) }
-                ProbeResult(hasClasses(body), elapsed(start))
+            when (bean.type) {
+                TYPE_SPIDER -> probeSpider(bean, call)
+                TYPE_XML_API -> probeHttp(bean, xml = true, extended = false)
+                TYPE_JSON_API -> probeHttp(bean, xml = false, extended = false)
+                TYPE_EXTENDED_API -> probeHttp(bean, xml = false, extended = true)
+                else -> null
             }
         })
+        call.future = task
         try {
             val result = task.get(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
             if (result != null && gen == generation.get()) {
                 record(key, result.ok, result.latencyMs, SiteHealth.VIA_IDLE, authoritative = true)
             }
+        } catch (e: CancellationException) {
+            // 被真实使用抢占：本次结果作废，不写状态
         } catch (e: TimeoutException) {
             task.cancel(true)
             if (gen == generation.get()) record(key, false, PROBE_TIMEOUT_MS, SiteHealth.VIA_IDLE)
@@ -299,7 +391,55 @@ object SiteHealthChecker {
             Thread.currentThread().interrupt()
         } catch (t: Throwable) {
             if (gen == generation.get()) record(key, false, PROBE_TIMEOUT_MS, SiteHealth.VIA_IDLE)
+        } finally {
+            activeProbe.compareAndSet(call, null)
         }
+    }
+
+    /** 单次补查句柄：取消时中断线程并让 spider 放弃请求。 */
+    private class ProbeCall {
+
+        @Volatile
+        var future: Future<*>? = null
+
+        @Volatile
+        var spider: Spider? = null
+
+        fun cancel() {
+            future?.cancel(true)
+            try {
+                spider?.cancelByTag()
+            } catch (t: Throwable) {
+                AppLog.d("echo-site-health", "cancel probe failed: " + t.message)
+            }
+        }
+    }
+
+    private fun probeSpider(bean: SourceBean, call: ProbeCall): ProbeResult? {
+        val start = System.nanoTime()
+        val spider = ApiConfig.get().getCSP(bean)
+        call.spider = spider
+        // SpiderNull = 引擎脚本/jar 没起来，不能当成站点不可用
+        if (spider is SpiderNull) return null
+        // 与真实首页加载保持一致：分类是硬指标，必须解析出有效分类才算可用
+        val body = SpiderReaper.track(spider) { spider.homeContent(true) }
+        return ProbeResult(SourceBodyCheck.hasJsonClasses(body), elapsed(start))
+    }
+
+    /** 接口类站点（type 0/1/4）没有 spider，补查直接取分类接口。 */
+    private fun probeHttp(bean: SourceBean, xml: Boolean, extended: Boolean): ProbeResult {
+        val start = System.nanoTime()
+        val api = requireNotNull(bean.api) { "source api missing" }
+        val request: HttpRequest.() -> Unit = {
+            for ((headerKey, headerValue) in bean.header.orEmpty()) headers(headerKey, headerValue)
+            if (extended) params("filter", "true")
+        }
+        val probeClient = runCatching { HttpClients.probeClient() }.getOrNull()
+        val body = runBlocking {
+            if (probeClient != null) Http.get(api, probeClient, request) else Http.get(api, request)
+        }
+        val ok = if (xml) SourceBodyCheck.hasXmlClasses(body) else SourceBodyCheck.hasJsonClasses(body)
+        return ProbeResult(ok, elapsed(start))
     }
 
     private data class ProbeResult(val ok: Boolean, val latencyMs: Long)
@@ -346,23 +486,6 @@ object SiteHealthChecker {
         KV.put(KVKeys.SITE_HEALTH_CHECKED_AT, now)
     }
 
-    /**
-     * 分类是站点的硬指标：接口返回非空但解析不出有效分类（class 里含 type_id/type_name）
-     * 时同样视为失败。与 SourceResultParser.sortJson 对分类的判定保持一致。
-     */
-    private fun hasClasses(body: String?): Boolean {
-        if (body.isNullOrBlank()) return false
-        return try {
-            val obj = JsonParser.parseString(body).asJsonObject
-            val arr = obj.getAsJsonArray("class") ?: return false
-            arr.any { el ->
-                el.isJsonObject && el.asJsonObject.let { it.has("type_id") && it.has("type_name") }
-            }
-        } catch (t: Throwable) {
-            false
-        }
-    }
-
     private fun isBlank(value: Any?): Boolean {
         if (value == null) return true
         return value is CharSequence && value.isBlank()
@@ -380,9 +503,10 @@ object SiteHealthChecker {
         return try {
             val type = object : TypeToken<Map<String, SiteHealth>>() {}.type
             val decoded: Map<String, SiteHealth> = gson.fromJson(raw, type) ?: emptyMap()
-            // 旧缓存是静态快扫产物（via 为空），不是真实测过的结果，一律丢弃
+            // 旧缓存是静态快扫产物（via 为空）；UNKNOWN 是不带颜色的空壳，丢掉后按过期重新补查
             decoded.filterValues {
-                it.via == SiteHealth.VIA_USE || it.via == SiteHealth.VIA_PLAY || it.via == SiteHealth.VIA_IDLE
+                it.state != SiteHealth.State.UNKNOWN &&
+                    (it.via == SiteHealth.VIA_USE || it.via == SiteHealth.VIA_PLAY || it.via == SiteHealth.VIA_IDLE)
             }
         } catch (t: Throwable) {
             AppLog.e("echo-site-health cache decode failed: " + t.message)

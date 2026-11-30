@@ -28,6 +28,8 @@ import javax.net.ssl.SSLSocketFactory
 import javax.net.ssl.X509TrustManager
 
 import okhttp3.Cache
+import okhttp3.ConnectionPool
+import okhttp3.Dispatcher
 import okhttp3.Dns
 import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.OkHttpClient
@@ -35,6 +37,12 @@ import okhttp3.dnsoverhttps.DnsOverHttps
 
 object HttpClients {
     const val DEFAULT_MILLISECONDS = 10000L
+
+    private const val PROBE_MAX_REQUESTS = 2
+    private const val PROBE_MAX_REQUESTS_PER_HOST = 1
+    private const val PROBE_POOL_IDLE = 2
+    private const val PROBE_POOL_KEEP_SECONDS = 60L
+    private const val PROBE_TIMEOUT_MS = 15000L
 
     private const val dnsConfigJson = ("["
             + "{\"name\": \"腾讯\", \"url\": \"https://doh.pub/dns-query\"}," // i18n: keep(DNS 配置数据)
@@ -361,6 +369,41 @@ object HttpClients {
 
     @Volatile
     internal var noRedirectClient: OkHttpClient? = null
+
+    @Volatile
+    private var probeClientCache: OkHttpClient? = null
+
+    @Volatile
+    private var probeClientBase: OkHttpClient? = null
+
+    /**
+     * 体检/闲时补查专用客户端：独立 Dispatcher 与连接池，最多 2 并发、每 host 1 个，
+     * 内容是 2s 级快速失败。与站点内容加载、播放在网络层上分道，避免抢连接。
+     */
+    @JvmStatic
+    fun probeClient(): OkHttpClient? {
+        val base = defaultClient ?: return null
+        val cached = probeClientCache
+        if (cached != null && probeClientBase === base) return cached
+        synchronized(this) {
+            val latest = defaultClient ?: return null
+            val hit = probeClientCache
+            if (hit != null && probeClientBase === latest) return hit
+            val client = latest.newBuilder()
+                .dispatcher(Dispatcher().apply {
+                    maxRequests = PROBE_MAX_REQUESTS
+                    maxRequestsPerHost = PROBE_MAX_REQUESTS_PER_HOST
+                })
+                .connectionPool(ConnectionPool(PROBE_POOL_IDLE, PROBE_POOL_KEEP_SECONDS, TimeUnit.SECONDS))
+                .connectTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .readTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .callTimeout(PROBE_TIMEOUT_MS, TimeUnit.MILLISECONDS)
+                .build()
+            probeClientCache = client
+            probeClientBase = latest
+            return client
+        }
+    }
 
     @JvmStatic
     fun itvClient(): OkHttpClient? {
