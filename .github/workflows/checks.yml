@@ -1,0 +1,29 @@
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.11'
+
+      - name: Run gates
+        run: |
+          python .tools/ui_layer_gate.py
+          python .tools/null_assert_gate.py
+          python .tools/i18n_gate.py
+          python .tools/udf_gate.py
+          python .tools/pkg_cycles.py
