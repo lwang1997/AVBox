@@ -1,0 +1,288 @@
+package com.github.avbox.osc.ui.page
+
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.os.Environment
+import android.widget.Toast
+import androidx.core.content.FileProvider
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.github.avbox.osc.R
+import com.github.avbox.osc.api.ApiConfig
+import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.sourcedata.debug.HealthOutcome
+import com.github.avbox.osc.sourcedata.debug.HealthProbeResult
+import com.github.avbox.osc.sourcedata.debug.SourceHealthCache
+import com.github.avbox.osc.sourcedata.debug.SourceHealthReport
+import com.github.avbox.osc.sourcedata.debug.SourceHealthRunner
+import com.github.avbox.osc.util.AppLog
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** 体检状态档位；枚举顺序即列表展示优先级。 */
+enum class HealthStatus { FAIL, SLOW, SKIP, OK }
+
+/** 列表行（只含基础类型，Screen 因此不需要 import sourcedata）。 */
+data class HealthRowUi(
+    val key: String,
+    val name: String,
+    val engine: String,
+    val status: HealthStatus,
+    val latencyMs: Long,
+    val classes: Int,
+    val videos: Int,
+    val detail: String,
+)
+
+data class HealthSummaryUi(
+    val total: Int = 0,
+    val ok: Int = 0,
+    val slow: Int = 0,
+    val fail: Int = 0,
+    val skip: Int = 0,
+    val elapsedMs: Long = 0L,
+)
+
+data class SourceHealthUiState(
+    val running: Boolean = false,
+    val done: Int = 0,
+    val total: Int = 0,
+    val currentName: String = "",
+    val available: Int = 0,
+    val rows: List<HealthRowUi> = emptyList(),
+    val summary: HealthSummaryUi = HealthSummaryUi(),
+    val finishedAt: Long = 0L,
+    /** 有播放会话时体检会挂起等待，UI 据此提示。 */
+    val paused: Boolean = false,
+)
+
+class SourceHealthViewModel : ViewModel() {
+
+    private val runner = SourceHealthRunner()
+    private val _state = MutableStateFlow(SourceHealthUiState())
+    val state: StateFlow<SourceHealthUiState> = _state.asStateFlow()
+
+    private val rawRows = CopyOnWriteArrayList<HealthProbeResult>()
+    private var job: Job? = null
+    private var generation = 0
+    private var startedAt = 0L
+
+    init {
+        reloadSources()
+        restoreCache()
+    }
+
+    /** 复用上次结果；订阅换过之后只保留仍然存在的站点，避免残留幽灵行。 */
+    private fun restoreCache() {
+        val snapshot = SourceHealthCache.load()
+        if (snapshot.rows.isEmpty()) return
+        val currentKeys = runCatching { checkableSources() }
+            .getOrDefault(emptyList())
+            .mapNotNull { it.key }
+            .toSet()
+        val rows = if (currentKeys.isEmpty()) {
+            snapshot.rows
+        } else {
+            snapshot.rows.filter { it.key in currentKeys }
+        }
+        if (rows.isEmpty()) return
+        rawRows.clear()
+        rawRows.addAll(rows)
+        val uiRows = SourceHealthReport.sorted(rows).map { it.toUi() }
+        _state.update {
+            it.copy(
+                rows = uiRows,
+                summary = summarizeRows(uiRows, snapshot.elapsedMs),
+                finishedAt = snapshot.finishedAt,
+                done = uiRows.size,
+                total = uiRows.size,
+            )
+        }
+    }
+
+    private fun persistCache() {
+        val rows = rawRows.toList()
+        if (rows.isEmpty()) return
+        val current = _state.value
+        SourceHealthCache.save(
+            SourceHealthCache.Snapshot(
+                finishedAt = current.finishedAt,
+                elapsedMs = current.summary.elapsedMs,
+                rows = rows,
+            ),
+        )
+    }
+
+    fun reloadSources() {
+        val count = runCatching { checkableSources() }.getOrDefault(emptyList()).size
+        _state.update { it.copy(available = count) }
+    }
+
+    fun start() {
+        if (_state.value.running) return
+        val beans = runCatching { checkableSources() }.getOrDefault(emptyList())
+        if (beans.isEmpty()) {
+            reloadSources()
+            return
+        }
+        val gen = ++generation
+        job?.cancel()
+        runner.cancel()
+        rawRows.clear()
+        startedAt = System.currentTimeMillis()
+        _state.value = SourceHealthUiState(
+            running = true,
+            total = beans.size,
+            available = beans.size,
+        )
+        job = viewModelScope.launch {
+            try {
+                runner.run(
+                    beans = beans,
+                    timeoutMs = SourceHealthRunner.DEFAULT_TIMEOUT_MS,
+                    onProgress = { row, done, total ->
+                        if (gen == generation) publish(row, done, total)
+                    },
+                    onPaused = { paused ->
+                        if (gen == generation) _state.update { it.copy(paused = paused) }
+                    },
+                )
+                if (gen == generation) finish(gen)
+            } catch (e: CancellationException) {
+                if (gen == generation) finish(gen)
+                throw e
+            }
+        }
+    }
+
+    fun cancel() {
+        generation++
+        job?.cancel()
+        job = null
+        runner.cancel()
+        _state.update { it.copy(running = false, currentName = "", paused = false) }
+        persistCache()
+    }
+
+    fun exportReport(context: Context) {
+        val rows = rawRows.toList()
+        if (rows.isEmpty()) {
+            Toast.makeText(context, R.string.health_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val summary = SourceHealthReport.summarize(rows, _state.value.summary.elapsedMs)
+        val finishedAt = _state.value.finishedAt.takeIf { it > 0L } ?: System.currentTimeMillis()
+        val report = SourceHealthReport.buildReport(rows, summary, finishedAt)
+        val dir = File(context.getExternalFilesDir(Environment.DIRECTORY_DOCUMENTS), "debug")
+        if (!dir.exists() && !dir.mkdirs()) {
+            Toast.makeText(context, R.string.debug_export_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val file = File(dir, "source-health-$finishedAt.txt")
+        val ok = try {
+            file.writeText(report, Charsets.UTF_8)
+            true
+        } catch (th: Throwable) {
+            AppLog.e("SourceHealthViewModel export failed: ${th.message}")
+            false
+        }
+        if (!ok) {
+            Toast.makeText(context, R.string.debug_export_failed, Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(context, context.getString(R.string.debug_saved_to, file.absolutePath), Toast.LENGTH_LONG).show()
+        runCatching {
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW).apply {
+                    setDataAndType(uri, "text/plain")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                },
+            )
+        }
+    }
+
+    fun copyFailures(context: Context) {
+        val text = SourceHealthReport.failuresText(rawRows.toList())
+        if (text.isBlank()) {
+            Toast.makeText(context, R.string.health_copy_empty, Toast.LENGTH_SHORT).show()
+            return
+        }
+        val manager = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        manager.setPrimaryClip(ClipData.newPlainText("AVBox Source Health", text))
+        Toast.makeText(context, R.string.debug_copied, Toast.LENGTH_SHORT).show()
+    }
+
+    override fun onCleared() {
+        cancel()
+        super.onCleared()
+    }
+
+    private fun finish(gen: Int) {
+        if (gen != generation) return
+        _state.update {
+            it.copy(
+                running = false,
+                currentName = "",
+                paused = false,
+                finishedAt = System.currentTimeMillis(),
+                summary = summarizeRows(it.rows, System.currentTimeMillis() - startedAt),
+            )
+        }
+        persistCache()
+    }
+
+    private fun publish(row: HealthProbeResult, done: Int, total: Int) {
+        rawRows.add(row)
+        _state.update { st ->
+            val rows = (st.rows + row.toUi()).sortedWith(
+                compareBy({ it.status.ordinal }, { -it.latencyMs }, { it.name }),
+            )
+            st.copy(
+                done = done,
+                total = total,
+                currentName = row.name,
+                rows = rows,
+                summary = summarizeRows(rows, System.currentTimeMillis() - startedAt),
+            )
+        }
+    }
+
+    private fun summarizeRows(rows: List<HealthRowUi>, elapsedMs: Long): HealthSummaryUi = HealthSummaryUi(
+        total = rows.size,
+        ok = rows.count { it.status == HealthStatus.OK },
+        slow = rows.count { it.status == HealthStatus.SLOW },
+        fail = rows.count { it.status == HealthStatus.FAIL },
+        skip = rows.count { it.status == HealthStatus.SKIP },
+        elapsedMs = elapsedMs.coerceAtLeast(0L),
+    )
+
+    private fun HealthProbeResult.toUi(): HealthRowUi = HealthRowUi(
+        key = key,
+        name = name,
+        engine = engine,
+        status = when (outcome) {
+            HealthOutcome.FAIL -> HealthStatus.FAIL
+            HealthOutcome.SLOW -> HealthStatus.SLOW
+            HealthOutcome.SKIP -> HealthStatus.SKIP
+            HealthOutcome.OK -> HealthStatus.OK
+        },
+        latencyMs = latencyMs,
+        classes = classes,
+        videos = videos,
+        detail = detail,
+    )
+
+    private fun checkableSources(): List<SourceBean> = ApiConfig.get().switchSourceBeanList()
+        .filter { it.key != "push_agent" && !it.api.orEmpty().trim().startsWith("custom_") }
+}

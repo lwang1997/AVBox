@@ -130,7 +130,7 @@
         <activity
             android:name=".ui.LogViewActivity" />
         <activity
-            android:name=".ui.SourceDebugActivity" />
+            android:name=".ui.SourceToolsActivity" />
         <activity
             android:name=".ui.PictureActivity"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density" />

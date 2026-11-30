@@ -56,7 +56,7 @@ import com.github.avbox.osc.sync.SyncBackup
 import com.github.avbox.osc.ui.ConfigManageActivity
 import com.github.avbox.osc.ui.LogViewActivity
 import com.github.avbox.osc.ui.PlaySettingsActivity
-import com.github.avbox.osc.ui.SourceDebugActivity
+import com.github.avbox.osc.ui.SourceToolsActivity
 import com.github.avbox.osc.ui.PreferenceSettingsActivity
 import com.github.avbox.osc.ui.SyncSettingsActivity
 import com.github.avbox.osc.ui.ThemeSettingsActivity
@@ -686,13 +686,13 @@ fun SettingsPage(
                         )
                     }
                 }
-                // 源调试常驻显示，不需要连点版本号解锁。
+                // 源诊断常驻显示，不需要连点版本号解锁。
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_source_debug_title),
-                        subtitle = stringResource(R.string.settings_source_debug_subtitle),
+                        title = stringResource(R.string.settings_source_tools_title),
+                        subtitle = stringResource(R.string.settings_source_tools_subtitle),
                         iconRes = R.drawable.ic_settings_source_debug,
-                        onClick = { SourceDebugActivity.start(context) },
+                        onClick = { SourceToolsActivity.start(context) },
                     )
                 }
 
