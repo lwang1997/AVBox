@@ -62,12 +62,12 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
                 deliver { callback.startPlayUrl(url, headers) }
                 return@launch
             }
-            val forwardUrl = extractForwardUrl(url, content)
-            if (forwardUrl.isEmpty()) {
+            val master = pickBestVariant(url, content)
+            if (master == null) {
                 AppLog.i("echo-m3u81-to-play")
-                processM3u8Content(url, content, headers)
+                processM3u8Content(url, content, headers, null)
             } else {
-                fetchAndProcessForwardUrl(forwardUrl, headers, url)
+                fetchAndProcessForwardUrl(master, headers, url)
             }
         }
         activeJob = round
@@ -88,12 +88,28 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
         }
     }
 
-    private fun extractForwardUrl(baseUrl: String, content: String): String {
-        // 多码率 master 必须挑「画质最高」的一路再下钻，不能取第一条：
-        // Twitter 系 CDN 的 STREAM-INF 按码率升序排列，首条恒为最低档，
-        // 取第一条会让整份 master 被塌缩成最低清（表现为「只能播最低分辨率」）。
+    /**
+     * 主清单里被选中的那一档。保留 [streamInfLine] 与整份清单，用于重建「单档 + 音频组」的最小主清单。
+     */
+    private data class MasterInfo(
+        val masterUrl: String,
+        val masterContent: String,
+        val streamInfLine: String,
+        val variantUrl: String,
+    )
+
+    private val attrUriRegex = Regex("URI=\"([^\"]+)\"")
+
+    /**
+     * 从主清单里挑出画质最高的一档；返回 null 表示这不是主清单（不含 STREAM-INF）。
+     *
+     * 不能取第一条：Twitter 系 CDN 的 STREAM-INF 按码率升序排列，首条恒为最低档，
+     * 取第一条会让整份主清单被塌缩成最低清。
+     */
+    private fun pickBestVariant(baseUrl: String, content: String): MasterInfo? {
         val lines = RegexUtils.getPattern("\\r?\\n").split(content, -1)
         var bestUrl = ""
+        var bestStreamInf = ""
         var bestArea = -1L
         var bestBandwidth = -1L
         for (i in lines.indices) {
@@ -114,15 +130,65 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
                         bestArea = area
                         bestBandwidth = bandwidth
                         bestUrl = resolveForwardUrl(baseUrl, targetLine)
+                        bestStreamInf = line
                     }
                     break
                 }
             }
         }
-        if (bestUrl.isNotEmpty()) {
-            AppLog.i("echo-m3u8-pick-best: area=$bestArea bandwidth=$bestBandwidth url=$bestUrl")
+        if (bestUrl.isEmpty()) return null
+        AppLog.i("echo-m3u8-pick-best: area=$bestArea bandwidth=$bestBandwidth url=$bestUrl")
+        return MasterInfo(baseUrl, content, bestStreamInf, bestUrl)
+    }
+
+    /**
+     * 由原主清单重建只含 [videoUrl] 这一档的最小主清单，保留全部 EXT-X-MEDIA 组定义
+     * （音频 / 字幕），并把属性里的 URI 转成绝对地址（播放器从本地代理加载，相对路径会解析错）。
+     *
+     * 为什么必须重建：音视频分离的源，变体清单是纯视频（init 段只有 vide 轨），
+     * 直接播它会静音；而把整份主清单交回播放器又会触发自适应降档。
+     */
+    private fun buildSingleVariantMaster(master: MasterInfo, videoUrl: String): String {
+        val lines = RegexUtils.getPattern("\\r?\\n").split(master.masterContent, -1)
+        val sb = StringBuilder("#EXTM3U\n")
+        var emitted = false
+        var i = 0
+        while (i < lines.size) {
+            val line = lines[i].trim { it <= ' ' }
+            i++
+            if (line.isEmpty()) continue
+            when {
+                line.startsWith("#EXT-X-STREAM-INF") -> {
+                    // 该档位紧随的 URI 行一并跳过，由 videoUrl 替代
+                    while (i < lines.size && lines[i].trim().isEmpty()) i++
+                    if (i < lines.size) i++
+                    if (!emitted && line == master.streamInfLine) {
+                        emitted = true
+                        sb.append(line).append('\n')
+                        // 兜底绝对化：这份清单由本地代理提供，相对路径会被解析到代理主机上
+                        sb.append(resolveForwardUrl(master.masterUrl, videoUrl)).append('\n')
+                    }
+                }
+                line.startsWith("#EXT-X-MEDIA:") ->
+                    sb.append(absolutizeAttributeUri(master.masterUrl, line)).append('\n')
+                line.startsWith("#EXTM3U") -> Unit
+                else -> sb.append(line).append('\n')
+            }
         }
-        return bestUrl
+        val hasAudio = sb.contains("TYPE=AUDIO")
+        AppLog.i("echo-m3u8-single-master: audio=$hasAudio emitted=$emitted url=$videoUrl")
+        return sb.toString()
+    }
+
+    private fun absolutizeAttributeUri(baseUrl: String, line: String): String {
+        return attrUriRegex.replace(line) { m ->
+            val uri = m.groupValues[1]
+            if (uri.startsWith("http://") || uri.startsWith("https://")) {
+                m.value
+            } else {
+                "URI=\"" + resolveForwardUrl(baseUrl, uri) + "\""
+            }
+        }
     }
 
     private fun streamResolutionArea(streamInf: String): Long {
@@ -149,6 +215,7 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
         url: String,
         content: String,
         headers: HashMap<String, String>?,
+        master: MasterInfo? = null,
     ) {
         val basePath = getBasePath(url)
         // 净化开关已含去广告增强（规则 + 指纹探测），只在开关闭合时进入本管线
@@ -166,20 +233,44 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
         }
         val totalAds = adCount + probeDropped
         if (purified == null || totalAds == 0) {
-            // 固定播选档阶段挑出的最高档：不走播放器自适应。
-            // 自适应虽然能按带宽降档，但 ExoPlayer 的升档门槛要求已缓冲满 25 秒，
-            // 实测经常长期停在低档，且起播时无带宽估计会直接取最低档。
-            AppLog.i("echo-m3u8内容解析：未检测到广告，直接播最高档")
-            deliver { callback.startPlayUrl(url, headers) }
+            if (master == null) {
+                AppLog.i("echo-m3u8内容解析：未检测到广告，直接播媒体清单")
+                deliver { callback.startPlayUrl(url, headers) }
+            } else {
+                // 无可删广告时同样要重建单档主清单：变体清单是纯视频，直接播会静音
+                val playUrl = publishSingleVariantMaster(master, url)
+                AppLog.i("echo-m3u8内容解析：未检测到广告，播单档主清单（含音频组）")
+                deliver {
+                    callback.onM3u8ProxyUrl(playUrl, master.masterUrl)
+                    callback.startPlayUrl(playUrl, headers)
+                }
+            }
         } else {
-            val key = RemoteServer.putM3u8Content(purified)
-            val proxyUrl = ControlManager.get().getAddress(true) + "proxyM3u8?k=" + key
-            deliver {
-                callback.onM3u8ProxyUrl(proxyUrl, url)
-                callback.startPlayUrl(proxyUrl, headers)
+            val videoProxyUrl = publishM3u8Content(purified)
+            if (master == null) {
+                deliver {
+                    callback.onM3u8ProxyUrl(videoProxyUrl, url)
+                    callback.startPlayUrl(videoProxyUrl, headers)
+                }
+            } else {
+                // 视频走净化后的代理清单，音频组仍指向原站，两者靠重建的主清单合流
+                val playUrl = publishSingleVariantMaster(master, videoProxyUrl)
+                deliver {
+                    callback.onM3u8ProxyUrl(playUrl, master.masterUrl)
+                    callback.startPlayUrl(playUrl, headers)
+                }
             }
             Toast.makeText(context, str(R.string.toast_ads_removed, totalAds), Toast.LENGTH_SHORT).show()
         }
+    }
+
+    private fun publishM3u8Content(content: String): String {
+        val key = RemoteServer.putM3u8Content(content)
+        return ControlManager.get().getAddress(true) + "proxyM3u8?k=" + key
+    }
+
+    private fun publishSingleVariantMaster(master: MasterInfo, videoUrl: String): String {
+        return publishM3u8Content(buildSingleVariantMaster(master, videoUrl))
     }
 
     private fun countSegments(content: String): Int {
@@ -192,12 +283,12 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
     }
 
     private suspend fun fetchAndProcessForwardUrl(
-        forwardUrl: String,
+        master: MasterInfo,
         headers: HashMap<String, String>?,
         fallbackUrl: String,
     ) {
         val content = try {
-            request(forwardUrl, headers)
+            request(master.variantUrl, headers)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -206,7 +297,7 @@ class M3u8PurifyUseCase(context: Context, private val callback: Callback) {
             return
         }
         AppLog.i("echo-m3u82-to-play")
-        processM3u8Content(forwardUrl, content, headers)
+        processM3u8Content(master.variantUrl, content, headers, master)
     }
 
     private fun getBasePath(url: String): String {
