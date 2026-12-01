@@ -16,7 +16,6 @@ import com.github.avbox.osc.bean.SiteHealth
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.TmdbPosterCache
 import com.github.avbox.osc.bean.VodInfo
-import com.github.avbox.osc.data.CurrentSubscription
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.sourcedata.SourceRuntimeState
@@ -45,6 +44,7 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Semaphore
@@ -220,10 +220,10 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
         }
         scope.launch(Dispatchers.IO) {
             combine(
-                AppGraph.historyRepository.observeVodRecords(
-                    CurrentSubscription.cid(),
-                    CONTINUE_WATCHING_QUERY_LIMIT,
-                ),
+                // 记录按线路（cid）隔离，线路切换后必须重建订阅，否则仍显示上一个线路的记录
+                AppBootstrap.subscriptionCid.flatMapLatest { cid ->
+                    AppGraph.historyRepository.observeVodRecords(cid, CONTINUE_WATCHING_QUERY_LIMIT)
+                },
                 HomeSettings.continueWatchingFlow,
             ) { records, enabled ->
                 if (!enabled || HistoryHelper.isIncognito()) {
