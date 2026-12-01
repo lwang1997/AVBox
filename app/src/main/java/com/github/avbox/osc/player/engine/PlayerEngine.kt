@@ -50,6 +50,7 @@ import com.github.avbox.osc.player.engine.iso.IsoSeekAction
 import com.github.avbox.osc.player.engine.iso.IsoSessionSignal
 import com.github.avbox.osc.player.engine.iso.isoSeekAction
 import com.github.avbox.osc.player.core.KernelPlayback
+import com.github.avbox.osc.player.usecase.M3u8PurifyUseCase
 import com.github.avbox.osc.util.AppLog
 import okhttp3.OkHttpClient
 import java.util.ArrayList
@@ -107,6 +108,8 @@ class PlayerEngine(
     private var currentPlayPath: String? = null
     private var currentHeaders: Map<String, String>? = null
     private var retriedAsHls = false
+
+    private var retriedLowerVariant = false
 
     private var retriedAsBdav = false
 
@@ -273,6 +276,10 @@ class PlayerEngine(
                 "echo-exo-video-input: ${format.width}x${format.height} br=${format.bitrate}" +
                     " avg=${format.averageBitrate} peak=${format.peakBitrate} codecs=${format.codecs}",
             )
+            // 渲染器拿到真实格式通常晚于 onTracksChanged，补一次尺寸上报（主线程）
+            if (videoEffectsOpen) {
+                mainHandler.post { if (videoEffectsOpen) reportPictureFormat(format) }
+            }
         }
     }
 
@@ -392,9 +399,11 @@ class PlayerEngine(
 
     private fun resetSessionFlags() {
         retriedAsHls = false
+        retriedLowerVariant = false
         retriedAsBdav = false
         videoEffectsOpen = false
         pictureHdrSource = false
+        lastVideoInputFormat = null
         lastErrorKindValue = ERROR_KIND_UNKNOWN
         lastErrorTrackKindValue = ERROR_TRACK_UNKNOWN
         lastErrorFormatIdValue = null
@@ -971,6 +980,10 @@ class PlayerEngine(
         // 直接取第一个命中的档位会把尺寸恒定报成最低档（曾误导清晰度排查）。
         // 优先采用渲染器实际输入格式，未出画时再回退到轨道列表。
         val format = lastVideoInputFormat ?: firstSelectedVideoFormat(tracks) ?: return
+        reportPictureFormat(format)
+    }
+
+    private fun reportPictureFormat(format: Format) {
         pictureHdrSource = ColorInfo.isTransferHdr(format.colorInfo)
         if (!videoEffectsOpen) {
             if (pictureHdrSource) {
@@ -1044,6 +1057,9 @@ class PlayerEngine(
         if (retryAsHls(error)) {
             return
         }
+        if (retryLowerVariant(error)) {
+            return
+        }
         for (listener in ArrayList(errorListeners)) {
             listener.onPlayerError(error, lastErrorKindValue)
         }
@@ -1083,6 +1099,28 @@ class PlayerEngine(
         mediaSource = hlsSource
         retryAsHlsListener?.invoke()
         exo.setMediaSource(hlsSource, startPositionMs)
+        startPositionApplied = true
+        exo.prepare()
+        exo.playWhenReady = true
+        return true
+    }
+
+    /**
+     * 解码类错误（解码器初始化失败 / 格式超出能力等）时，向 M3U8 管线要下一个可解码的低档
+     * 重新起播。只尝试一次，避免在不可播的源上反复失败。
+     */
+    private fun retryLowerVariant(error: PlaybackException): Boolean {
+        val exo = internalPlayer ?: return false
+        val path = currentPlayPath ?: return false
+        if (retriedLowerVariant || classifyError(error.errorCodeName) != ERROR_KIND_DECODE) {
+            return false
+        }
+        val lower = M3u8PurifyUseCase.downgrade(path) ?: return false
+        val source = mediaSources.hlsMediaSource(lower, copyHeaders(currentHeaders)) ?: return false
+        retriedLowerVariant = true
+        AppLog.i("echo-m3u8-downgrade: 解码失败，降档重试 -> $lower")
+        mediaSource = source
+        exo.setMediaSource(source, startPositionMs)
         startPositionApplied = true
         exo.prepare()
         exo.playWhenReady = true
