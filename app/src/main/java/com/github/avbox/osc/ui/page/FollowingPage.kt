@@ -12,6 +12,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -343,6 +344,7 @@ fun FollowingPage(
             onDismiss = { vm.dismissRebind() },
             onBack = { vm.rebindBackToSites() },
             onChooseSite = { vm.chooseRebindSite(it) },
+            onSearchKeyword = { vm.searchRebind(it) },
             onPick = { vm.confirmRebind(it) },
         )
     }
@@ -355,6 +357,7 @@ private fun RebindSheet(
     onDismiss: () -> Unit,
     onBack: () -> Unit,
     onChooseSite: (RebindSite) -> Unit,
+    onSearchKeyword: (String) -> Unit,
     onPick: (Movie.Video) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -445,6 +448,36 @@ private fun RebindSheet(
                     TextButton(onClick = onBack) {
                         Text(stringResource(R.string.following_rebind_switch))
                     }
+                }
+                var keywordInput by remember(state.siteKey) { mutableStateOf(state.keyword) }
+                SearchField(
+                    query = keywordInput,
+                    onQueryChange = { keywordInput = it },
+                    onSearch = { onSearchKeyword(keywordInput) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp, bottom = 8.dp),
+                    hint = stringResource(R.string.following_rebind_keyword_hint),
+                    trailing = {
+                        Text(
+                            text = stringResource(R.string.following_rebind_search_action),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .clickable { onSearchKeyword(keywordInput) }
+                                .padding(horizontal = 8.dp, vertical = 6.dp),
+                        )
+                    },
+                )
+                val matchedKeyword = state.matchedKeyword
+                if (!state.searching && matchedKeyword != null && matchedKeyword != state.keyword) {
+                    Text(
+                        text = stringResource(R.string.following_rebind_matched_keyword, matchedKeyword),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
                 }
                 when {
                     state.searching -> Box(
