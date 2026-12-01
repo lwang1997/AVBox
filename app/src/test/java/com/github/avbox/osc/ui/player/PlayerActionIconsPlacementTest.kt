@@ -1,5 +1,9 @@
 package com.github.avbox.osc.ui.player
 
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
@@ -18,7 +22,9 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.annotation.Config
-import kotlin.math.abs
+import org.robolectric.annotation.GraphicsMode
+import kotlin.math.max
+import kotlin.math.roundToInt
 
 private class NoopPlacementActions : PlayerActions {
     override fun toggleControls() = Unit
@@ -71,6 +77,7 @@ private fun visibleChromeState(): PlayerUiState = PlayerUiState().apply {
 
 @RunWith(AndroidJUnit4::class)
 @Config(sdk = [34], application = TestApplication::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
 class PlayerActionIconsPlacementTest {
 
     @get:Rule
@@ -105,16 +112,24 @@ class PlayerActionIconsPlacementTest {
             "视频轨图标必须落在底部图标行右端, 实际 x=$videoCenter / 屏宽=$width",
             videoCenter > width * 0.65f,
         )
-        val videoWidth = rule
-            .onNodeWithContentDescription(videoLabel(), useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot.width
-        val moreWidth = rule
-            .onNodeWithContentDescription(moreLabel(), useUnmergedTree = true)
-            .fetchSemanticsNode().boundsInRoot.width
-        assertTrue(
-            "功能图标必须与底部动作行图标等大, 实际 $videoWidth vs $moreWidth",
-            abs(videoWidth - moreWidth) <= moreWidth * 0.15f,
-        )
+        /*
+         * 底栏动作行（选集 / 参数）与上面的动作图标行是两套标定方式，不能再按「画布等大」验收：
+         * 619bd109 把 ↺10/⏸/▶/⏮⏭ 与选集、参数改成按墨迹逐个标定，画布尺寸本来就该不一样，
+         * 设计约束是「墨迹高度收敛到 70–76px」（3200px 长边真机基准）。
+         * 语义节点只暴露 Image 的画布尺寸，所以这里量的是 画布 × 矢量墨迹占比，再折算到基准屏。
+         */
+        val rootNode = rule.onNodeWithTag("root").fetchSemanticsNode()
+        val longEdgePx = max(rootNode.size.width, rootNode.size.height).toFloat()
+        val toDesignReference = DESIGN_LONG_EDGE_PX / longEdgePx
+        val episodesInk = inkHeightPx(episodesLabel(), R.drawable.player_ic_menu_episodes, toDesignReference)
+        val moreInk = inkHeightPx(moreLabel(), R.drawable.player_ic_params, toDesignReference)
+        for ((label, inkPx) in listOf("选集" to episodesInk, "参数" to moreInk)) {
+            assertTrue(
+                "底栏动作图标墨迹高度应为 ${ACTION_INK_MIN_PX.toInt()}–${ACTION_INK_MAX_PX.toInt()}px" +
+                    "（3200px 基准）, $label 实测 ${"%.1f".format(inkPx)}px",
+                inkPx >= ACTION_INK_MIN_PX && inkPx <= ACTION_INK_MAX_PX,
+            )
+        }
     }
 
     @Test
@@ -155,5 +170,62 @@ class PlayerActionIconsPlacementTest {
 
     private fun videoLabel(): String = rule.activity.getString(R.string.player_menu_video_track)
 
+    private fun episodesLabel(): String = rule.activity.getString(R.string.detail_episodes)
+
     private fun moreLabel(): String = rule.activity.getString(R.string.player_menu_more)
+
+    /** 画布局部尺寸 × 矢量墨迹占比 × 折算到 3200px 基准屏的系数。 */
+    private fun inkHeightPx(label: String, @DrawableRes iconRes: Int, toDesignReference: Float): Float {
+        val canvasPx = rule
+            .onNodeWithContentDescription(label, useUnmergedTree = true)
+            .fetchSemanticsNode().boundsInRoot.height
+        return canvasPx * inkHeightRatio(iconRes) * toDesignReference
+    }
+
+    /**
+     * 墨迹高度占画布高度的比例。先把矢量图按原始宽高比放大到 [INK_PROBE_PX] 再栅格化：
+     * 直接按 24dp 原尺寸画的话，抗锯齿边界会吃掉 1~2px，换算到基准屏就是 4% 的误差。
+     */
+    private fun inkHeightRatio(@DrawableRes iconRes: Int): Float {
+        val drawable = rule.activity.resources.getDrawable(iconRes, rule.activity.theme)
+        val intrinsicWidth = drawable.intrinsicWidth.takeIf { it > 0 } ?: 24
+        val intrinsicHeight = drawable.intrinsicHeight.takeIf { it > 0 } ?: 24
+        val probeScale = INK_PROBE_PX / max(intrinsicWidth, intrinsicHeight).toFloat()
+        val width = (intrinsicWidth * probeScale).roundToInt().coerceAtLeast(1)
+        val height = (intrinsicHeight * probeScale).roundToInt().coerceAtLeast(1)
+        drawable.setBounds(0, 0, width, height)
+        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        drawable.draw(Canvas(bitmap))
+        var top = -1
+        var bottom = -1
+        for (y in 0 until height) {
+            var rowHasInk = false
+            for (x in 0 until width) {
+                if (Color.alpha(bitmap.getPixel(x, y)) > INK_ALPHA_THRESHOLD) {
+                    rowHasInk = true
+                    break
+                }
+            }
+            if (rowHasInk) {
+                if (top < 0) top = y
+                bottom = y
+            }
+        }
+        bitmap.recycle()
+        check(top >= 0) { "图标 $iconRes 没有画出任何墨迹, 无法测量墨迹高度" }
+        return (bottom - top + 1) / height.toFloat()
+    }
+
+    private companion object {
+        /** 设计基准屏的长边像素：619bd109 的 70–76px 是在 3200px 长边真机截图里量的。 */
+        const val DESIGN_LONG_EDGE_PX = 3200f
+
+        const val ACTION_INK_MIN_PX = 70f
+
+        const val ACTION_INK_MAX_PX = 76f
+
+        const val INK_PROBE_PX = 512
+
+        const val INK_ALPHA_THRESHOLD = 32
+    }
 }

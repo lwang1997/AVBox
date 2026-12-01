@@ -368,6 +368,11 @@ class PlayerEngine(
             return
         }
         mediaSource = mediaSources.getMediaSource(playPath, copyHeaders(currentHeaders))
+        if (SourcePolicy.isLocalFileUri(playPath)) {
+            // 本地文件已经在磁盘上，再套一层 CacheDataSource 只会把整部片复制进缓存目录。
+            AppLog.i("echo-play-cache-skip-local-file: $playPath")
+            return
+        }
         val preloadTarget = config.preloadTargetChecker(playPath, headers)
         val playCacheWanted = useDiskCache && config.playCacheEnabled()
         val mode = SourcePolicy.resolveCacheMode(

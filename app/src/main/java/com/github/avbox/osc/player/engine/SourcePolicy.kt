@@ -28,6 +28,17 @@ object SourcePolicy {
             url.startsWith("http://localhost") || url.startsWith("https://localhost")
     }
 
+    /**
+     * 本地文件（下载完成的内容、本地字幕外的媒体）：DefaultDataSource 能直接读，
+     * 但不能走 HTTP 相关的重试/嗅探假设，也不该复制一份进磁盘缓存。
+     */
+    @JvmStatic
+    fun isLocalFileUri(url: String?): Boolean {
+        if (url == null) return false
+        val lower = url.lowercase(java.util.Locale.ROOT)
+        return lower.startsWith("content://") || lower.startsWith("file://")
+    }
+
     @JvmStatic
     fun resolveCacheMode(
         isLocalProxyUrl: Boolean,

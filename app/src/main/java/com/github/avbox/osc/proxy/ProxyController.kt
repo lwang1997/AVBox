@@ -8,12 +8,16 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -21,6 +25,7 @@ import java.net.ServerSocket
 import java.net.Socket
 import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.coroutines.cancellation.CancellationException
 
 /**
  * 代理总控：配置生成、进程启停、节点/分组、订阅导入。
@@ -29,6 +34,12 @@ import java.util.concurrent.CopyOnWriteArrayList
 object ProxyController {
 
     const val CORE_VERSION: String = "1.19.34"
+
+    /** 单个 provider 拉取上限：卡住的 provider 不该拖住整个内核启动。 */
+    private const val PROVIDER_ITEM_TIMEOUT_MS = 15_000L
+
+    /** 整批 provider 的总预算，超出就用已拿到的那些先启动。 */
+    private const val PROVIDER_BATCH_TIMEOUT_MS = 45_000L
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
@@ -51,6 +62,16 @@ object ProxyController {
     private var startJob: Job? = null
 
     private var api: EngineApi? = null
+
+    /** 上一次成功启动用的端口/密钥。重启时优先复用，端口不变就不用重设 WebView 和 Python 环境。 */
+    @Volatile
+    private var lastMixedPort = 0
+
+    @Volatile
+    private var lastControllerPort = 0
+
+    @Volatile
+    private var coreSecret: String? = null
 
     private val _state = MutableStateFlow<ProxyState>(ProxyState.Disabled)
     val state: StateFlow<ProxyState> = _state.asStateFlow()
@@ -125,7 +146,7 @@ object ProxyController {
             directDomains = _settings.value.directDomains.orEmpty() + domain,
         )
         persist()
-        restartIfRunning()
+        applyConfigChange()
         return true
     }
 
@@ -134,14 +155,14 @@ object ProxyController {
         if (next.size == _settings.value.directDomains.orEmpty().size) return
         _settings.value = _settings.value.copy(directDomains = next)
         persist()
-        restartIfRunning()
+        applyConfigChange()
     }
 
     fun setDomesticDirect(enabled: Boolean) {
         if (_settings.value.domesticDirect == enabled) return
         _settings.value = _settings.value.copy(domesticDirect = enabled)
         persist()
-        if (_state.value is ProxyState.Running) restartInternal()
+        applyConfigChange()
     }
 
     fun setActiveProfile(id: String) {
@@ -149,14 +170,28 @@ object ProxyController {
         if (_profiles.value.none { it.id == id }) return
         _settings.value = _settings.value.copy(activeProfileId = id, group = null, node = null)
         persist()
-        if (_settings.value.enabled) restartIfRunning()
+        if (_settings.value.enabled) applyConfigChange()
     }
 
+    /**
+     * 换分组：只把顶层选择器指向新分组，不重启内核。
+     * 早先这里走 restartInternal()，切换期间配置重写、进程重启、端口重新监听，
+     * 中间几秒所有流量回直连，正在播的视频必断。
+     */
     fun selectGroup(name: String) {
         if (_settings.value.group == name) return
         _settings.value = _settings.value.copy(group = name, node = null)
         persist()
-        if (_state.value is ProxyState.Running) restartInternal()
+        if (_state.value !is ProxyState.Running) return
+        val current = api ?: return
+        scope.launch {
+            if (current.select(TOP_GROUP, name)) {
+                refreshGroups()
+            } else if (_settings.value.enabled) {
+                // 内核不认这个名字（或还是旧配置），退回整核重启兜底。
+                restartInternal()
+            }
+        }
     }
 
     fun selectNode(group: String, node: String) {
@@ -164,7 +199,10 @@ object ProxyController {
         persist()
         val current = api ?: return
         scope.launch {
-            if (current.select(group, node)) refreshGroups()
+            // 先让顶层选择器指到这个分组，再在分组里换节点；两步都是热操作，不用重启内核。
+            current.select(TOP_GROUP, group)
+            current.select(group, node)
+            refreshGroups()
         }
     }
 
@@ -291,7 +329,7 @@ object ProxyController {
             _settings.value = next
         }
         persist()
-        if (remaining.isEmpty()) stopInternal() else if (_settings.value.enabled) restartIfRunning()
+        if (remaining.isEmpty()) stopInternal() else if (_settings.value.enabled) applyConfigChange()
     }
 
     private fun saveImported(
@@ -323,7 +361,7 @@ object ProxyController {
 
     private fun afterProfileChanged(profile: ProxyProfile) {
         if (_settings.value.activeProfileId == profile.id && _settings.value.enabled) {
-            restartIfRunning()
+            applyConfigChange()
         }
     }
 
@@ -363,17 +401,8 @@ object ProxyController {
             _busy.value = false
             return
         }
-        val profile = activeProfile() ?: run {
+        if (activeProfile() == null) {
             fail(token, "no_profile")
-            return
-        }
-        currentStore.ensureRuleAssets()
-        val raw = currentStore.readProfile(profile) ?: run {
-            fail(token, "profile_missing")
-            return
-        }
-        val parsed = ClashProfileParser.parse(raw) ?: run {
-            fail(token, "config_invalid")
             return
         }
         if (!engineAvailable()) {
@@ -381,67 +410,33 @@ object ProxyController {
             return
         }
 
-        val mixedPort = freePort()
-        var controllerPort = freePort()
-        var attempts = 0
-        while (mixedPort > 0 && controllerPort == mixedPort && attempts < 5) {
-            controllerPort = freePort()
-            attempts++
-        }
-        if (mixedPort <= 0 || controllerPort <= 0 || mixedPort == controllerPort) {
+        // 端口/密钥优先复用上次成功的那一套：端口不变，WebView override、Python 环境变量
+        // 都不用重设，也不会出现「旧端口刚释放就被别人抢走」的空窗。
+        val ports = allocatePorts() ?: run {
             fail(token, "port_unavailable")
             return
         }
-        val secret = UUID.randomUUID().toString().replace("-", "")
-
-        val providerFiles = LinkedHashMap<String, File>()
-        for ((providerName, provider) in parsed.providers) {
-            val cached = currentStore.providerFile(providerName)
-            if (cached.isFile && cached.length() > 0L) {
-                val cachedText = try {
-                    cached.readText()
-                } catch (_: Throwable) {
-                    ""
-                }
-                if (ClashProfileParser.parse(cachedText)?.proxies?.isNotEmpty() == true) {
-                    providerFiles[providerName] = cached
-                    continue
-                }
-                cached.delete()
-            }
-            val url = provider["url"] as? String
-            if (url.isNullOrBlank()) continue
-            try {
-                val text = SubscriptionFetcher.fetchText(url)
-                if (ClashProfileParser.parse(text)?.proxies?.isNotEmpty() != true) {
-                    AppLog.d("ProxyController", "provider $providerName empty")
-                    continue
-                }
-                val relative = currentStore.writeProvider(providerName, text)
-                providerFiles[providerName] = File(currentStore.root, relative)
-            } catch (th: Throwable) {
-                AppLog.d("ProxyController", "provider $providerName failed")
-            }
-        }
-
-        val built = MihomoConfigBuilder.build(
-            profile = parsed,
-            providerFiles = providerFiles,
-            settings = _settings.value,
-            mixedPort = mixedPort,
-            controllerPort = controllerPort,
+        val secret = coreSecret ?: UUID.randomUUID().toString().replace("-", "")
+        val rendered = renderConfig(
+            currentStore = currentStore,
+            mixedPort = ports.mixed,
+            controllerPort = ports.controller,
             secret = secret,
-            rulesDir = currentStore.rulesDir,
+            prefetchProviders = true,
         )
-        if (built.proxyCount == 0 && providerFiles.isEmpty()) {
-            fail(token, "no_proxy")
-            return
-        }
         if (token != generation) {
             _busy.value = false
             return
         }
-        currentStore.writeConfig(built.yaml)
+        val built = when (rendered) {
+            is RenderResult.Failed -> {
+                fail(token, rendered.reason)
+                return
+            }
+
+            is RenderResult.Ok -> rendered.built
+        }
+
         _groups.value = built.groups
         if (_settings.value.group != built.selectedGroup) {
             _settings.value = _settings.value.copy(group = built.selectedGroup, node = null)
@@ -450,15 +445,15 @@ object ProxyController {
 
         AppLog.d(
             "ProxyController",
-            "starting core proxies=${built.proxyCount} providers=${providerFiles.size} " +
-                "domestic=${_settings.value.domesticDirect} ports=$mixedPort/$controllerPort",
+            "starting core proxies=${built.proxyCount} " +
+                "domestic=${_settings.value.domesticDirect} ports=${ports.mixed}/${ports.controller}",
         )
         val started = engine?.start(currentStore.configFile) == true
         if (!started) {
             fail(token, "core_start_failed")
             return
         }
-        when (waitForPort(mixedPort, 20_000)) {
+        when (waitForPort(ports.mixed, 20_000)) {
             WaitResult.READY -> Unit
             WaitResult.EXITED -> {
                 fail(token, "engine_exited")
@@ -475,34 +470,274 @@ object ProxyController {
             _busy.value = false
             return
         }
-        ProxyRuntime.activate(mixedPort)
-        api = EngineApi(controllerPort, secret)
-        _state.value = ProxyState.Running(mixedPort)
+        lastMixedPort = ports.mixed
+        lastControllerPort = ports.controller
+        coreSecret = secret
+        ProxyRuntime.activate(ports.mixed)
+        api = EngineApi(ports.controller, secret)
+        _state.value = ProxyState.Running(ports.mixed)
         _lastError.value = null
         _busy.value = false
         restartAttempts = 0
-        ProxyWebView.apply(mixedPort)
+        ProxyWebView.apply(ports.mixed)
         notifyListeners()
         refreshGroups()
         scope.launch {
+            // 内核刚起来时控制器可能还没就绪，稍等再拉分组；顺手回放上次选的分组/节点。
             delay(900)
-            if (_state.value is ProxyState.Running) refreshGroups()
+            if (_state.value !is ProxyState.Running) return@launch
+            applySelection()
+        }
+    }
+
+    /**
+     * 按设置回放一次选择：先把顶层 AVBOX 指向上次的分组，再在分组里选回上次的节点。
+     * 只写 state.json 不回放的话，内核会用它自己 cache.db 里的旧选择，
+     * 表现为「我明明选了 X，开起来是 Y」。
+     */
+    private suspend fun applySelection() {
+        val current = api ?: return
+        val group = _settings.value.group ?: return
+        if (!current.select(TOP_GROUP, group)) return
+        val node = _settings.value.node
+        if (node == null) {
+            refreshGroups()
+            return
+        }
+        val known = _groups.value.firstOrNull { it.name == group }
+        if (known != null && known.nodes.isNotEmpty() && node !in known.nodes) {
+            // 节点已不在这个分组里（订阅换了），保留分组选择即可。
+            refreshGroups()
+            return
+        }
+        current.select(group, node)
+        refreshGroups()
+    }
+
+    private sealed interface RenderResult {
+        data class Ok(val built: BuiltConfig) : RenderResult
+        data class Failed(val reason: String) : RenderResult
+    }
+
+    /**
+     * 生成并落盘 config.yaml。
+     * [prefetchProviders] 为 false 时只用本地已缓存的 provider 文件——热重载不该再打一次网络。
+     */
+    private suspend fun renderConfig(
+        currentStore: ProxyStore,
+        mixedPort: Int,
+        controllerPort: Int,
+        secret: String,
+        prefetchProviders: Boolean,
+    ): RenderResult {
+        val profile = activeProfile() ?: return RenderResult.Failed("no_profile")
+        currentStore.ensureRuleAssets()
+        val raw = currentStore.readProfile(profile) ?: return RenderResult.Failed("profile_missing")
+        val parsed = ClashProfileParser.parse(raw) ?: return RenderResult.Failed("config_invalid")
+        val providerFiles = if (prefetchProviders) {
+            prefetchProviderFiles(currentStore, parsed.providers)
+        } else {
+            cachedProviderFiles(currentStore, parsed.providers)
+        }
+        val built = MihomoConfigBuilder.build(
+            profile = parsed,
+            providerFiles = providerFiles,
+            settings = _settings.value,
+            mixedPort = mixedPort,
+            controllerPort = controllerPort,
+            secret = secret,
+            rulesDir = currentStore.rulesDir,
+        )
+        if (built.proxyCount == 0 && providerFiles.isEmpty()) return RenderResult.Failed("no_proxy")
+        currentStore.writeConfig(built.yaml)
+        return RenderResult.Ok(built)
+    }
+
+    private suspend fun cachedProviderFiles(
+        currentStore: ProxyStore,
+        providers: Map<String, Map<String, Any?>>,
+    ): Map<String, File> {
+        val result = LinkedHashMap<String, File>()
+        for (name in providers.keys) {
+            val file = currentStore.providerFile(name)
+            if (isUsableProvider(file)) result[name] = file
+        }
+        return result
+    }
+
+    /**
+     * provider 并发预取。串行时每个 provider 最长等 70s，三个就够把 Starting 卡三分多钟；
+     * 现在单个 15s、整批 45s 封顶，拿不到的 provider 直接跳过，用剩下的照常启动。
+     */
+    private suspend fun prefetchProviderFiles(
+        currentStore: ProxyStore,
+        providers: Map<String, Map<String, Any?>>,
+    ): Map<String, File> = coroutineScope {
+        val result = LinkedHashMap<String, File>()
+        val pending = ArrayList<Pair<String, String>>()
+        for ((name, provider) in providers) {
+            val cached = currentStore.providerFile(name)
+            if (isUsableProvider(cached)) {
+                result[name] = cached
+                continue
+            }
+            if (cached.isFile) cached.delete()
+            val url = provider["url"] as? String
+            if (url.isNullOrBlank()) continue
+            pending.add(name to url)
+        }
+        if (pending.isEmpty()) return@coroutineScope result
+        val fetched = withTimeoutOrNull(PROVIDER_BATCH_TIMEOUT_MS) {
+            pending.map { (name, url) ->
+                async {
+                    val text = try {
+                        SubscriptionFetcher.fetchText(url, PROVIDER_ITEM_TIMEOUT_MS)
+                    } catch (th: CancellationException) {
+                        throw th
+                    } catch (th: Throwable) {
+                        null
+                    }
+                    name to text
+                }
+            }.awaitAll()
+        }.orEmpty()
+        for ((name, text) in fetched) {
+            if (text.isNullOrBlank()) {
+                AppLog.d("ProxyController", "provider $name failed")
+                continue
+            }
+            if (ClashProfileParser.parse(text)?.proxies?.isNotEmpty() != true) {
+                AppLog.d("ProxyController", "provider $name empty")
+                continue
+            }
+            val relative = currentStore.writeProvider(name, text)
+            result[name] = File(currentStore.root, relative)
+        }
+        result
+    }
+
+    private suspend fun isUsableProvider(file: File): Boolean {
+        if (!file.isFile || file.length() <= 0L) return false
+        return withContext(Dispatchers.IO) {
+            val text = try {
+                file.readText()
+            } catch (_: Throwable) {
+                ""
+            }
+            ClashProfileParser.parse(text)?.proxies?.isNotEmpty() == true
+        }
+    }
+
+    private class Ports(val mixed: Int, val controller: Int)
+
+    /**
+     * 端口复用：上次成功启动的 mixed 端口还空闲就继续用。
+     * 端口频繁变动会带来一串副作用——WebView override 要重设、Python 环境变量要重设、
+     * 重设的空窗里请求全打到旧端口。
+     */
+    private fun allocatePorts(): Ports? {
+        val previousMixed = lastMixedPort
+        val previousController = lastControllerPort
+        if (previousMixed > 0 && previousController > 0 && previousMixed != previousController &&
+            isPortFree(previousMixed) && isPortFree(previousController)
+        ) {
+            return Ports(previousMixed, previousController)
+        }
+        val mixed = freePort()
+        var controller = freePort()
+        var attempts = 0
+        while (mixed > 0 && controller == mixed && attempts < 5) {
+            controller = freePort()
+            attempts++
+        }
+        if (mixed <= 0 || controller <= 0 || mixed == controller) return null
+        return Ports(mixed, controller)
+    }
+
+    private fun isPortFree(port: Int): Boolean {
+        return try {
+            ServerSocket(port, 0, InetAddress.getByName("127.0.0.1")).use { true }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * 规则/节点变了但端口和密钥不用变：优先热重载，失败才整核重启。
+     * 热重载时内核不退出、监听端口不变，正在播的视频不会被掐断。
+     */
+    private fun applyConfigChange() {
+        if (!_settings.value.enabled) return
+        val current = api
+        val currentStore = store
+        val mixedPort = lastMixedPort
+        val controllerPort = lastControllerPort
+        val secret = coreSecret
+        if (_state.value !is ProxyState.Running || current == null || currentStore == null ||
+            mixedPort <= 0 || controllerPort <= 0 || secret == null
+        ) {
+            restartIfRunning()
+            return
+        }
+        startJob?.cancel()
+        generation++
+        val token = generation
+        _busy.value = true
+        startJob = scope.launch {
+            val rendered = try {
+                renderConfig(currentStore, mixedPort, controllerPort, secret, prefetchProviders = false)
+            } catch (th: CancellationException) {
+                throw th
+            } catch (th: Throwable) {
+                AppLog.e("ProxyController", th)
+                RenderResult.Failed("start_error")
+            }
+            if (token != generation) return@launch
+            if (rendered !is RenderResult.Ok) {
+                AppLog.d("ProxyController", "hot reload unavailable: ${(rendered as RenderResult.Failed).reason}")
+                _busy.value = false
+                scope.launch { restartInternal() }
+                return@launch
+            }
+            val built = rendered.built
+            if (!current.reload(currentStore.configFile)) {
+                AppLog.d("ProxyController", "hot reload rejected, restart core")
+                _busy.value = false
+                scope.launch { restartInternal() }
+                return@launch
+            }
+            _groups.value = built.groups
+            if (_settings.value.group != built.selectedGroup) {
+                _settings.value = _settings.value.copy(group = built.selectedGroup, node = null)
+                persist()
+            }
+            _busy.value = false
+            notifyListeners()
+            // 重载会按配置重建分组，AVBOX 的指向被重置，得再回放一次。
+            applySelection()
         }
     }
 
     private fun stopInternal() {
         generation++
+        val token = generation
         restartAttempts = 0
         startJob?.cancel()
         startJob = null
         _state.value = ProxyState.Stopping
-        engine?.stop()
+        // 先切断路由，新请求立刻不再打到即将退出的端口；
+        // 进程回收放后台：engine.stop() 要等 mihomo 退出（最长 3 秒），不能在调用线程上等。
         api = null
         ProxyRuntime.clear()
         ProxyWebView.clear()
         _groups.value = emptyList()
-        _state.value = ProxyState.Disabled
         _busy.value = false
+        val target = engine
+        scope.launch {
+            // 期间又被 startInternal 顶掉时交给新启动的 killStale 清理，避免误杀新进程。
+            if (token == generation) target?.stop()
+        }
+        _state.value = ProxyState.Disabled
         notifyListeners()
     }
 

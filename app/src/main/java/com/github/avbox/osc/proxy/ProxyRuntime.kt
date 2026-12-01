@@ -51,6 +51,23 @@ object ProxyRuntime {
         return Proxy(Proxy.Type.HTTP, InetSocketAddress.createUnresolved("127.0.0.1", activePort))
     }
 
+    /**
+     * WebView 的 PROXY_OVERRIDE 用 Chromium 的 bypass 语法，和 isBypassed 是同一套语义的两种写法。
+     * 改这里时同步改 isBypassed，否则内网页面（投屏、DLNA 控制台）会被塞进代理。
+     */
+    val webViewBypassRules: List<String> = listOf(
+        "localhost",
+        "127.0.0.0/8",
+        "::1",
+        "10.0.0.0/8",
+        "172.16.0.0/12",
+        "192.168.0.0/16",
+        "169.254.0.0/16",
+        "*.local",
+        "*.lan",
+        "*.home.arpa",
+    )
+
     /** 本机、私有网段、局域网域名永远直连：本地服务、DLNA、投屏都靠它。 */
     fun isBypassed(host: String?): Boolean {
         if (host.isNullOrBlank()) return true

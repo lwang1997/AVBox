@@ -1,5 +1,6 @@
 package com.github.avbox.osc.proxy
 
+import com.github.avbox.osc.util.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -36,16 +37,45 @@ internal object SubscriptionFetcher {
             .build()
     }
 
-    suspend fun fetch(url: String): SubscriptionFetch = withContext(Dispatchers.IO) {
+    /**
+     * 代理走不通时的兜底：订阅域名通常自己就能访问，直连往往比坏节点更容易成功。
+     * 否则会死锁——节点全挂时想更新订阅，而更新订阅又要经过节点。
+     */
+    private val directClient: OkHttpClient by lazy {
+        client.newBuilder().proxy(Proxy.NO_PROXY).build()
+    }
+
+    private class HttpStatusException(val code: Int) : IOException("HTTP $code")
+
+    /**
+     * [callTimeoutMs] 覆盖默认的 70s 总超时。订阅列表（provider）预取要用短超时：
+     * 一个 provider 卡住不该让整个内核启动停在 Starting。
+     */
+    suspend fun fetch(url: String, callTimeoutMs: Long? = null): SubscriptionFetch = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url(url)
             .header("User-Agent", USER_AGENT)
             .header("Accept", "*/*")
             .build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("HTTP ${response.code}")
-            }
+        try {
+            execute(client, request, callTimeoutMs)
+        } catch (th: HttpStatusException) {
+            // 4xx 是订阅本身的问题，换直连也没用；5xx 常见于代理转发失败，值得重试一次。
+            if (th.code < 500 || !ProxyRuntime.isRouting) throw th
+            AppLog.d("SubscriptionFetcher", "proxy returned ${th.code}, retry direct")
+            execute(directClient, request, callTimeoutMs)
+        } catch (th: IOException) {
+            if (!ProxyRuntime.isRouting) throw th
+            AppLog.d("SubscriptionFetcher", "proxy fetch failed, retry direct")
+            execute(directClient, request, callTimeoutMs)
+        }
+    }
+
+    private fun execute(target: OkHttpClient, request: Request, callTimeoutMs: Long?): SubscriptionFetch {
+        val call = target.newCall(request)
+        if (callTimeoutMs != null) call.timeout().timeout(callTimeoutMs, TimeUnit.MILLISECONDS)
+        call.execute().use { response ->
+            if (!response.isSuccessful) throw HttpStatusException(response.code)
             val body = response.body ?: throw IOException("empty body")
             val source = body.byteStream()
             val output = ByteArrayOutputStream()
@@ -59,11 +89,11 @@ internal object SubscriptionFetcher {
                 output.write(buffer, 0, read)
             }
             val text = output.toString(Charsets.UTF_8.name())
-            SubscriptionFetch(text, parseUserInfo(response.header("subscription-userinfo")))
+            return SubscriptionFetch(text, parseUserInfo(response.header("subscription-userinfo")))
         }
     }
 
-    suspend fun fetchText(url: String): String = fetch(url).text
+    suspend fun fetchText(url: String, callTimeoutMs: Long? = null): String = fetch(url, callTimeoutMs).text
 
     private fun parseUserInfo(header: String?): SubscriptionUserInfo? {
         if (header.isNullOrBlank()) return null

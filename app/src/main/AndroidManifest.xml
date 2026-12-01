@@ -138,6 +138,11 @@
             </intent-filter>
         </activity>
         <activity
+            android:name=".ui.download.LocalPlayActivity"
+            android:launchMode="singleTop"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|density" />
+        <activity
             android:name=".ui.PreferenceSettingsActivity" />
         <activity
             android:name=".ui.SyncSettingsActivity" />

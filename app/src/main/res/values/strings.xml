@@ -891,6 +891,10 @@
     <string name="download_delete">删除</string>
     <string name="download_retry">重试</string>
     <string name="download_open">打开</string>
+    <string name="download_play">播放</string>
+    <string name="download_open_external">其他应用</string>
+    <string name="download_open_external_failed">没有找到可以打开该文件的应用</string>
+    <string name="download_play_unavailable">本地文件已不存在，请重新下载</string>
     <string name="download_status_queued">等待中</string>
     <string name="download_status_downloading">下载中</string>
     <string name="download_status_merging">合并中</string>

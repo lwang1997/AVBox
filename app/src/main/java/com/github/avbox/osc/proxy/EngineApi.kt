@@ -1,5 +1,6 @@
 package com.github.avbox.osc.proxy
 
+import com.github.avbox.osc.util.AppLog
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import okhttp3.HttpUrl.Companion.toHttpUrl
@@ -7,6 +8,7 @@ import okhttp3.MediaType.Companion.toMediaType
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
+import java.io.File
 import java.net.Proxy
 import java.util.concurrent.TimeUnit
 
@@ -41,7 +43,8 @@ internal class EngineApi(
         val map = root.getAsJsonObject("proxies") ?: return emptyList()
         val result = ArrayList<ProxyGroup>()
         for ((name, value) in map.entrySet()) {
-            if (name == "GLOBAL") continue
+            // GLOBAL 是内核内置的；AVBOX 是 App 自己的顶层选择器，不参与分组列表展示。
+            if (name == "GLOBAL" || name == TOP_GROUP) continue
             val item = value as? JsonObject ?: continue
             val type = item.get("type")?.takeIf { !it.isJsonNull }?.asString ?: continue
             if (!isGroupType(type)) continue
@@ -75,13 +78,49 @@ internal class EngineApi(
         }
     }
 
+    /**
+     * 热重载配置：内核进程不退出，mixed 端口和 secret 都不变，只重新读一遍配置。
+     * 改直连域名、开关国内直连、换订阅这类操作走这里，比整核重启少一次断流。
+     *
+     * 注意不能带 force=true：内核里 force 会走 listener.ReCreateMixed()，
+     * 把 mixed 监听关掉重建，现有连接全断。不带 force 时只更新代理/规则/DNS，
+     * 监听器原样保留（见 hub/executor/executor.go 的 updateListeners）。
+     */
+    fun reload(configPath: File): Boolean {
+        return try {
+            val url = "$base/configs".toHttpUrl()
+            val body = "{\"path\":\"${escape(configPath.absolutePath)}\"}".toRequestBody(JSON)
+            val request = Request.Builder()
+                .url(url)
+                .header("Authorization", "Bearer $secret")
+                .put(body)
+                .build()
+            client.newCall(request).execute().use { it.isSuccessful }
+        } catch (th: Throwable) {
+            AppLog.d("EngineApi", "reload failed: ${th.message}")
+            false
+        }
+    }
+
+    /**
+     * 节点延迟。探测点要能从国内和国外出口都访问到：只用 gstatic 时，
+     * 国内出口（或直连节点）一律超时，看起来像节点全坏了。
+     */
     fun delay(node: String, timeoutMs: Int = 5000): Int? {
+        for (target in delayTargets) {
+            val value = delayOnce(node, target, timeoutMs)
+            if (value != null) return value
+        }
+        return null
+    }
+
+    private fun delayOnce(node: String, target: String, timeoutMs: Int): Int? {
         return try {
             val url = "$base/proxies".toHttpUrl().newBuilder()
                 .addPathSegment(node)
                 .addPathSegment("delay")
                 .addQueryParameter("timeout", timeoutMs.toString())
-                .addQueryParameter("url", "http://www.gstatic.com/generate_204")
+                .addQueryParameter("url", target)
                 .build()
             val request = Request.Builder()
                 .url(url)
@@ -126,5 +165,11 @@ internal class EngineApi(
 
     private companion object {
         val JSON = "application/json; charset=utf-8".toMediaType()
+
+        /** 先试海外（gstatic，国外出口正常时最准），再试国内（小米 204，国内出口不会被墙）。 */
+        val delayTargets = listOf(
+            "http://www.gstatic.com/generate_204",
+            "http://connect.rom.miui.com/generate_204",
+        )
     }
 }

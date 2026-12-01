@@ -123,6 +123,22 @@ object DownloadStorage {
         }
     }
 
+    /**
+     * 已发布文件的播放地址：统一成带 scheme 的 URI。
+     *
+     * 老记录里可能是裸绝对路径（早期 [publishToFileSystem] 的返回值），
+     * 直接丢给 ExoPlayer / ACTION_VIEW 都不认，播放和「用其他应用打开」都会失败。
+     */
+    fun playableUri(task: DownloadTask): String? {
+        val raw = task.contentUri?.trim().orEmpty()
+        if (raw.isEmpty()) return null
+        val lower = raw.lowercase(Locale.ROOT)
+        if (lower.startsWith("content://") || lower.startsWith("file://")) return raw
+        if (raw.startsWith("/")) return Uri.fromFile(File(raw)).toString()
+        if (lower.startsWith("http://") || lower.startsWith("https://")) return raw
+        return null
+    }
+
     private fun publishToMediaStore(
         ctx: Context,
         tempFile: File,
@@ -182,7 +198,7 @@ object DownloadStorage {
             tempFile.inputStream().use { input ->
                 target.outputStream().use { out -> input.copyTo(out, DEFAULT_BUFFER_SIZE) }
             }
-            target.absolutePath
+            Uri.fromFile(target).toString()
         } catch (th: Throwable) {
             AppLog.e("DownloadStorage", th)
             runCatching { target.delete() }
@@ -271,7 +287,9 @@ object DownloadStorage {
             }
         }
         if (!uri.isNullOrEmpty()) {
-            return runCatching { File(uri).delete() }.getOrDefault(false)
+            // file:// 要先还原成路径再删，直接 File("file:///...") 永远删不掉。
+            val path = if (uri.startsWith("file://")) Uri.parse(uri).path else uri
+            return path != null && runCatching { File(path).delete() }.getOrDefault(false)
         }
         return false
     }

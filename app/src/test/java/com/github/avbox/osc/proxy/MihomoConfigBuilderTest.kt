@@ -48,8 +48,8 @@ class MihomoConfigBuilderTest {
         val rules = root["rules"] as List<*>
         assertEquals(3, rules.size)
         assertTrue(rules[0].toString().startsWith("RULE-SET,avbox-cn-domain,DIRECT"))
-        assertTrue(rules[1].toString().startsWith("RULE-SET,avbox-cn-ip,DIRECT,no-resolve"))
-        assertEquals("MATCH,PROXY", rules[2])
+        assertTrue(rules[1].toString().startsWith("RULE-SET,avbox-cn-ip,DIRECT"))
+        assertEquals("MATCH,AVBOX", rules[2])
         assertNotNull(root["rule-providers"])
         assertEquals("PROXY", built.selectedGroup)
         assertEquals(2, built.proxyCount)
@@ -63,7 +63,7 @@ class MihomoConfigBuilderTest {
         val built = build(ProxySettings(domesticDirect = false), rulesDir)
         val root = load(built.yaml)
         val rules = root["rules"] as List<*>
-        assertEquals(listOf("MATCH,PROXY"), rules.map { it.toString() })
+        assertEquals(listOf("MATCH,AVBOX"), rules.map { it.toString() })
         assertEquals(null, root["rule-providers"])
     }
 
@@ -73,7 +73,7 @@ class MihomoConfigBuilderTest {
         val built = build(ProxySettings(domesticDirect = true), rulesDir)
         val root = load(built.yaml)
         val rules = root["rules"] as List<*>
-        assertEquals(listOf("MATCH,PROXY"), rules.map { it.toString() })
+        assertEquals(listOf("MATCH,AVBOX"), rules.map { it.toString() })
     }
 
     @Test
@@ -121,9 +121,26 @@ class MihomoConfigBuilderTest {
         )
         val root = load(built.yaml)
         val groups = root["proxy-groups"] as List<*>
-        assertEquals(1, groups.size)
+        // relay 组被丢弃，只剩订阅里的 PROXY 和 App 加的顶层选择器。
+        assertEquals(2, groups.size)
         val group = groups[0] as Map<*, *>
         assertEquals("PROXY", group["name"])
+        assertEquals("AVBOX", (groups[1] as Map<*, *>)["name"])
+    }
+
+    @Test
+    fun topGroup_wrapsAllGroupsAndOwnsMatchRule() {
+        val rulesDir = Files.createTempDirectory("rules").toFile()
+        val built = build(ProxySettings(domesticDirect = false), rulesDir)
+        val root = load(built.yaml)
+        val groups = root["proxy-groups"] as List<*>
+        val wrapper = groups.map { it as Map<*, *> }.first { it["name"] == "AVBOX" }
+        assertEquals("select", wrapper["type"])
+        // 切分组只改这个选择器的指向，规则里的 MATCH 永远不变，所以不用重启内核。
+        assertEquals(listOf("PROXY", "DIRECT"), wrapper["proxies"])
+        assertEquals(listOf("MATCH,AVBOX"), (root["rules"] as List<*>).map { it.toString() })
+        // 顶层选择器不参与 UI 分组列表
+        assertEquals(listOf("PROXY"), built.groups.map { it.name })
     }
 
     @Test

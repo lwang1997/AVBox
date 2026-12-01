@@ -211,6 +211,16 @@ class PlaybackStarter(private val host: Host) {
         }
 
         val seriesUrl = requireNotNull(vs.url)
+        if (SourcePolicy.isLocalFileUri(seriesUrl)) {
+            // 下载完成的本地文件没有源可解析，跳过 spider/嗅探直接投给内核；
+            // 进度仍按 progressKey 记录，靠独立的 sourceKey 与在线内容互不干扰。
+            AppLog.i("echo-local-play:" + seriesUrl)
+            host.view()?.showParse(false)
+            // 走本类自己的 goPlayUrl：它会收掉解析超时、写回 webPlayUrl，
+            // 并且仍然走 generation 校验，和在线地址是同一条起播通道。
+            goPlayUrl(seriesUrl, null)
+            return
+        }
         val thunderGen = host.resolverCurrentGen()
         val magnetPending = Thunder.isMagnetUrl(seriesUrl)
         if (Thunder.play(seriesUrl, object : Thunder.ThunderCallback {
@@ -355,7 +365,11 @@ class PlaybackStarter(private val host: Host) {
             var targetUrl = finalUrl
             try {
                 val playerType = requireNotNull(host.playerCfg()).getInt("pl")
-                if (playerType >= 10 && PlayerCatalog.exists(playerType)) {
+                // 本地文件一律 App 内播：用户可能把默认播放器设成了外部应用，
+                // 但「在 App 内播放下载内容」就是这个入口的语义，不能被那条偏好劫走。
+                if (!SourcePolicy.isLocalFileUri(finalUrl)
+                    && playerType >= 10 && PlayerCatalog.exists(playerType)
+                ) {
                     host.view()?.releasePlayer()
                     val vod = host.vod()
                     val seriesMap = vod?.seriesMap

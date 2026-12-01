@@ -891,6 +891,10 @@
     <string name="download_delete">Delete</string>
     <string name="download_retry">Retry</string>
     <string name="download_open">Open</string>
+    <string name="download_play">Play</string>
+    <string name="download_open_external">Other app</string>
+    <string name="download_open_external_failed">No app can open this file</string>
+    <string name="download_play_unavailable">The local file is gone, download it again</string>
     <string name="download_status_queued">Queued</string>
     <string name="download_status_downloading">Downloading</string>
     <string name="download_status_merging">Merging</string>

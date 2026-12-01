@@ -167,6 +167,7 @@ private fun DownloadTaskList(
                             onRetry = { vm.retry(task.id) },
                             onDelete = { pendingDelete = task },
                             onOpen = { vm.open(context, task) },
+                            onPlay = { vm.play(context, task) },
                         )
                     }
                 }
@@ -187,6 +188,7 @@ private fun DownloadTaskList(
                             onRetry = { vm.retry(task.id) },
                             onDelete = { pendingDelete = task },
                             onOpen = { vm.open(context, task) },
+                            onPlay = { vm.play(context, task) },
                         )
                     }
                 }
@@ -207,6 +209,7 @@ private fun DownloadTaskList(
                             onRetry = { vm.retry(task.id) },
                             onDelete = { pendingDelete = task },
                             onOpen = { vm.open(context, task) },
+                            onPlay = { vm.play(context, task) },
                         )
                     }
                 }
@@ -289,6 +292,7 @@ private fun DownloadItemCard(
     onRetry: () -> Unit,
     onDelete: () -> Unit,
     onOpen: () -> Unit,
+    onPlay: () -> Unit,
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -373,7 +377,8 @@ private fun DownloadItemCard(
                         TextButton(onClick = onDelete) { Text(stringResource(R.string.download_delete)) }
                     }
                     DownloadStatus.COMPLETED -> {
-                        TextButton(onClick = onOpen) { Text(stringResource(R.string.download_open)) }
+                        TextButton(onClick = onPlay) { Text(stringResource(R.string.download_play)) }
+                        TextButton(onClick = onOpen) { Text(stringResource(R.string.download_open_external)) }
                         TextButton(onClick = onDelete) { Text(stringResource(R.string.download_delete)) }
                     }
                     DownloadStatus.CANCELED -> {

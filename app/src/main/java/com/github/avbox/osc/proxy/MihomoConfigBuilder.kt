@@ -45,6 +45,19 @@ internal object MihomoConfigBuilder {
         val selectedGroup = chooseGroup(settings.group, groups)
         val providerConfig = buildProviders(profile.providers, providerFiles)
 
+        // 顶层的固定选择器：members 是所有可用分组 + DIRECT。
+        // 规则永远 MATCH 到它，所以「换分组」只是 PUT /proxies/AVBOX 改指向，
+        // 不需要重建配置、不用重启内核，正在连接也不会被打断。
+        val allGroups = ArrayList<Map<String, Any?>>(groups.size + 1)
+        allGroups.addAll(groups)
+        allGroups.add(
+            linkedMapOf<String, Any?>(
+                "name" to TOP_GROUP,
+                "type" to "select",
+                "proxies" to (groups.mapNotNull { it["name"] as? String } + "DIRECT").distinct(),
+            ),
+        )
+
         val root = linkedMapOf<String, Any?>(
             "mixed-port" to mixedPort,
             "allow-lan" to false,
@@ -76,7 +89,7 @@ internal object MihomoConfigBuilder {
                 ),
             ),
             "proxies" to proxies,
-            "proxy-groups" to groups,
+            "proxy-groups" to allGroups,
         )
         if (providerConfig.isNotEmpty()) root["proxy-providers"] = providerConfig
 
@@ -102,10 +115,12 @@ internal object MihomoConfigBuilder {
                     "format" to "mrs",
                     "path" to "./rules/cn-ip.mrs",
                 )
-                rules.add("RULE-SET,avbox-cn-ip,DIRECT,no-resolve")
+                // 不能带 no-resolve：mixed 端口收到的是域名，带 no-resolve 时不会为这条 IP 规则做解析，
+                // 规则几乎永不命中，国内直连就只剩 domain 规则在起作用。
+                rules.add("RULE-SET,avbox-cn-ip,DIRECT")
             }
         }
-        rules.add("MATCH,$selectedGroup")
+        rules.add("MATCH,$TOP_GROUP")
         if (ruleProviders.isNotEmpty()) root["rule-providers"] = ruleProviders
         root["rules"] = rules
 
@@ -175,7 +190,9 @@ internal object MihomoConfigBuilder {
         val allowedTypes = setOf("select", "url-test", "fallback", "load-balance")
         val filtered = source.filter { raw ->
             val type = (raw["type"] as? String)?.lowercase()
-            type != null && type in allowedTypes
+            // 订阅里若已占用 AVBOX 这个名字，丢掉它，避免和顶层选择器重名。
+            val name = raw["name"] as? String
+            name != TOP_GROUP && type != null && type in allowedTypes
         }
         val existingGroups = filtered.mapNotNull { it["name"] as? String }.toSet()
         val known = HashSet<String>(proxyNames)

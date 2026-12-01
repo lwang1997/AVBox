@@ -34,11 +34,17 @@ internal object ProxyWebView {
         mainHandler.post {
             try {
                 val config = try {
-                    ProxyConfig.Builder()
-                        .addProxyRule("127.0.0.1:$port")
-                        .addBypassRule("localhost")
-                        .addBypassRule("127.0.0.1")
-                        .build()
+                    val builder = ProxyConfig.Builder().addProxyRule("127.0.0.1:$port")
+                    // 与 ProxyRuntime.isBypassed 对齐：内网/局域网域名不进代理。
+                    // 个别规则不被当前 WebView 识别时只跳过它，不影响整体生效。
+                    for (rule in ProxyRuntime.webViewBypassRules) {
+                        try {
+                            builder.addBypassRule(rule)
+                        } catch (_: Throwable) {
+                            // 该 WebView 版本不认这条规则
+                        }
+                    }
+                    builder.build()
                 } catch (_: Throwable) {
                     ProxyConfig.Builder().addProxyRule("127.0.0.1:$port").build()
                 }

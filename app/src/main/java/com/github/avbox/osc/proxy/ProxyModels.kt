@@ -1,5 +1,11 @@
 package com.github.avbox.osc.proxy
 
+/**
+ * 顶层选择器名。规则固定 MATCH 到它，切换分组只是让它改指另一个成员
+ * （PUT /proxies/AVBOX），内核不用重启，正在播的视频不会断。
+ */
+internal const val TOP_GROUP = "AVBOX"
+
 /** 订阅/单条链接的来源类型。 */
 enum class ProfileKind {
     CLASH,
