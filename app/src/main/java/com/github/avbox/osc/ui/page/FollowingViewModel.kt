@@ -27,7 +27,10 @@ import com.github.avbox.osc.event.UiEvents
 import com.github.avbox.osc.follow.FollowReminderNotifier
 import com.github.avbox.osc.sourcedata.SourceViewModel
 import com.github.avbox.osc.util.AppContextHolder
+import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.HistoryHelper
+import com.github.avbox.osc.util.SearchKeywords
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -53,8 +56,12 @@ internal data class RebindState(
     val sites: List<RebindSite>,
     val siteKey: String? = null,
     val siteName: String? = null,
+    /** 用户可改的搜索词，默认取追剧条目保存的片名。 */
+    val keyword: String = follow.name?.trim().orEmpty(),
     val searching: Boolean = false,
     val results: List<Movie.Video> = emptyList(),
+    /** 实际搜出结果的那个关键词（可能与 [keyword] 不同：改名后仍搜到了同一条）。 */
+    val matchedKeyword: String? = null,
 )
 
 internal class FollowingViewModel(
@@ -92,7 +99,13 @@ internal class FollowingViewModel(
     val rebind = _rebind.asStateFlow()
     private val searchCaller = SourceViewModel()
     private var rebindToken = 0
-    private var rebindWaiter: CompletableDeferred<Unit>? = null
+
+    /** 当前在途的搜索代次（token#候选序号）；迟到回包按它丢弃。 */
+    @Volatile
+    private var rebindAttemptToken: String? = null
+
+    @Volatile
+    private var rebindWaiter: CompletableDeferred<List<Movie.Video>>? = null
 
     private val _siteTotals = MutableStateFlow<Map<String, Int>>(emptyMap())
     val siteTotals = _siteTotals.asStateFlow()
@@ -320,50 +333,104 @@ internal class FollowingViewModel(
 
     fun dismissRebind() {
         rebindToken++
-        rebindWaiter?.complete(Unit)
+        rebindWaiter?.complete(emptyList())
         rebindWaiter = null
+        rebindAttemptToken = null
         searchCaller.cancelSearch()
         _rebind.value = null
     }
 
     fun rebindBackToSites() {
         rebindToken++
+        rebindWaiter?.complete(emptyList())
+        rebindWaiter = null
+        rebindAttemptToken = null
         searchCaller.cancelSearch()
         _rebind.value = _rebind.value?.copy(
             siteKey = null,
             siteName = null,
             searching = false,
             results = emptyList(),
+            matchedKeyword = null,
         )
     }
 
     fun chooseRebindSite(site: RebindSite) {
         val state = _rebind.value ?: return
-        val keyword = state.follow.name?.trim().orEmpty()
-        if (keyword.isEmpty()) return
+        beginRebindSearch(state.copy(siteKey = site.key, siteName = site.name))
+    }
+
+    /** 站点内换关键词重搜（搜索不到时用户自己精简片名）。 */
+    fun searchRebind(keyword: String) {
+        val state = _rebind.value ?: return
+        if (state.siteKey == null) return
+        val trimmed = keyword.trim()
+        if (trimmed.isEmpty()) return
+        beginRebindSearch(state.copy(keyword = trimmed))
+    }
+
+    private fun beginRebindSearch(state: RebindState) {
+        val siteKey = state.siteKey ?: return
+        val rawKeyword = state.keyword.trim().ifEmpty { state.follow.name?.trim().orEmpty() }
+        if (rawKeyword.isEmpty()) return
         val token = (++rebindToken).toString()
         _rebind.value = state.copy(
-            siteKey = site.key,
-            siteName = site.name,
+            keyword = rawKeyword,
             searching = true,
             results = emptyList(),
+            matchedKeyword = null,
         )
-        val done = CompletableDeferred<Unit>()
-        rebindWaiter = done
         viewModelScope.launch(Dispatchers.IO) {
-            try {
-                withTimeoutOrNull(REBIND_SEARCH_TIMEOUT_MS) {
-                    searchCaller.getSearch(site.key, keyword, token)
-                    done.await()
-                }
-            } finally {
-                if (rebindWaiter === done) rebindWaiter = null
+            val hit = try {
+                searchRebindWithFallback(siteKey, rawKeyword, token)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (th: Throwable) {
+                AppLog.e("FollowingViewModel", th)
+                null
             }
             val current = _rebind.value
-            if (current != null && current.searching && rebindToken.toString() == token) {
-                _rebind.value = current.copy(searching = false)
-            }
+            if (current == null || rebindToken.toString() != token) return@launch
+            _rebind.value = current.copy(
+                searching = false,
+                results = hit?.second.orEmpty(),
+                matchedKeyword = hit?.first,
+            )
         }
+    }
+
+    /**
+     * 站点可能按另一套命名收录同一部片（续作编号、更新集数、语种后缀都不一样），
+     * 所以按「原名 → 续作变体 → 摘掉装饰词 → 再去季标记」逐条试，命中即停。
+     * 单次尝试有独立超时，整体不超过 [REBIND_SEARCH_TIMEOUT_MS]，避免一个慢站点吃掉整轮。
+     */
+    private suspend fun searchRebindWithFallback(
+        siteKey: String,
+        keyword: String,
+        token: String,
+    ): Pair<String, List<Movie.Video>>? {
+        val candidates = SearchKeywords.candidates(keyword).ifEmpty { listOf(keyword) }
+        val deadline = System.currentTimeMillis() + REBIND_SEARCH_TIMEOUT_MS
+        for ((index, candidate) in candidates.withIndex()) {
+            if (rebindToken.toString() != token) return null
+            val remain = deadline - System.currentTimeMillis()
+            if (remain <= 0) break
+            val attemptToken = "$token#$index"
+            val done = CompletableDeferred<List<Movie.Video>>()
+            rebindAttemptToken = attemptToken
+            rebindWaiter = done
+            // 上一条尝试可能还卡在超时里，先掐掉，避免同一 spider 实例上并发两个搜索。
+            searchCaller.cancelSearch()
+            searchCaller.getSearch(siteKey, candidate, attemptToken)
+            val videos = withTimeoutOrNull(remain.coerceAtMost(REBIND_ATTEMPT_TIMEOUT_MS)) { done.await() }
+            if (rebindWaiter === done) rebindWaiter = null
+            // 回包为空或超时都换下一个关键词；有空结果说明站点这条路走不通，别死等。
+            val hit = videos.orEmpty()
+            if (hit.isEmpty()) continue
+            if (rebindToken.toString() != token) return null
+            return candidate to hit.sortedByDescending { it.name?.trim() == keyword }
+        }
+        return null
     }
 
     fun confirmRebind(video: Movie.Video) {
@@ -380,14 +447,12 @@ internal class FollowingViewModel(
     private fun onRebindSearchResult(data: AbsXml?) {
         val data = data ?: return
         val state = _rebind.value ?: return
-        if (data.searchToken != rebindToken.toString()) return
+        val expected = rebindAttemptToken ?: return
+        if (data.searchToken != expected) return
         if (data.sourceKey != state.siteKey) return
-        rebindWaiter?.complete(Unit)
+        val waiter = rebindWaiter ?: return
         rebindWaiter = null
-        val keyword = state.follow.name?.trim().orEmpty()
-        val videos = data.movie?.videoList.orEmpty()
-            .sortedByDescending { it.name?.trim() == keyword }
-        _rebind.value = state.copy(searching = false, results = videos)
+        waiter.complete(data.movie?.videoList.orEmpty())
     }
 
     override fun onCleared() {
@@ -396,7 +461,8 @@ internal class FollowingViewModel(
     }
 
     private companion object {
-        const val REBIND_SEARCH_TIMEOUT_MS = 20_000L
+        const val REBIND_SEARCH_TIMEOUT_MS = 24_000L
+        const val REBIND_ATTEMPT_TIMEOUT_MS = 8_000L
         const val SITE_DETAIL_TIMEOUT_MS = 15_000L
         const val SITE_CHECK_INTERVAL_MS = 60L * 60 * 1000
         const val SITE_CHECK_GAP_MS = 400L

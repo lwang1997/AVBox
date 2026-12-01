@@ -315,7 +315,10 @@
     <string name="following_rebind_title">更换「%1$s」的播放站点</string>
     <string name="following_rebind_current">当前</string>
     <string name="following_rebind_switch">换个站点</string>
-    <string name="following_rebind_empty">没有找到相关结果，换个站点试试</string>
+    <string name="following_rebind_empty">没有找到相关结果，换个站点或精简片名再试</string>
+    <string name="following_rebind_keyword_hint">搜索词（搜不到就精简片名）</string>
+    <string name="following_rebind_search_action">搜索</string>
+    <string name="following_rebind_matched_keyword">用「%1$s」搜到</string>
     <string name="following_rebind_search_hint">搜索站点</string>
     <string name="toast_follow_saved">已加入追剧</string>
     <string name="collect_clear_message">将删除全部收藏，此操作不可恢复</string>
