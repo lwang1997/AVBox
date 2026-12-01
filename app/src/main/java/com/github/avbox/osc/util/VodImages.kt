@@ -45,6 +45,8 @@ object VodImages {
 
     private fun picClient(): OkHttpClient = OkHttpClient.Builder()
         .apply { dnsProvider?.invoke()?.let { dns(it) } }
+        .proxySelector(com.github.avbox.osc.net.HttpClients.proxySelector())
+        .proxyAuthenticator(com.github.avbox.osc.net.HttpClients.proxyAuthenticator())
         .cache(picCache()?.let { Cache(it, PIC_HTTP_CACHE_MB * 1024L * 1024L) })
         .addInterceptor(picHeaderInterceptor)
         .addNetworkInterceptor(picForceCacheInterceptor)

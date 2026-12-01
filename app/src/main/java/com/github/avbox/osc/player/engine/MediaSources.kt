@@ -191,7 +191,10 @@ class MediaSources(
         const val EXTRA_HEADERS = "avbox.extras.httpHeaders"
 
         private object FallbackClient {
-            val INSTANCE: OkHttpClient = OkHttpClient.Builder().build()
+            val INSTANCE: OkHttpClient = OkHttpClient.Builder()
+                .proxySelector(com.github.avbox.osc.net.HttpClients.proxySelector())
+                .proxyAuthenticator(com.github.avbox.osc.net.HttpClients.proxyAuthenticator())
+                .build()
         }
 
         @Volatile

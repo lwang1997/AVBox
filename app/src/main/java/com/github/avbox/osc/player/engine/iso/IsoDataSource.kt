@@ -193,6 +193,8 @@ class IsoDataSource internal constructor(
     companion object {
         private val defaultClient: OkHttpClient by lazy {
             OkHttpClient.Builder()
+                .proxySelector(com.github.avbox.osc.net.HttpClients.proxySelector())
+                .proxyAuthenticator(com.github.avbox.osc.net.HttpClients.proxyAuthenticator())
                 .connectTimeout(10, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
                 .build()

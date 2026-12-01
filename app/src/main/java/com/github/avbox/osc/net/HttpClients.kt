@@ -3,6 +3,7 @@ package com.github.avbox.osc.net
 import com.github.catvod.net.OkDns
 import com.github.catvod.net.OkHttp
 import com.github.avbox.osc.bean.ProxyRule
+import com.github.avbox.osc.proxy.ProxyController
 import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.KV
@@ -83,6 +84,18 @@ object HttpClients {
     fun setProxyList(proxyRules: List<ProxyRule>?) {
         proxySelector().clear()
         if (proxyRules != null && !proxyRules.isEmpty()) proxySelector().addAll(proxyRules)
+        OkHttp.reset()
+    }
+
+    /** 代理开关切换后让旧连接池里的直连/旧代理连接失效，新请求立刻走新路径。 */
+    @JvmStatic
+    fun onProxyChanged() {
+        try {
+            defaultClient?.connectionPool?.evictAll()
+            ItvClient?.connectionPool?.evictAll()
+        } catch (th: Throwable) {
+            AppLog.e("HttpClients", th)
+        }
         OkHttp.reset()
     }
 
@@ -412,6 +425,7 @@ object HttpClients {
 
     @JvmStatic
     fun init() {
+        ProxyController.addStateListener { onProxyChanged() }
         Probe.step("httpDohClient") { initDnsOverHttps() }
 
         val builder = OkHttpClient.Builder()

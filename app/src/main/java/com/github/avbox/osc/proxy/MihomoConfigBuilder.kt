@@ -1,0 +1,246 @@
+package com.github.avbox.osc.proxy
+
+import java.io.File
+
+/**
+ * 把订阅里可信的部分（节点、分组、provider）和 App 固定策略合成最终 config.yaml。
+ * 订阅里的 rules / rule-providers / tun / script / external-ui 等一律丢弃。
+ */
+internal object MihomoConfigBuilder {
+
+    private val preferredGroupNames = listOf(
+        "PROXY",
+        "SELECT",
+        "Proxy",
+        "节点选择",
+        "手动选择",
+    )
+
+    fun build(
+        profile: ClashProfile,
+        providerFiles: Map<String, File>,
+        settings: ProxySettings,
+        mixedPort: Int,
+        controllerPort: Int,
+        secret: String,
+        rulesDir: File,
+    ): BuiltConfig {
+        val proxies = profile.proxies.mapNotNull { cleanMap(it) }
+        val cleanedGroups = profile.groups.mapNotNull { cleanMap(it) }
+        val proxyNames = proxies.mapNotNull { it["name"] as? String }.toMutableSet()
+        val providerNames = providerFiles.keys.toMutableSet()
+
+        val groups = sanitizeGroups(cleanedGroups, proxyNames, providerNames)
+
+        if (groups.isEmpty()) {
+            val fallback = linkedMapOf<String, Any?>(
+                "name" to "PROXY",
+                "type" to "select",
+                "proxies" to (proxyNames.toList() + "DIRECT").distinct(),
+            )
+            if (providerNames.isNotEmpty()) fallback["use"] = providerNames.toList()
+            groups.add(fallback)
+        }
+
+        val selectedGroup = chooseGroup(settings.group, groups)
+        val providerConfig = buildProviders(profile.providers, providerFiles)
+
+        val root = linkedMapOf<String, Any?>(
+            "mixed-port" to mixedPort,
+            "allow-lan" to false,
+            "bind-address" to "127.0.0.1",
+            "mode" to "rule",
+            "log-level" to "info",
+            "external-controller" to "127.0.0.1:$controllerPort",
+            "secret" to secret,
+            "ipv6" to false,
+            "unified-delay" to true,
+            "tcp-concurrent" to true,
+            "find-process-mode" to "off",
+            "profile" to linkedMapOf<String, Any?>(
+                "store-selected" to true,
+                "store-fake-ip" to false,
+            ),
+            "dns" to linkedMapOf<String, Any?>(
+                "enable" to true,
+                "ipv6" to false,
+                "enhanced-mode" to "normal",
+                "nameserver" to listOf(
+                    "https://doh.pub/dns-query",
+                    "223.5.5.5",
+                    "https://dns.alidns.com/dns-query",
+                ),
+                "proxy-server-nameserver" to listOf(
+                    "https://doh.pub/dns-query",
+                    "223.5.5.5",
+                ),
+            ),
+            "proxies" to proxies,
+            "proxy-groups" to groups,
+        )
+        if (providerConfig.isNotEmpty()) root["proxy-providers"] = providerConfig
+
+        val rules = ArrayList<Any?>()
+        for (domain in settings.directDomains.orEmpty()) {
+            normalizeDomain(domain)?.let { rules.add("DOMAIN-SUFFIX,$it,DIRECT") }
+        }
+        val ruleProviders = LinkedHashMap<String, Any?>()
+        if (settings.domesticDirect) {
+            if (File(rulesDir, "cn-domain.mrs").isFile) {
+                ruleProviders["avbox-cn-domain"] = linkedMapOf<String, Any?>(
+                    "type" to "file",
+                    "behavior" to "domain",
+                    "format" to "mrs",
+                    "path" to "./rules/cn-domain.mrs",
+                )
+                rules.add("RULE-SET,avbox-cn-domain,DIRECT")
+            }
+            if (File(rulesDir, "cn-ip.mrs").isFile) {
+                ruleProviders["avbox-cn-ip"] = linkedMapOf<String, Any?>(
+                    "type" to "file",
+                    "behavior" to "ipcidr",
+                    "format" to "mrs",
+                    "path" to "./rules/cn-ip.mrs",
+                )
+                rules.add("RULE-SET,avbox-cn-ip,DIRECT,no-resolve")
+            }
+        }
+        rules.add("MATCH,$selectedGroup")
+        if (ruleProviders.isNotEmpty()) root["rule-providers"] = ruleProviders
+        root["rules"] = rules
+
+        val uiGroups = groups.mapNotNull { group ->
+            val name = group["name"] as? String ?: return@mapNotNull null
+            val type = group["type"] as? String ?: return@mapNotNull null
+            val nodes = (group["proxies"] as? List<*>)
+                ?.mapNotNull { it as? String }
+                ?.distinct()
+                .orEmpty()
+            ProxyGroup(name = name, type = type, now = null, nodes = nodes)
+        }
+        return BuiltConfig(
+            yaml = LinkParser.dumpYaml(root),
+            groups = uiGroups,
+            selectedGroup = selectedGroup,
+            proxyCount = proxies.size,
+        )
+    }
+
+    private fun cleanMap(source: Map<String, Any?>): LinkedHashMap<String, Any?>? {
+        val result = LinkedHashMap<String, Any?>()
+        for ((key, value) in source) {
+            if (key.isBlank() || value == null) continue
+            result[key] = cleanValue(value)
+        }
+        return result.ifEmpty { null }
+    }
+
+    private fun cleanValue(value: Any?): Any? {
+        return when (value) {
+            is Map<*, *> -> {
+                val result = LinkedHashMap<String, Any?>()
+                for ((key, item) in value) {
+                    if (key is String && key.isNotBlank() && item != null) {
+                        result[key] = cleanValue(item)
+                    }
+                }
+                result
+            }
+
+            is List<*> -> value.mapNotNull { cleanValue(it) }
+            else -> value
+        }
+    }
+
+    internal fun normalizeDomain(input: String): String? {
+        var value = input.trim().lowercase()
+        if (value.isEmpty()) return null
+        value = value.substringAfter("://", value)
+        value = value.substringBefore('/')
+            .substringBefore('?')
+            .substringBefore('#')
+            .substringBefore(':')
+            .removePrefix("*.")
+            .trim('.')
+        if (value.isEmpty() || !value.contains('.')) return null
+        if (!value.matches(Regex("[a-z0-9.-]+"))) return null
+        return value
+    }
+
+    private fun sanitizeGroups(
+        source: List<Map<String, Any?>>,
+        proxyNames: Set<String>,
+        providerNames: Set<String>,
+    ): MutableList<Map<String, Any?>> {
+        val allowedTypes = setOf("select", "url-test", "fallback", "load-balance")
+        val filtered = source.filter { raw ->
+            val type = (raw["type"] as? String)?.lowercase()
+            type != null && type in allowedTypes
+        }
+        val existingGroups = filtered.mapNotNull { it["name"] as? String }.toSet()
+        val known = HashSet<String>(proxyNames)
+        known.addAll(existingGroups)
+        known.addAll(listOf("DIRECT", "REJECT", "PASS", "COMPATIBLE", "GLOBAL"))
+
+        val result = ArrayList<Map<String, Any?>>(filtered.size)
+        for (raw in filtered) {
+            val group = LinkedHashMap(raw)
+            if (providerNames.isEmpty()) group.remove("include-all-providers")
+            val includeAll = group["include-all"] == true ||
+                group["include-all-proxies"] == true ||
+                group["include-all-providers"] == true
+            val use = (group["use"] as? List<*>)
+                ?.mapNotNull { it as? String }
+                ?.filter { it in providerNames }
+                ?.toMutableList()
+            if (use.isNullOrEmpty()) {
+                group.remove("use")
+            } else {
+                group["use"] = use
+            }
+            val list = (group["proxies"] as? List<*>)
+                ?.mapNotNull { it as? String }
+                ?.filter { it in known }
+                ?.distinct()
+                ?.toMutableList()
+            if (list != null) group["proxies"] = list
+            val hasMembers = !list.isNullOrEmpty() || !use.isNullOrEmpty() || includeAll
+            if (!hasMembers) {
+                group["proxies"] = (proxyNames.toList() + "DIRECT").distinct()
+            }
+            result.add(group)
+        }
+        return result
+    }
+
+    private fun chooseGroup(requested: String?, groups: List<Map<String, Any?>>): String {
+        val names = groups.mapNotNull { it["name"] as? String }
+        if (requested != null && requested in names) return requested
+        for (candidate in preferredGroupNames) {
+            if (candidate in names) return candidate
+        }
+        val selectGroup = groups.firstOrNull {
+            (it["type"] as? String)?.equals("select", true) == true
+        }?.get("name") as? String
+        return selectGroup ?: names.firstOrNull() ?: "PROXY"
+    }
+
+    private fun buildProviders(
+        providers: Map<String, Map<String, Any?>>,
+        providerFiles: Map<String, File>,
+    ): Map<String, Any?> {
+        val result = LinkedHashMap<String, Any?>()
+        for ((name, provider) in providers) {
+            val file = providerFiles[name] ?: continue
+            val item = LinkedHashMap<String, Any?>()
+            item["type"] = "file"
+            item["path"] = "./providers/${file.name}"
+            (provider["filter"] as? String)?.takeIf { it.isNotBlank() }?.let { item["filter"] = it }
+            (provider["exclude-filter"] as? String)?.takeIf { it.isNotBlank() }?.let { item["exclude-filter"] = it }
+            if (provider["health-check"] is Map<*, *>) item["health-check"] = provider["health-check"]
+            if (provider["override"] is Map<*, *>) item["override"] = provider["override"]
+            result[name] = item
+        }
+        return result
+    }
+}

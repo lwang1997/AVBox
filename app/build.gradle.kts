@@ -1,4 +1,15 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.TaskAction
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+import java.security.MessageDigest
+import java.util.zip.GZIPInputStream
 
 plugins {
     alias(libs.plugins.android.application)
@@ -102,11 +113,77 @@ kotlin {
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
+// 内置代理内核：构建期下载 mihomo 官方 Android arm64 二进制并作为 libmihomo.so 打进 APK。
+// 二进制不进 git，缓存到 ~/.gradle/caches/avbox-mihomo；离线构建复用缓存。
+abstract class PrepareMihomoCoreTask : DefaultTask() {
+
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
+
+    @get:Input
+    abstract val version: Property<String>
+
+    @get:Input
+    abstract val checksum: Property<String>
+
+    @get:Input
+    abstract val downloadUrl: Property<String>
+
+    @TaskAction
+    fun prepare() {
+        val target = outputDir.get().asFile.resolve("arm64-v8a/libmihomo.so")
+        if (target.isFile && target.length() > 0L) return
+        target.parentFile.mkdirs()
+
+        val cacheDir = File(System.getProperty("user.home"), ".gradle/caches/avbox-mihomo")
+        val cache = File(cacheDir, "libmihomo-${version.get()}-arm64")
+        if (!cache.isFile || cache.length() == 0L) {
+            cacheDir.mkdirs()
+            val tmp = File(cacheDir, "mihomo-${version.get()}.gz")
+            val conn = URI(downloadUrl.get()).toURL().openConnection() as HttpURLConnection
+            conn.connectTimeout = 30_000
+            conn.readTimeout = 180_000
+            conn.setRequestProperty("User-Agent", "avbox-build")
+            conn.inputStream.use { input -> tmp.outputStream().use { input.copyTo(it) } }
+            val digest = MessageDigest.getInstance("SHA-256")
+            tmp.inputStream().use { stream ->
+                val buffer = ByteArray(64 * 1024)
+                while (true) {
+                    val read = stream.read(buffer)
+                    if (read <= 0) break
+                    digest.update(buffer, 0, read)
+                }
+            }
+            val actual = digest.digest().joinToString("") { "%02x".format(it) }
+            check(actual == checksum.get()) {
+                "mihomo core checksum mismatch: $actual"
+            }
+            GZIPInputStream(tmp.inputStream()).use { gz ->
+                cache.outputStream().use { gz.copyTo(it) }
+            }
+            tmp.delete()
+        }
+        cache.copyTo(target, overwrite = true)
+        target.setExecutable(true, false)
+    }
+}
+
+val prepareMihomoCore = tasks.register<PrepareMihomoCoreTask>("prepareMihomoCore") {
+    version.set("1.19.34")
+    checksum.set("48a71fc6a68e2909587176e0ab7185d8f2fac298fa96ccdacf30ea86ab2359b5")
+    downloadUrl.set(
+        "https://github.com/MetaCubeX/mihomo/releases/download/v1.19.34/" +
+            "mihomo-android-arm64-v8-v1.19.34.gz",
+    )
+    outputDir.set(layout.buildDirectory.dir("generated/mihomoJniLibs"))
+}
+
 androidComponents {
     onVariants { variant ->
         variant.outputs.forEach { output ->
             output.outputFileName.set("AVBox_${variant.buildType}.apk")
         }
+        variant.sources.jniLibs?.addGeneratedSourceDirectory(prepareMihomoCore) { it.outputDir }
     }
 }
 
@@ -125,6 +202,8 @@ dependencies {
     implementation(libs.androidx.work.runtime)
     implementation(libs.okhttp)
     implementation(libs.okhttp.dnsoverhttps)
+    implementation(libs.snakeyaml)
+    implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
     ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.runtime)

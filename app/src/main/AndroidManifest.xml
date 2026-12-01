@@ -122,6 +122,8 @@
         <activity
             android:name=".ui.PlaySettingsActivity" />
         <activity
+            android:name=".ui.ProxySettingsActivity" />
+        <activity
             android:name=".ui.download.DownloadActivity"
             android:launchMode="singleTop"
             android:exported="false">

@@ -1,6 +1,7 @@
 package com.github.avbox.osc.net
 
 import com.github.avbox.osc.bean.ProxyRule
+import com.github.avbox.osc.proxy.ProxyRuntime
 
 import java.io.IOException
 import java.net.ProxySelector
@@ -38,9 +39,11 @@ class OkProxySelector : ProxySelector() {
     }
 
     override fun select(uri: URI?): List<java.net.Proxy> {
-        if (proxy.isEmpty() || uri == null || uri.host == null) return fallback(uri)
+        if (uri == null || uri.host == null) return fallback(uri)
         val host = uri.host
-        if ("127.0.0.1" == host || "localhost".equals(host, ignoreCase = true)) return fallback(uri)
+        if (ProxyRuntime.isBypassed(host)) {
+            return listOf(java.net.Proxy.NO_PROXY)
+        }
         for (item in proxy) {
             for (rule in item.getHosts()) {
                 if (rule == null) continue
@@ -50,6 +53,8 @@ class OkProxySelector : ProxySelector() {
                 }
             }
         }
+        val local = ProxyRuntime.proxyForHost(host)
+        if (local != null) return listOf(local)
         return fallback(uri)
     }
 

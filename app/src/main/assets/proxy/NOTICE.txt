@@ -1,0 +1,16 @@
+AVBox built-in proxy components
+===============================
+
+1) mihomo 1.19.34 (Clash.Meta)
+   License: GNU General Public License v3.0
+   Source:  https://github.com/MetaCubeX/mihomo/tree/v1.19.34
+   Binary:  https://github.com/MetaCubeX/mihomo/releases/tag/v1.19.34
+            (mihomo-android-arm64-v8)
+
+2) meta-rules-dat (cn domain / cn ip rule sets)
+   Files:   geo/geosite/cn.mrs, geo/geoip/cn.mrs
+   License: GNU General Public License v3.0
+   Source:  https://github.com/MetaCubeX/meta-rules-dat
+
+This application is licensed under AGPL-3.0. The corresponding source code
+for the components above is available at the links listed here.

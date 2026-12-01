@@ -11,6 +11,25 @@ sys.dont_write_bytecode = True
 
 PLUGIN_DOWNLOAD_TIMEOUT = 20
 
+def setProxy(port):
+    """Host 在代理开关切换时调用：让 requests/urllib 走本地 mixed 端口。"""
+    try:
+        if port and int(port) > 0:
+            p = 'http://127.0.0.1:%d' % int(port)
+            os.environ['HTTP_PROXY'] = p
+            os.environ['HTTPS_PROXY'] = p
+            os.environ['ALL_PROXY'] = p
+            os.environ['http_proxy'] = p
+            os.environ['https_proxy'] = p
+            os.environ['all_proxy'] = p
+            os.environ['NO_PROXY'] = '127.0.0.1,localhost,::1'
+            os.environ['no_proxy'] = '127.0.0.1,localhost,::1'
+        else:
+            for key in ('HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'http_proxy', 'https_proxy', 'all_proxy'):
+                os.environ.pop(key, None)
+    except Exception:
+        pass
+
 def createFile(file_path):
     if os.path.exists(file_path) is False:
         os.makedirs(file_path)

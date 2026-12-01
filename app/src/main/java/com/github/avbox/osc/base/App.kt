@@ -19,6 +19,7 @@ import com.github.avbox.osc.download.DownloadManager
 import com.github.avbox.osc.follow.FollowReminderWorker
 import com.github.avbox.osc.io.FileUtils
 import com.github.avbox.osc.net.HttpClients
+import com.github.avbox.osc.proxy.ProxyController
 import com.github.avbox.osc.server.ControlManager
 import com.github.avbox.osc.sync.AutoSync
 import com.github.avbox.osc.util.AppContextHolder
@@ -66,6 +67,8 @@ class App : Application() {
         bootMark("initParams")
         Probe.trace("boot:httpClients") { HttpClients.init() }
         bootMark("httpClients")
+        Probe.trace("boot:proxyController") { ProxyController.init(this) }
+        bootMark("proxyController")
         Probe.trace("boot:epgUtil") { EpgUtil.init() }
         bootMark("epgUtil")
         Probe.trace("boot:controlManager") { ControlManager.init(this) }

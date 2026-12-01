@@ -13,6 +13,7 @@ import com.github.catvod.crawler.SpiderReaper
 import com.github.catvod.net.OkHttp
 import com.github.avbox.osc.BuildConfig
 import com.github.avbox.osc.net.HttpClients
+import com.github.avbox.osc.proxy.ProxyRuntime
 import com.github.avbox.osc.util.AppLog
 
 import org.json.JSONException
@@ -55,6 +56,9 @@ class PythonLoader {
 
     @JvmField
     var androidPlatform: Python.Platform? = null
+
+    @Volatile
+    private var proxyHookInstalled = false
 
     private var app: Application? = null
     private val siteMap = HashMap<String, JSONObject>()
@@ -105,6 +109,7 @@ class PythonLoader {
                 val py = Python.getInstance()
                 pyInstance = py
                 pyApp = py.getModule("app")
+                installProxyHook()
             } catch (th: Throwable) {
                 throw RuntimeException(th)
             }
@@ -113,6 +118,18 @@ class PythonLoader {
         if (!pyCache.exists()) pyCache.mkdirs()
         setPluginConfig(pyCache.absolutePath)
         return this
+    }
+
+    private fun installProxyHook() {
+        if (proxyHookInstalled) return
+        proxyHookInstalled = true
+        ProxyRuntime.addListener { port ->
+            try {
+                pyApp?.callAttr("setProxy", port)
+            } catch (th: Throwable) {
+                AppLog.d("PythonLoader", "setProxy failed")
+            }
+        }
     }
 
     private var cache = ""
