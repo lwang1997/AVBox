@@ -453,7 +453,7 @@ fun SettingsPage(
                         onClick = { PlaySettingsActivity.start(context) },
                     )
                 }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
+                SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
                         title = stringResource(R.string.settings_preference_title),
                         subtitle = stringResource(R.string.settings_preference_subtitle),
@@ -461,16 +461,7 @@ fun SettingsPage(
                         onClick = { PreferenceSettingsActivity.start(context) },
                     )
                 }
-                SettingsCard(SettingsCardPosition.LAST) {
-                    SettingsRow(
-                        title = stringResource(R.string.settings_sync_title),
-                        subtitle = stringResource(R.string.settings_sync_subtitle),
-                        iconRes = R.drawable.ic_settings_sync,
-                        onClick = { SyncSettingsActivity.start(context) },
-                    )
-                }
             }
-
 
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
@@ -505,45 +496,6 @@ fun SettingsPage(
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
-                    var showClearCacheDialog by rememberSaveable { mutableStateOf(false) }
-                    SettingsRow(
-                        title = stringResource(R.string.settings_clear_cache),
-                        subtitle = stringResource(R.string.settings_clear_cache_subtitle),
-                        iconRes = R.drawable.ic_delete,
-                        valueText = state.cacheSizeText,
-                        onClick = { showClearCacheDialog = true },
-                    )
-                    if (showClearCacheDialog) {
-                        val dismissThen = LocalSheetDismissThen.current
-                        AVBoxAlertDialog(
-                            onDismissRequest = { showClearCacheDialog = false },
-                            title = { Text(stringResource(R.string.settings_clear_cache)) },
-                            text = { Text(stringResource(R.string.settings_clear_cache_confirm_text)) },
-                            dismissButton = {
-                                TextButton(onClick = { showClearCacheDialog = false }) {
-                                    Text(stringResource(R.string.common_cancel))
-                                }
-                            },
-                            confirmButton = {
-                                TextButton(onClick = {
-                                    showClearCacheDialog = false
-                                    dismissThen {
-                                        vm.clearCache {
-                                            Toast.makeText(
-                                                context,
-                                                context.getString(R.string.toast_cache_cleared),
-                                                Toast.LENGTH_LONG,
-                                            ).show()
-                                        }
-                                    }
-                                }) {
-                                    Text(stringResource(R.string.common_confirm))
-                                }
-                            },
-                        )
-                    }
-                }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
                     val uiConfig = UiSettingsState.config
                     SettingsOptionMenuRow(
                         title = "DOH",
@@ -571,6 +523,15 @@ fun SettingsPage(
 
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsRow(
+                        title = stringResource(R.string.settings_sync_title),
+                        subtitle = stringResource(R.string.settings_sync_subtitle),
+                        iconRes = R.drawable.ic_settings_sync,
+                        onClick = { SyncSettingsActivity.start(context) },
+                    )
+                }
+
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = stringResource(R.string.settings_backup_export),
                         subtitle = stringResource(R.string.settings_backup_export_subtitle),
@@ -685,6 +646,56 @@ fun SettingsPage(
                     }
                 }
 
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    var showClearCacheDialog by rememberSaveable { mutableStateOf(false) }
+                    SettingsRow(
+                        title = stringResource(R.string.settings_clear_cache),
+                        subtitle = stringResource(R.string.settings_clear_cache_subtitle),
+                        iconRes = R.drawable.ic_delete,
+                        valueText = state.cacheSizeText,
+                        onClick = { showClearCacheDialog = true },
+                    )
+                    if (showClearCacheDialog) {
+                        val dismissThen = LocalSheetDismissThen.current
+                        AVBoxAlertDialog(
+                            onDismissRequest = { showClearCacheDialog = false },
+                            title = { Text(stringResource(R.string.settings_clear_cache)) },
+                            text = { Text(stringResource(R.string.settings_clear_cache_confirm_text)) },
+                            dismissButton = {
+                                TextButton(onClick = { showClearCacheDialog = false }) {
+                                    Text(stringResource(R.string.common_cancel))
+                                }
+                            },
+                            confirmButton = {
+                                TextButton(onClick = {
+                                    showClearCacheDialog = false
+                                    dismissThen {
+                                        vm.clearCache {
+                                            Toast.makeText(
+                                                context,
+                                                context.getString(R.string.toast_cache_cleared),
+                                                Toast.LENGTH_LONG,
+                                            ).show()
+                                        }
+                                    }
+                                }) {
+                                    Text(stringResource(R.string.common_confirm))
+                                }
+                            },
+                        )
+                    }
+                }
+
+                // 源诊断常驻显示，不需要连点版本号解锁。
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = stringResource(R.string.settings_source_tools_title),
+                        subtitle = stringResource(R.string.settings_source_tools_subtitle),
+                        iconRes = R.drawable.ic_settings_source_debug,
+                        onClick = { SourceToolsActivity.start(context) },
+                    )
+                }
+
                 if (devEntryVisible) {
                     SettingsCard(SettingsCardPosition.MIDDLE) {
                         SettingsRow(
@@ -694,15 +705,6 @@ fun SettingsPage(
                             onClick = { LogViewActivity.start(context) },
                         )
                     }
-                }
-                // 源诊断常驻显示，不需要连点版本号解锁。
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsRow(
-                        title = stringResource(R.string.settings_source_tools_title),
-                        subtitle = stringResource(R.string.settings_source_tools_subtitle),
-                        iconRes = R.drawable.ic_settings_source_debug,
-                        onClick = { SourceToolsActivity.start(context) },
-                    )
                 }
 
                 SettingsCard(SettingsCardPosition.MIDDLE) {

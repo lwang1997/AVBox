@@ -57,6 +57,28 @@ internal val TopBarActionSize = 42.dp
 
 internal val TopBarActionIconSize = 28.dp
 
+/*
+ * 右上角这组图标同样按「墨迹占比」标定，而不是统一给一个 iconSize：
+ * 有的宽扁（投屏/字幕 83%×66.7%）、有的窄高（音轨/画质 66.7%×83.3%），
+ * 同一个尺寸画出来高度能差 25%（真机实测 66px vs 82px）。
+ *
+ * 注意别按「墨迹高度归一」给窄高图标降系数：音轨/画质只有 66.7% 宽，等高后宽度只剩 51px，
+ * 比投屏的 79px 窄 35%，真机上看着就是「明显小一圈」（已试过 0.77，被否）。
+ * 现在按「接近原始尺寸 + 高度略收」取值：宽扁类 0.96~0.97、窄高类 0.96、画中画 0.92。
+ * 换图标或调大小只改这里，不用逐个按钮传尺寸。
+ */
+private val ActionIconScale: Map<Int, Float> = mapOf(
+    R.drawable.ic_detail_cast to 0.97f,          // 墨迹 83.3% × 66.7%
+    R.drawable.player_ic_menu_subtitle to 0.97f, // 同上
+    R.drawable.player_ic_menu_danmu to 0.90f,    // 83.3% × 77.1%
+    R.drawable.player_ic_menu_audio to 0.96f,    // 66.7% × 83.3%（窄高，不能按高度归一）
+    R.drawable.player_ic_menu_video to 0.96f,    // 同上
+    R.drawable.player_ic_pip to 0.92f,           // 75% × 75%
+)
+
+private fun actionIconSize(@DrawableRes iconRes: Int, base: Dp): Dp =
+    base * (ActionIconScale[iconRes] ?: 1f)
+
 @Composable
 internal fun PlayerActionIcons(
     actions: PlayerActions,
@@ -141,7 +163,7 @@ private fun RowScope.PlayerActionIconButton(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             modifier = Modifier
-                .size(iconSize)
+                .size(actionIconSize(iconRes, iconSize))
                 .playerPressEffect(onTap = onClick, onLongClick = onLongClick),
         )
     }

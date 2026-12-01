@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
@@ -60,9 +61,40 @@ private const val SEEK_MAX = 1000
 
 private const val SEEK_STEP_MS = 10_000L
 
-// 小窗按钮保持固定触摸尺寸，不随容器缩小；所有按键统一尺寸
+// 小窗按钮保持固定触摸尺寸，不随容器缩小
 private val PreviewButtonBox = 40.dp
-private val PreviewButtonIcon = 22.dp
+
+/*
+ * 图标绘制尺寸 = 容器 × 比例。这几个比例不是「等比缩放」，而是按墨迹高度逐个标定的：
+ * 同一画布下各家图标的墨迹占比差别极大（已用 pathData 算过包围盒与面积）：
+ *
+ *   ↺10  墨迹占画布 75%×86%，面积 22%（细线圆环，框大而轻）
+ *   ⏸    墨迹占画布 50%×58%，面积 18%（两片实心条）
+ *   ⏮⏭   墨迹占画布 54%×50%，面积 13%（实心三角，框小而重）
+ *
+ * 所以纯等比缩放会让环显小、三角显重；纯按面积归一又会把环放大成 87px 高（实测更乱）。
+ * 现在的取值是让「墨迹高度落到 70–76px」这个窄区间，同时接受面积仍有约 1.6 倍梯度
+ * （实心滑块天然比细线环重）。真机 3200px 截图复测：高度 76/72/70，居中误差 ≤1.5px。
+ *
+ * 下面的数值已经整体乘过 ICON_SCALE：早先直接按满容器给，真机上整排偏大，
+ * 四周还挤掉了触摸区。以后要整体放大/缩小，只改 ICON_SCALE 再重算，别单独动某一项。
+ */
+private const val ICON_SCALE = 0.86f
+
+private const val RATIO_TRANSPORT_SEEK = 0.588f * ICON_SCALE   // ↺10 / ↻10 → 66×76
+private const val RATIO_TRANSPORT_SKIP = 0.930f * ICON_SCALE   // ⏮ / ⏭   → 75×70
+private const val RATIO_TRANSPORT_PLAY = 0.953f * ICON_SCALE   // ▶        → 高 74
+private const val RATIO_TRANSPORT_PAUSE = 0.826f * ICON_SCALE  // ⏸（双竖条比三角更重，收一点）→ 59×72
+private const val RATIO_ACTION_EPISODES = 0.767f * ICON_SCALE  // 选集（三横线+三角，宽扁）→ 高 70
+private const val RATIO_ACTION_MORE = 0.640f * ICON_SCALE      // 参数（滑杆，墨迹近满方块）→ 72×72
+
+private const val RATIO_PREVIEW_PLAY = 0.78f * ICON_SCALE
+private const val RATIO_PREVIEW_PAUSE = 0.69f * ICON_SCALE
+private const val RATIO_PREVIEW_ACTION = 0.55f * ICON_SCALE   // 画中画 / 选集 / 全屏
+
+/** 选集图标的墨迹中心比画布中心低 5.3%，单独做光学校正，避免整排里看着往下掉。 */
+private fun opticalOffsetY(@DrawableRes icon: Int, size: Dp): Dp =
+    (if (icon == R.drawable.player_ic_menu_episodes) -0.053f * size.value else 0f).dp
 
 private val SeekTrackHeight = 5.dp
 
@@ -221,7 +253,6 @@ private fun PlayerActionRow(
     modifier: Modifier = Modifier,
 ) {
     val actionBox = playerDim(R.dimen.vs_70)
-    val actionIcon = playerDim(R.dimen.vs_50)
     Row(
         modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -235,14 +266,14 @@ private fun PlayerActionRow(
                 iconRes = R.drawable.player_ic_menu_episodes,
                 contentDescription = stringResource(R.string.detail_episodes),
                 box = actionBox,
-                iconSize = actionIcon,
+                scale = RATIO_ACTION_EPISODES,
                 onClick = actions::onEpisodeClicked,
             )
             TransportButton(
                 iconRes = R.drawable.player_ic_params,
                 contentDescription = stringResource(R.string.player_menu_more),
                 box = actionBox,
-                iconSize = actionIcon,
+                scale = RATIO_ACTION_MORE,
                 onClick = actions::onParamsClicked,
             )
         }
@@ -252,8 +283,6 @@ private fun PlayerActionRow(
 private const val TRANSPORT_COUNT = 5
 
 internal const val TRANSPORT_PLAY_PAUSE_TAG = "playerTransportPlayPause"
-
-private const val TRANSPORT_SIDE_RATIO = 5f / 7f
 
 @Composable
 private fun PlayerTransportRow(
@@ -266,7 +295,6 @@ private fun PlayerTransportRow(
     BoxWithConstraints(modifier) {
         val box = minOf(preferred, (maxWidth - gap * (TRANSPORT_COUNT - 1)) / TRANSPORT_COUNT)
             .coerceAtLeast(1.dp)
-        val sideIcon = box * TRANSPORT_SIDE_RATIO
         val playing = state.playbackActive
         Row(
             horizontalArrangement = Arrangement.spacedBy(gap),
@@ -276,14 +304,14 @@ private fun PlayerTransportRow(
                 iconRes = R.drawable.player_ic_replay_10,
                 contentDescription = stringResource(R.string.player_seek_back),
                 box = box,
-                iconSize = sideIcon,
+                scale = RATIO_TRANSPORT_SEEK,
                 onClick = { actions.onSeekRelative(-SEEK_STEP_MS) },
             )
             TransportButton(
                 iconRes = if (playing) R.drawable.player_ic_pause else R.drawable.player_ic_play,
                 contentDescription = stringResource(if (playing) R.string.common_pause else R.string.common_play),
                 box = box,
-                iconSize = box,
+                scale = if (playing) RATIO_TRANSPORT_PAUSE else RATIO_TRANSPORT_PLAY,
                 testTag = TRANSPORT_PLAY_PAUSE_TAG,
                 onClick = actions::onPlayPauseClicked,
             )
@@ -291,21 +319,21 @@ private fun PlayerTransportRow(
                 iconRes = R.drawable.player_ic_forward_10,
                 contentDescription = stringResource(R.string.player_seek_forward),
                 box = box,
-                iconSize = sideIcon,
+                scale = RATIO_TRANSPORT_SEEK,
                 onClick = { actions.onSeekRelative(SEEK_STEP_MS) },
             )
             TransportButton(
                 iconRes = R.drawable.player_ic_prev,
                 contentDescription = stringResource(R.string.player_prev_episode),
                 box = box,
-                iconSize = sideIcon,
+                scale = RATIO_TRANSPORT_SKIP,
                 onClick = actions::onPreClicked,
             )
             TransportButton(
                 iconRes = R.drawable.player_ic_next,
                 contentDescription = stringResource(R.string.player_next_episode),
                 box = box,
-                iconSize = sideIcon,
+                scale = RATIO_TRANSPORT_SKIP,
                 onClick = actions::onNextClicked,
             )
         }
@@ -317,10 +345,11 @@ private fun TransportButton(
     @DrawableRes iconRes: Int,
     contentDescription: String,
     box: Dp,
-    iconSize: Dp,
+    scale: Float,
     onClick: () -> Unit,
     testTag: String? = null,
 ) {
+    val iconSize = box * scale
     Box(
         Modifier.size(box),
         contentAlignment = Alignment.Center,
@@ -330,6 +359,7 @@ private fun TransportButton(
             contentDescription = contentDescription,
             modifier = Modifier
                 .size(iconSize)
+                .offset(y = opticalOffsetY(iconRes, iconSize))
                 .then(if (testTag != null) Modifier.testTag(testTag) else Modifier)
                 .playerPressEffect(onTap = onClick),
         )
@@ -385,6 +415,7 @@ private fun PreviewActionButton(
     contentDescription: String,
     onClick: () -> Unit,
 ) {
+    val iconSize = PreviewButtonBox * RATIO_PREVIEW_ACTION
     Box(
         modifier = Modifier
             .padding(start = 6.dp)
@@ -396,7 +427,9 @@ private fun PreviewActionButton(
             painter = painterResource(iconRes),
             contentDescription = contentDescription,
             colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.9f)),
-            modifier = Modifier.size(PreviewButtonIcon),
+            modifier = Modifier
+                .size(iconSize)
+                .offset(y = opticalOffsetY(iconRes, iconSize)),
         )
     }
 }
@@ -404,18 +437,19 @@ private fun PreviewActionButton(
 @Composable
 private fun PreviewPlayPauseButton(state: PlayerUiState, actions: PlayerActions) {
     val playing = state.playbackActive
+    val iconRes = if (playing) R.drawable.player_ic_pause else R.drawable.player_ic_play
+    val iconSize = PreviewButtonBox * if (playing) RATIO_PREVIEW_PAUSE else RATIO_PREVIEW_PLAY
     Box(
         modifier = Modifier.size(PreviewButtonBox),
         contentAlignment = Alignment.Center,
     ) {
         Image(
-            painter = painterResource(
-                if (playing) R.drawable.player_ic_pause else R.drawable.player_ic_play
-            ),
+            painter = painterResource(iconRes),
             contentDescription = stringResource(if (playing) R.string.common_pause else R.string.common_play),
             colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.9f)),
             modifier = Modifier
-                .size(PreviewButtonIcon)
+                .size(iconSize)
+                .offset(y = opticalOffsetY(iconRes, iconSize))
                 .playerPressEffect(onTap = actions::onPlayPauseClicked),
         )
     }
