@@ -151,6 +151,7 @@
 -dontwarn java.awt.event.WindowEvent
 -dontwarn java.awt.event.WindowListener
 -dontwarn java.beans.BeanInfo
+-dontwarn java.beans.FeatureDescriptor
 -dontwarn java.beans.IntrospectionException
 -dontwarn java.beans.Introspector
 -dontwarn java.beans.PropertyDescriptor
