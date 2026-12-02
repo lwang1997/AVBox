@@ -1,5 +1,6 @@
 package com.github.avbox.osc.proxy
 
+import com.github.avbox.osc.util.AppLog
 import org.yaml.snakeyaml.LoaderOptions
 import org.yaml.snakeyaml.Yaml
 import org.yaml.snakeyaml.constructor.SafeConstructor
@@ -28,6 +29,7 @@ internal object ClashProfileParser {
             val yaml = Yaml(SafeConstructor(options))
             yaml.load<Any?>(text) as? Map<*, *>
         } catch (th: Throwable) {
+            AppLog.e("ClashProfileParser", "yaml parse failed", th)
             return null
         }
         if (root == null) return null

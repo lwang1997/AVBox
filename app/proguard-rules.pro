@@ -316,3 +316,10 @@
     *** longE(...);
     *** getArgsStr(...);
 }
+
+# SnakeYAML：Clash 订阅解析。
+# release 下 R8 会把 org.yaml.snakeyaml.* 与其它类做水平合并/重命名，
+# 导致 Yaml.load 运行时异常被 ClashProfileParser 吞掉，表现为「订阅配置无法解析」。
+-keep class org.yaml.snakeyaml.** { *; }
+-dontwarn org.yaml.snakeyaml.**
+-dontwarn java.beans.**

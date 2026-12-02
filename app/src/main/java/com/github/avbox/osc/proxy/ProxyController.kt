@@ -245,6 +245,14 @@ object ProxyController {
                 currentStore.configFile.copyTo(File(dir, "proxy-config.yaml"), overwrite = true)
                 copied = true
             }
+            val profile = activeProfile()
+            if (profile != null) {
+                val text = currentStore.readProfile(profile)
+                if (text != null) {
+                    File(dir, "proxy-profile.yaml").writeText(text)
+                    copied = true
+                }
+            }
             if (copied) dir.absolutePath else null
         } catch (th: Throwable) {
             AppLog.e("ProxyController", th)
@@ -533,7 +541,11 @@ object ProxyController {
         val profile = activeProfile() ?: return RenderResult.Failed("no_profile")
         currentStore.ensureRuleAssets()
         val raw = currentStore.readProfile(profile) ?: return RenderResult.Failed("profile_missing")
-        val parsed = ClashProfileParser.parse(raw) ?: return RenderResult.Failed("config_invalid")
+        val parsed = ClashProfileParser.parse(raw)
+        if (parsed == null) {
+            AppLog.d("ProxyController", "profile parse failed: ${profile.fileName} len=${raw.length}")
+            return RenderResult.Failed("config_invalid")
+        }
         val providerFiles = if (prefetchProviders) {
             prefetchProviderFiles(currentStore, parsed.providers)
         } else {
