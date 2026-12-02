@@ -5,7 +5,7 @@ package com.github.avbox.osc.sync
  *
  * 快照分两部分：
  *  - data   : 历史 / 收藏 / 追剧 / 播放进度 —— 自动同步、自动合并（LWW + 墓碑）
- *  - settings: 偏好设置白名单 —— 仅手动同步，覆盖式写入
+ *  - settings: 偏好设置白名单 + 代理配置文件 —— 仅手动同步，覆盖式写入
  */
 data class SyncEnvelope(
     val schema: Int = SyncModels.SCHEMA_VERSION,
@@ -78,6 +78,13 @@ data class ProgressEntry(
 data class SyncSettings(
     /** KV key -> 未经解码的原始字符串（KV.rawGet 的值） */
     val values: Map<String, String> = emptyMap(),
+    /**
+     * 代理配置：`filesDir/proxy` 下的相对路径 -> 文件文本
+     * （`state.json` + `profiles` 与 `providers` 两个目录下的 yaml，见 ProxyConfigArchive）。
+     * 与 [values] 一样只在手动「上传/下载设置」与本地备份里出现，不参与自动数据同步。
+     * 可空：旧快照没有这个字段，Gson 反序列化会给 null。
+     */
+    val proxyFiles: Map<String, String>? = null,
 )
 
 object SyncModels {

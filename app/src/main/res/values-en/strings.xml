@@ -804,7 +804,7 @@
     <string name="settings_sync_now_subtitle">Two-way merge of history, favorites, following and progress</string>
     <string name="settings_sync_upload_settings">Upload settings to server</string>
     <string name="settings_sync_download_settings">Download settings from server</string>
-    <string name="settings_sync_settings_subtitle">Settings sync manually, never overwritten automatically</string>
+    <string name="settings_sync_settings_subtitle">Settings and proxy config sync manually, never auto-overwritten</string>
     <string name="settings_group_status">Status</string>
     <string name="settings_sync_last">Last sync</string>
     <string name="settings_sync_never">Never synced</string>
@@ -819,9 +819,9 @@
     <string name="toast_sync_failed">Sync failed: %1$s</string>
     <string name="toast_sync_no_config">Set the WebDAV URL first</string>
     <string name="settings_backup_export">Export backup</string>
-    <string name="settings_backup_export_subtitle">Compressed into AVBox/backup at storage root</string>
+    <string name="settings_backup_export_subtitle">Compressed into AVBox/backup at storage root (proxy config included)</string>
     <string name="settings_backup_import">Restore from file</string>
-    <string name="settings_backup_import_subtitle">Replace local watch data and settings with the backup</string>
+    <string name="settings_backup_import_subtitle">Replace local watch data, settings and proxy config with the backup</string>
     <string name="settings_backup_confirm_title">Restore backup?</string>
     <string name="settings_backup_confirm_text">Local watch data and settings will be entirely replaced by the backup. This cannot be undone.</string>
     <string name="toast_backup_exported">Backup exported</string>

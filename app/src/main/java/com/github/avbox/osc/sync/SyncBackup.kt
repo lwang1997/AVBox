@@ -1,6 +1,7 @@
 package com.github.avbox.osc.sync
 
 import com.github.avbox.osc.BuildConfig
+import com.github.avbox.osc.proxy.ProxyController
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
 import com.google.gson.Gson
@@ -22,6 +23,8 @@ import java.util.zip.ZipOutputStream
  *  - 同步运行态（etag/缓存/上次同步时间）：属于服务器状态，恢复无意义
  *  - 运行时缓存与看门狗状态（cache_ / jsRuntime_ / boot_ 前缀）
  * 凭据（WebDAV 账号、加密密码）按产品决定保留在备份内。
+ * 代理配置（`filesDir/proxy` 的 state.json + 订阅 yaml）**在备份内**：见 [SyncSettings.proxyFiles]，
+ * 恢复时整体替换订阅目录并重建内核。
  *
  * 导出：信封 → 设了加密密码则 gzip+AES（否则明文交由 zip 压缩）→ **zip 压缩包**，
  * 由调用方按时间戳命名写入固定目录、不覆盖已有文件。
@@ -65,14 +68,17 @@ object SyncBackup {
     private fun isExcluded(key: String): Boolean =
         key in EXCLUDE_KEYS || EXCLUDE_PREFIXES.any { key.startsWith(it) }
 
-    /** 导出：全量观看数据 + 全量设置（减黑名单）→ 信封 → （设密码则加密）→ zip 字节 */
+    /** 导出：全量观看数据 + 全量设置（减黑名单）+ 代理配置 → 信封 → （设密码则加密）→ zip 字节 */
     suspend fun exportZip(): ByteArray = withContext(Dispatchers.IO) {
         val envelope = SyncEnvelope(
             deviceId = SyncConfig.deviceId(),
             exportedAt = System.currentTimeMillis(),
             appVersion = BuildConfig.VERSION_NAME,
             data = SyncSnapshot.exportData(),
-            settings = SyncSettings(snapshotSettings()),
+            settings = SyncSettings(
+                values = snapshotSettings(),
+                proxyFiles = ProxyController.exportConfigFiles(),
+            ),
         )
         val json = gson.toJson(envelope)
         val password = SyncConfig.encryptPassword
@@ -120,15 +126,16 @@ object SyncBackup {
             val envelope = SyncManager.parseEnvelope(json)
                 ?: return@withContext ImportResult.Failed("invalid backup file")
             val data = envelope.data
-            val settings = envelope.settings?.values
-            if (data == null && settings.isNullOrEmpty()) {
+            val values = envelope.settings?.values
+            val proxyFiles = envelope.settings?.proxyFiles.orEmpty()
+            if (data == null && values.isNullOrEmpty() && proxyFiles.isEmpty()) {
                 return@withContext ImportResult.Empty
             }
             if (data != null) {
                 SyncSnapshot.replaceData(data)
             }
             var applied = 0
-            settings?.forEach { (key, raw) ->
+            values?.forEach { (key, raw) ->
                 if (isExcluded(key)) return@forEach
                 try {
                     KV.rawPut(key, raw)
@@ -137,7 +144,13 @@ object SyncBackup {
                     // 单键写入失败不影响整体
                 }
             }
-            if (data == null && applied == 0) ImportResult.Empty else ImportResult.Success
+            // 代理配置放最后：替换 filesDir/proxy 下的订阅文件，并让内核按新配置重建
+            val proxyApplied = when {
+                proxyFiles.isEmpty() -> 0
+                ProxyController.applyConfigFiles(proxyFiles) -> proxyFiles.size
+                else -> 0
+            }
+            if (data == null && applied == 0 && proxyApplied == 0) ImportResult.Empty else ImportResult.Success
         } catch (e: IllegalArgumentException) {
             // SyncCrypto 对密码问题抛 IAE（"sync password required" / "wrong sync password"）
             val msg = e.message ?: ""

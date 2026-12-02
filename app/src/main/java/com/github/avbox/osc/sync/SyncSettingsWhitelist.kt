@@ -7,6 +7,8 @@ import com.github.avbox.osc.util.KVKeys
  *  - 2026-11-23 调整：解码/画质/预载等"设备能力"项移出（各端按屏幕与性能自配），
  *    TMDB Key / 接口地址 / 订阅源纳入（新设备重填成本最高的一组）。
  *  - 本地 SAF tree / 设备标识 / 看门狗状态 / 同步账号与加密密码 一律排除。
+ *  - 代理配置不在本白名单：它是 `filesDir/proxy` 下的文件而非 KV 键，
+ *    由 [SyncSettings.proxyFiles] 与这份白名单一起进「手动上传/下载设置」。
  */
 object SyncSettingsWhitelist {
 

@@ -804,7 +804,7 @@
     <string name="settings_sync_now_subtitle">雙向合併歷史、收藏、追劇與進度</string>
     <string name="settings_sync_upload_settings">上傳設定到伺服器</string>
     <string name="settings_sync_download_settings">從伺服器下載設定</string>
-    <string name="settings_sync_settings_subtitle">設定需手動同步，不會自動覆蓋</string>
+    <string name="settings_sync_settings_subtitle">偏好與代理設定需手動同步，不會自動覆蓋</string>
     <string name="settings_group_status">狀態</string>
     <string name="settings_sync_last">上次同步</string>
     <string name="settings_sync_never">從未同步</string>
@@ -819,9 +819,9 @@
     <string name="toast_sync_failed">同步失敗：%1$s</string>
     <string name="toast_sync_no_config">請先設定 WebDAV 地址</string>
     <string name="settings_backup_export">匯出備份</string>
-    <string name="settings_backup_export_subtitle">壓縮儲存到 手機儲存/AVBox/backup 目錄</string>
+    <string name="settings_backup_export_subtitle">壓縮儲存到 手機儲存/AVBox/backup 目錄（含代理設定）</string>
     <string name="settings_backup_import">從檔案還原</string>
-    <string name="settings_backup_import_subtitle">用備份替換本機觀看資料與設定</string>
+    <string name="settings_backup_import_subtitle">用備份替換本機觀看資料、設定與代理設定</string>
     <string name="settings_backup_confirm_title">還原備份？</string>
     <string name="settings_backup_confirm_text">本機觀看資料與設定將被備份整體替換，無法復原。</string>
     <string name="toast_backup_exported">備份已匯出</string>

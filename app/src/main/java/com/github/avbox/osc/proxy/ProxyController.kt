@@ -323,6 +323,98 @@ object ProxyController {
 
     fun coreAvailable(): Boolean = engine?.exists() == true
 
+    /**
+     * 供本地备份 / 设置同步打包：`filesDir/proxy` 里决定代理形态的文件
+     * （state.json + profiles + providers）。运行态（config.yaml / logs / core.pid）不参与。
+     * 未初始化时返回空表 —— 打包方据此认定"本机没有代理配置"，不会写入空快照覆盖远端。
+     */
+    suspend fun exportConfigFiles(): Map<String, String> = withContext(Dispatchers.IO) {
+        val currentStore = store ?: return@withContext emptyMap()
+        try {
+            currentStore.ensureDirs()
+            ProxyConfigArchive.read(currentStore.root)
+        } catch (th: Throwable) {
+            AppLog.e("ProxyController", th)
+            emptyMap()
+        }
+    }
+
+    /**
+     * 恢复代理配置：整体替换 `filesDir/proxy` 里的订阅文件，丢弃内存旧状态并重建内核。
+     * 只改磁盘不行 —— 内存里的 `_settings` / `_profiles` 与运行中的内核都还指着旧配置。
+     * 落盘走 IO 线程：调用方多在 Main（设置同步的 ViewModel）。
+     *
+     * @return 是否真的写入了文件（false = 没有可恢复内容或未初始化）
+     */
+    suspend fun applyConfigFiles(files: Map<String, String>): Boolean = withContext(Dispatchers.IO) {
+        if (files.isEmpty()) return@withContext false
+        val currentStore = store ?: return@withContext false
+        try {
+            currentStore.ensureDirs()
+            val written = ProxyConfigArchive.write(currentStore.root, files)
+            if (written == 0) return@withContext false
+            reloadFromStore(written)
+            true
+        } catch (th: Throwable) {
+            AppLog.e("ProxyController", th)
+            false
+        }
+    }
+
+    /**
+     * 磁盘上的代理配置被外部改写（备份恢复 / 设置同步）后重建运行态：
+     * 停内核 → 重新读 state.json 与 profiles → 按「开关 + 有可用订阅」决定是否重启。
+     * 端口/密钥沿用 [lastMixedPort] 那套，重启后端口通常不变，WebView 与 Python 环境不用重设。
+     */
+    private fun reloadFromStore(written: Int) {
+        startJob?.cancel()
+        startJob = null
+        generation++
+        val token = generation
+        restartAttempts = 0
+        api = null
+        ProxyRuntime.clear()
+        ProxyWebView.clear()
+        _groups.value = emptyList()
+        _state.value = ProxyState.Stopping
+        _busy.value = true
+        scope.launch {
+            engine?.stop()
+            val currentStore = store
+            if (currentStore == null || token != generation) {
+                _busy.value = false
+                return@launch
+            }
+            val loaded = try {
+                currentStore.load()
+            } catch (th: Throwable) {
+                AppLog.e("ProxyController", th)
+                PersistedProxyState()
+            }
+            val profiles = loaded.profiles.filter { currentStore.profileFile(it).isFile }
+            _profiles.value = profiles
+            // Gson 对缺字段会给非空 Kotlin 属性塞 null，直接整体赋值后再 orEmpty 清洗
+            _settings.value = loaded.settings.copy(
+                directDomains = loaded.settings.directDomains.orEmpty(),
+                directIps = loaded.settings.directIps.orEmpty(),
+            )
+            _busy.value = false
+            val active = profiles.firstOrNull { it.id == loaded.settings.activeProfileId }
+            AppLog.d("ProxyController", "config restored: files=$written profiles=${profiles.size} enabled=${_settings.value.enabled}")
+            if (_settings.value.enabled && active != null) {
+                startJob = null
+                startInternal()
+            } else {
+                if (_settings.value.enabled) {
+                    _settings.value = _settings.value.copy(enabled = false)
+                    persist()
+                }
+                _state.value = ProxyState.Disabled
+                notifyListeners()
+            }
+        }
+    }
+
     suspend fun importFromUrl(name: String, url: String): ProxyProfile = withContext(Dispatchers.IO) {
         if (!initialized) throw IllegalStateException("proxy not initialized")
         _busy.value = true

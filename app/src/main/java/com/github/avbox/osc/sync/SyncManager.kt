@@ -1,5 +1,6 @@
 package com.github.avbox.osc.sync
 
+import com.github.avbox.osc.proxy.ProxyController
 import com.github.avbox.osc.util.AppLog
 import com.google.gson.Gson
 import com.google.gson.JsonParser
@@ -20,7 +21,8 @@ sealed class SyncResult {
 /**
  * 同步编排：
  *  - syncData() 自动同步"数据类"，双向 LWW 合并后写回本地并上传
- *  - uploadSettings()/downloadSettings() 手动同步设置，覆盖式
+ *  - uploadSettings()/downloadSettings() 手动同步设置（白名单偏好 + 代理配置文件），覆盖式
+ *    代理配置大小取决于订阅体积（通常几十 KB~几 MB），且带订阅 token，故只放在手动链路。
  */
 object SyncManager {
 
@@ -138,7 +140,7 @@ object SyncManager {
         }
     }
 
-    /** 手动上传设置：本地覆盖远端 */
+    /** 手动上传设置：本地覆盖远端（白名单偏好 + 代理配置文件） */
     suspend fun uploadSettings(): SyncResult {
         if (!SyncConfig.configured) return SyncResult.Failure("WebDAV not configured")
         return mutex.withLock {
@@ -149,7 +151,11 @@ object SyncManager {
                     deviceId = SyncConfig.deviceId(),
                     exportedAt = System.currentTimeMillis(),
                     data = null,
-                    settings = SyncSettings(SyncSettingsWhitelist.snapshot()),
+                    settings = SyncSettings(
+                        values = SyncSettingsWhitelist.snapshot(),
+                        // 本机没配代理时是空表 —— 上传语义即"本地覆盖远端"，此时远端代理配置随之清空
+                        proxyFiles = ProxyController.exportConfigFiles(),
+                    ),
                 )
                 client.put(SyncConfig.settingsFile, seal(gson.toJson(envelope)))
                 SyncResult.Success(System.currentTimeMillis(), false)
@@ -160,7 +166,7 @@ object SyncManager {
         }
     }
 
-    /** 手动下载设置：远端覆盖本地白名单 */
+    /** 手动下载设置：远端覆盖本地白名单偏好，并恢复代理配置文件 */
     suspend fun downloadSettings(): SyncResult {
         if (!SyncConfig.configured) return SyncResult.Failure("WebDAV not configured")
         return mutex.withLock {
@@ -174,6 +180,11 @@ object SyncManager {
                 val settings = envelope.settings
                     ?: return@withLock SyncResult.Failure("No settings in snapshot")
                 SyncSettingsWhitelist.apply(settings.values)
+                // 代理配置：写文件 + 重建内核（失败只记日志，不吞掉已生效的设置）
+                val proxyFiles = settings.proxyFiles
+                if (!proxyFiles.isNullOrEmpty() && !ProxyController.applyConfigFiles(proxyFiles)) {
+                    AppLog.d("SyncManager", "proxy config not restored (files=${proxyFiles.size})")
+                }
                 SyncResult.Success(System.currentTimeMillis(), false)
             } catch (e: Throwable) {
                 AppLog.e("SyncManager downloadSettings failed: ${e.message}")
