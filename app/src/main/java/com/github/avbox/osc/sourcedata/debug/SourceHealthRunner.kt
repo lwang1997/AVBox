@@ -55,6 +55,7 @@ class SourceHealthRunner {
     )
     private val httpSlots = Semaphore(CONCURRENCY)
     private val spiderSlots = Semaphore(SPIDER_CONCURRENCY)
+    private val extendCache = ConcurrentHashMap<String, String>()
     private val active = ConcurrentHashMap.newKeySet<Call>()
 
     /** 取消全部在跑的探测：中断 Future 并让 spider 放弃当前请求。 */
@@ -217,11 +218,23 @@ class SourceHealthRunner {
 
     private suspend fun searchHttp(bean: SourceBean, keyword: String, timeoutMs: Long): String? {
         val api = bean.api ?: return null
+        val extend = if (bean.type == TYPE_EXTENDED_API) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    SourceHelper.getFixUrl(extendCache, gson, bean.ext, bean.playTimeoutSeconds().toLong())
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
         val request: HttpRequest.() -> Unit = {
             for ((headerKey, headerValue) in bean.header.orEmpty()) headers(headerKey, headerValue)
             params("wd", keyword)
             if (bean.type == TYPE_JSON_API || bean.type == TYPE_EXTENDED_API) params("ac", "detail")
-            if (bean.type == TYPE_EXTENDED_API) params("quick", "false")
+            if (bean.type == TYPE_EXTENDED_API) {
+                params("quick", "false")
+                if (!extend.isNullOrEmpty()) params("extend", extend)
+            }
         }
         val probeClient = runCatching { HttpClients.probeClient() }.getOrNull()
         return try {
@@ -265,9 +278,21 @@ class SourceHealthRunner {
 
     private suspend fun probeHttp(bean: SourceBean, timeoutMs: Long): Pair<Int, Int> {
         val api = requireNotNull(bean.api) { "source api missing" }
+        val extend = if (bean.type == TYPE_EXTENDED_API) {
+            withContext(Dispatchers.IO) {
+                runCatching {
+                    SourceHelper.getFixUrl(extendCache, gson, bean.ext, bean.playTimeoutSeconds().toLong())
+                }.getOrNull()
+            }
+        } else {
+            null
+        }
         val request: HttpRequest.() -> Unit = {
             for ((headerKey, headerValue) in bean.header.orEmpty()) headers(headerKey, headerValue)
-            if (bean.type == TYPE_EXTENDED_API) params("filter", "true")
+            if (bean.type == TYPE_EXTENDED_API) {
+                params("filter", "true")
+                if (!extend.isNullOrEmpty()) params("extend", extend)
+            }
         }
         val probeClient = runCatching { HttpClients.probeClient() }.getOrNull()
         val body = withTimeoutOrNull(timeoutMs) {

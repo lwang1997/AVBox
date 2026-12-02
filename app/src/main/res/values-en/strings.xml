@@ -318,6 +318,7 @@
     <string name="following_rebind_empty">No results found. Try another site or a shorter title.</string>
     <string name="following_rebind_keyword_hint">Search term — shorten the title if nothing turns up</string>
     <string name="following_rebind_search_action">Search</string>
+    <string name="following_rebind_load_more">Load more results</string>
     <string name="following_rebind_matched_keyword">Found with “%1$s”</string>
     <string name="following_rebind_search_hint">Search sites</string>
     <string name="toast_follow_saved">Added to following</string>
@@ -647,6 +648,11 @@
     <string name="settings_group_play_behavior">Playback Behavior</string>
     <string name="settings_group_privacy">Privacy &amp; Interaction</string>
     <string name="settings_group_play_search">Playback &amp; Search</string>
+    <string name="settings_group_follow_reminder">Follow reminders</string>
+    <string name="settings_follow_align_tmdb">Follow TMDB air date</string>
+    <string name="settings_follow_align_tmdb_desc">Remind on the actual air date when TMDB knows it; otherwise use the selected weekdays</string>
+    <string name="settings_follow_skip_caught_up">Skip caught-up titles</string>
+    <string name="settings_follow_skip_caught_up_desc">Do not remind when you are already up to date with the latest episode</string>
     <string name="settings_group_preload_cache">Preload &amp; Cache</string>
 
     <string name="common_success">Success</string>
@@ -1016,6 +1022,7 @@
     <string name="health_section_action">Actions</string>
     <string name="health_start">Start check</string>
     <string name="health_restart">Check again</string>
+    <string name="health_retest_failed">Retest %1$d failed</string>
     <string name="health_cancel">Cancel</string>
     <string name="health_running">Checking %1$s (%2$d/%3$d)</string>
     <string name="health_export">Export report</string>

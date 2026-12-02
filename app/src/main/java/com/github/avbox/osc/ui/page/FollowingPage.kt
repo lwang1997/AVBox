@@ -345,6 +345,7 @@ fun FollowingPage(
             onBack = { vm.rebindBackToSites() },
             onChooseSite = { vm.chooseRebindSite(it) },
             onSearchKeyword = { vm.searchRebind(it) },
+            onLoadMore = { vm.loadMoreRebind() },
             onPick = { vm.confirmRebind(it) },
         )
     }
@@ -358,6 +359,7 @@ private fun RebindSheet(
     onBack: () -> Unit,
     onChooseSite: (RebindSite) -> Unit,
     onSearchKeyword: (String) -> Unit,
+    onLoadMore: () -> Unit,
     onPick: (Movie.Video) -> Unit,
 ) {
     var query by rememberSaveable { mutableStateOf("") }
@@ -541,6 +543,19 @@ private fun RebindSheet(
                                     }
                                 }
                             }
+                        }
+                    }
+                }
+                if (state.hasMore || state.loadingMore) {
+                    TextButton(
+                        onClick = onLoadMore,
+                        enabled = !state.loadingMore,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        if (state.loadingMore) {
+                            ContainedLoadingIndicator(Modifier.size(18.dp))
+                        } else {
+                            Text(stringResource(R.string.following_rebind_load_more))
                         }
                     }
                 }

@@ -318,6 +318,7 @@
     <string name="following_rebind_empty">沒有找到相關結果，換個站點或精簡片名再試</string>
     <string name="following_rebind_keyword_hint">搜尋詞（搜不到就精簡片名）</string>
     <string name="following_rebind_search_action">搜尋</string>
+    <string name="following_rebind_load_more">載入更多結果</string>
     <string name="following_rebind_matched_keyword">用「%1$s」搜到</string>
     <string name="following_rebind_search_hint">搜尋站點</string>
     <string name="toast_follow_saved">已加入追劇</string>
@@ -647,6 +648,11 @@
     <string name="settings_group_play_behavior">播放行為</string>
     <string name="settings_group_privacy">隱私與互動</string>
     <string name="settings_group_play_search">播放與搜尋</string>
+    <string name="settings_group_follow_reminder">追劇提醒</string>
+    <string name="settings_follow_align_tmdb">依 TMDB 播出日期提醒</string>
+    <string name="settings_follow_align_tmdb_desc">TMDB 有播出日期時，依實際更新日提醒；沒有日期時仍依所選星期</string>
+    <string name="settings_follow_skip_caught_up">已看完不提醒</string>
+    <string name="settings_follow_skip_caught_up_desc">觀看進度已追上最新一集時略過提醒</string>
     <string name="settings_group_preload_cache">預載與快取</string>
 
     <string name="common_success">成功</string>
@@ -1016,6 +1022,7 @@
     <string name="health_section_action">操作</string>
     <string name="health_start">開始健檢</string>
     <string name="health_restart">重新健檢</string>
+    <string name="health_retest_failed">重測失敗 %1$d 個</string>
     <string name="health_cancel">取消</string>
     <string name="health_running">正在檢查 %1$s（%2$d/%3$d）</string>
     <string name="health_export">匯出報告</string>

@@ -62,6 +62,10 @@ internal data class RebindState(
     val results: List<Movie.Video> = emptyList(),
     /** 实际搜出结果的那个关键词（可能与 [keyword] 不同：改名后仍搜到了同一条）。 */
     val matchedKeyword: String? = null,
+    /** 已加载到的页码；0 表示本轮还没成功搜到结果。 */
+    val page: Int = 0,
+    val hasMore: Boolean = false,
+    val loadingMore: Boolean = false,
 )
 
 internal class FollowingViewModel(
@@ -352,6 +356,9 @@ internal class FollowingViewModel(
             searching = false,
             results = emptyList(),
             matchedKeyword = null,
+            page = 0,
+            hasMore = false,
+            loadingMore = false,
         )
     }
 
@@ -379,6 +386,9 @@ internal class FollowingViewModel(
             searching = true,
             results = emptyList(),
             matchedKeyword = null,
+            page = 0,
+            hasMore = false,
+            loadingMore = false,
         )
         viewModelScope.launch(Dispatchers.IO) {
             val hit = try {
@@ -395,8 +405,64 @@ internal class FollowingViewModel(
                 searching = false,
                 results = hit?.second.orEmpty(),
                 matchedKeyword = hit?.first,
+                page = if (hit == null) 0 else 1,
+                hasMore = hit != null && hit.second.isNotEmpty() && REBIND_MAX_PAGE > 1,
+                loadingMore = false,
             )
         }
+    }
+
+    /** 当前关键词的结果翻到下一页；空回包即到底，不再显示入口。 */
+    fun loadMoreRebind() {
+        val state = _rebind.value ?: return
+        val siteKey = state.siteKey ?: return
+        val keyword = state.matchedKeyword?.trim()?.takeIf { it.isNotEmpty() }
+            ?: state.keyword.trim()
+        if (keyword.isEmpty()) return
+        if (state.searching || state.loadingMore || !state.hasMore) return
+        if (state.page >= REBIND_MAX_PAGE) return
+        val token = rebindToken.toString()
+        val nextPage = state.page + 1
+        _rebind.value = state.copy(loadingMore = true)
+        viewModelScope.launch(Dispatchers.IO) {
+            val incoming = try {
+                searchRebindPage(siteKey, keyword, token, nextPage)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (th: Throwable) {
+                AppLog.e("FollowingViewModel", th)
+                null
+            }.orEmpty()
+            val current = _rebind.value
+            if (current == null || rebindToken.toString() != token) return@launch
+            _rebind.value = current.copy(
+                loadingMore = false,
+                page = if (incoming.isEmpty()) current.page else nextPage,
+                hasMore = incoming.isNotEmpty() && nextPage < REBIND_MAX_PAGE,
+                results = if (incoming.isEmpty()) {
+                    current.results
+                } else {
+                    (current.results + incoming).distinctBy { it.id ?: it.name.orEmpty() }
+                },
+            )
+        }
+    }
+
+    private suspend fun searchRebindPage(
+        siteKey: String,
+        keyword: String,
+        token: String,
+        page: Int,
+    ): List<Movie.Video>? {
+        val attemptToken = "$token#p$page"
+        val done = CompletableDeferred<List<Movie.Video>>()
+        rebindAttemptToken = attemptToken
+        rebindWaiter = done
+        searchCaller.cancelSearch()
+        searchCaller.getSearch(siteKey, keyword, attemptToken, page.toString())
+        val videos = withTimeoutOrNull(REBIND_PAGE_TIMEOUT_MS) { done.await() }
+        if (rebindWaiter === done) rebindWaiter = null
+        return videos
     }
 
     /**
@@ -463,6 +529,8 @@ internal class FollowingViewModel(
     private companion object {
         const val REBIND_SEARCH_TIMEOUT_MS = 24_000L
         const val REBIND_ATTEMPT_TIMEOUT_MS = 8_000L
+        const val REBIND_PAGE_TIMEOUT_MS = 10_000L
+        const val REBIND_MAX_PAGE = 3
         const val SITE_DETAIL_TIMEOUT_MS = 15_000L
         const val SITE_CHECK_INTERVAL_MS = 60L * 60 * 1000
         const val SITE_CHECK_GAP_MS = 400L

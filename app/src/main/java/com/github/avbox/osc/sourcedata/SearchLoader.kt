@@ -39,10 +39,16 @@ class SearchLoader(
             searchFromSpider(sourceBean, wd, searchResult, searchToken, page)
             return
         }
-        getSearch(sourceKey, wd, searchToken, searchResult)
+        getSearch(sourceKey, wd, searchToken, searchResult, page)
     }
 
-    private suspend fun getSearch(sourceKey: String?, wd: String?, searchToken: String?, result: SourceChannel<AbsXml?>) {
+    private suspend fun getSearch(
+        sourceKey: String?,
+        wd: String?,
+        searchToken: String?,
+        result: SourceChannel<AbsXml?>,
+        page: String? = null,
+    ) {
         val sourceBean = ApiConfig.get().getSource(sourceKey)
         if (sourceBean == null) {
             resultParser.postEmptySearchResult(result, sourceKey, searchToken)
@@ -50,11 +56,11 @@ class SearchLoader(
         }
         val type = sourceBean.type
         if (type == 3) {
-            searchFromSpider(sourceBean, wd, result, searchToken, null)
+            searchFromSpider(sourceBean, wd, result, searchToken, page)
         } else if (type == 0 || type == 1) {
-            searchFromApi(sourceBean, wd, result, searchToken)
+            searchFromApi(sourceBean, wd, result, searchToken, page)
         } else if (type == 4) {
-            searchFromExtendedApi(sourceBean, wd, result, searchToken)
+            searchFromExtendedApi(sourceBean, wd, result, searchToken, page)
         } else {
             resultParser.postEmptySearchResult(result, sourceBean.key, searchToken)
         }
@@ -84,7 +90,13 @@ class SearchLoader(
         }
     }
 
-    private suspend fun searchFromApi(sourceBean: SourceBean, wd: String?, result: SourceChannel<AbsXml?>, searchToken: String?) {
+    private suspend fun searchFromApi(
+        sourceBean: SourceBean,
+        wd: String?,
+        result: SourceChannel<AbsXml?>,
+        searchToken: String?,
+        page: String? = null,
+    ) {
         val type = sourceBean.type
 
         try {
@@ -92,6 +104,9 @@ class SearchLoader(
                 params("wd", wd)
                 if (type == 1) {
                     params("ac", "detail")
+                }
+                if (!page.isNullOrEmpty()) {
+                    params("pg", page)
                 }
             }
             withContext(Dispatchers.IO) {
@@ -108,7 +123,13 @@ class SearchLoader(
         }
     }
 
-    private suspend fun searchFromExtendedApi(sourceBean: SourceBean, wd: String?, result: SourceChannel<AbsXml?>, searchToken: String?) {
+    private suspend fun searchFromExtendedApi(
+        sourceBean: SourceBean,
+        wd: String?,
+        result: SourceChannel<AbsXml?>,
+        searchToken: String?,
+        page: String? = null,
+    ) {
 
         val (extend, queryWd) = withContext(Dispatchers.IO) {
             var queryWd = wd
@@ -125,6 +146,9 @@ class SearchLoader(
                 params("wd", queryWd)
                 params("ac", "detail")
                 params("quick", "false")
+                if (!page.isNullOrEmpty()) {
+                    params("pg", page)
+                }
                 if (extend != null && extend.isNotEmpty()) {
                     params("extend", extend)
                 }

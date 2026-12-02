@@ -101,6 +101,7 @@ fun SourceHealthPanel(
                     ActionBody(
                         state = state,
                         onStart = { vm.start() },
+                        onRetestFailed = { vm.retestFailed() },
                         onCancel = { vm.cancel() },
                         onExport = { vm.exportReport(context) },
                         onCopy = { vm.copyFailures(context) },
@@ -205,6 +206,7 @@ private fun MetricCell(value: Int, labelRes: Int, color: Color, modifier: Modifi
 private fun ActionBody(
     state: SourceHealthUiState,
     onStart: () -> Unit,
+    onRetestFailed: () -> Unit,
     onCancel: () -> Unit,
     onExport: () -> Unit,
     onCopy: () -> Unit,
@@ -226,6 +228,14 @@ private fun ActionBody(
                 OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
                     Text(stringResource(R.string.health_cancel))
                 }
+            }
+        }
+        if (!state.running && state.summary.fail > 0) {
+            OutlinedButton(
+                onClick = onRetestFailed,
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Text(stringResource(R.string.health_retest_failed, state.summary.fail))
             }
         }
         if (state.running) {

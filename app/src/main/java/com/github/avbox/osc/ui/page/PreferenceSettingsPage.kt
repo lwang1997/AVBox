@@ -42,6 +42,7 @@ import com.github.avbox.osc.event.UiChange
 import com.github.avbox.osc.event.UiEvents
 import com.github.avbox.osc.util.AppLanguage
 import com.github.avbox.osc.util.DanmuSettingsState
+import com.github.avbox.osc.util.FollowReminderSettingsState
 import com.github.avbox.osc.util.HomeSettings
 import com.github.avbox.osc.util.LanguageManager
 import com.github.avbox.osc.util.SearchSettingsState
@@ -180,6 +181,29 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         leadingIconRes = R.drawable.ic_pref_nav_live_hidden,
                         checked = uiConfig.navLiveHidden,
                         onCheckedChange = { UiSettingsState.navLiveHidden = it },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            SettingsGroup(title = stringResource(R.string.settings_group_follow_reminder)) {
+                SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_follow_align_tmdb),
+                        subtitle = stringResource(R.string.settings_follow_align_tmdb_desc),
+                        leadingIconRes = R.drawable.ic_tab_following,
+                        checked = FollowReminderSettingsState.alignToTmdbAirDate,
+                        onCheckedChange = { FollowReminderSettingsState.alignToTmdbAirDate = it },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsSwitchRow(
+                        title = stringResource(R.string.settings_follow_skip_caught_up),
+                        subtitle = stringResource(R.string.settings_follow_skip_caught_up_desc),
+                        leadingIconRes = R.drawable.ic_tab_following,
+                        checked = FollowReminderSettingsState.skipCaughtUp,
+                        onCheckedChange = { FollowReminderSettingsState.skipCaughtUp = it },
                     )
                 }
             }

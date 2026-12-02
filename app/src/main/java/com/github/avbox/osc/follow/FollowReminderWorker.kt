@@ -14,6 +14,7 @@ import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.FollowSiteInfo
 import com.github.avbox.osc.data.VodFollow
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.FollowReminderSettingsState
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
@@ -36,20 +37,32 @@ class FollowReminderWorker(
 
         val now = LocalDateTime.now()
         val today = FollowReminderRules.dateStamp(now)
-        val pending = follows.filter { follow ->
-            FollowReminderRules.isDue(follow, now) && KV.get(notifiedKey(follow), "") != today
+        val policy = FollowReminderRules.Policy(
+            alignToTmdbAirDate = FollowReminderSettingsState.alignToTmdbAirDate,
+            skipCaughtUp = FollowReminderSettingsState.skipCaughtUp,
+        )
+        val candidates = follows.filter { follow ->
+            follow.reminderEnabled &&
+                KV.get(notifiedKey(follow), "") != today &&
+                FollowReminderRules.isDue(follow, now, policy = policy.copy(skipCaughtUp = false))
         }
-        if (pending.isEmpty()) return Result.success()
+        if (candidates.isEmpty()) return Result.success()
 
-        val items = pending.map { follow ->
+        val items = candidates.mapNotNull { follow ->
+            val updated = updatedEpisode(follow)
+            val watched = watchedEpisode(follow)
+            if (policy.skipCaughtUp && FollowReminderRules.isCaughtUp(updated, watched)) {
+                return@mapNotNull null
+            }
             FollowReminderNotifier.Item(
                 follow = follow,
-                updatedEpisode = updatedEpisode(follow),
-                watchedEpisode = watchedEpisode(follow),
+                updatedEpisode = updated,
+                watchedEpisode = watched,
             )
         }
+        if (items.isEmpty()) return Result.success()
         if (!FollowReminderNotifier.notifyAll(applicationContext, items)) return Result.success()
-        pending.forEach { KV.put(notifiedKey(it), today) }
+        items.forEach { KV.put(notifiedKey(it.follow), today) }
         return Result.success()
     }
 

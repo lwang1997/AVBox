@@ -129,7 +129,20 @@ class SourceHealthViewModel : ViewModel() {
 
     fun start() {
         if (_state.value.running) return
-        val beans = runCatching { checkableSources() }.getOrDefault(emptyList())
+        launch(checkableSources(), resetRows = true)
+    }
+
+    fun retestFailed() {
+        if (_state.value.running) return
+        val failedKeys = rawRows.asSequence()
+            .filter { it.outcome == HealthOutcome.FAIL }
+            .map { it.key }
+            .toSet()
+        if (failedKeys.isEmpty()) return
+        launch(checkableSources().filter { it.key in failedKeys }, resetRows = false)
+    }
+
+    private fun launch(beans: List<SourceBean>, resetRows: Boolean) {
         if (beans.isEmpty()) {
             reloadSources()
             return
@@ -137,13 +150,25 @@ class SourceHealthViewModel : ViewModel() {
         val gen = ++generation
         job?.cancel()
         runner.cancel()
-        rawRows.clear()
+        if (resetRows) rawRows.clear()
         startedAt = System.currentTimeMillis()
-        _state.value = SourceHealthUiState(
-            running = true,
-            total = beans.size,
-            available = beans.size,
-        )
+        _state.update { current ->
+            if (resetRows) {
+                SourceHealthUiState(
+                    running = true,
+                    total = beans.size,
+                    available = beans.size,
+                )
+            } else {
+                current.copy(
+                    running = true,
+                    done = 0,
+                    total = beans.size,
+                    currentName = "",
+                    paused = false,
+                )
+            }
+        }
         job = viewModelScope.launch {
             try {
                 runner.run(
@@ -243,9 +268,10 @@ class SourceHealthViewModel : ViewModel() {
     }
 
     private fun publish(row: HealthProbeResult, done: Int, total: Int) {
+        rawRows.removeIf { it.key == row.key }
         rawRows.add(row)
         _state.update { st ->
-            val rows = (st.rows + row.toUi()).sortedWith(
+            val rows = (st.rows.filter { it.key != row.key } + row.toUi()).sortedWith(
                 compareBy({ it.status.ordinal }, { -it.latencyMs }, { it.name }),
             )
             st.copy(

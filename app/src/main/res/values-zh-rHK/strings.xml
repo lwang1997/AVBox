@@ -321,6 +321,7 @@
     <string name="health_section_action">操作</string>
     <string name="health_start">開始健檢</string>
     <string name="health_restart">重新健檢</string>
+    <string name="health_retest_failed">重測失敗 %1$d 個</string>
     <string name="health_cancel">取消</string>
     <string name="health_running">正在檢查 %1$s（%2$d/%3$d）</string>
     <string name="health_export">匯出報告</string>
