@@ -527,8 +527,8 @@ internal class FollowingViewModel(
     }
 
     private companion object {
-        const val REBIND_SEARCH_TIMEOUT_MS = 24_000L
-        const val REBIND_ATTEMPT_TIMEOUT_MS = 8_000L
+        const val REBIND_SEARCH_TIMEOUT_MS = 45_000L
+        const val REBIND_ATTEMPT_TIMEOUT_MS = 20_000L
         const val REBIND_PAGE_TIMEOUT_MS = 10_000L
         const val REBIND_MAX_PAGE = 3
         const val SITE_DETAIL_TIMEOUT_MS = 15_000L
