@@ -15,13 +15,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.BottomSheetDefaults
@@ -445,7 +450,14 @@ private fun SheetSurface(
                     LocalSheetDismissThen provides { action -> dismissThen(action) },
                 ) {
                     Column(
-                        modifier = if (centered || fromEnd) Modifier else Modifier.imePadding(),
+                        // 面板贴着屏幕底边，必须自己吃掉底部安全区：否则最后一行会落进
+                        // 三键/手势导航区，看得见却点不到（换源弹层的「加载更多结果」即此症状）。
+                        // safeDrawing 底部取 ime 与导航栏的较大者，键盘弹出时不会重复叠加。
+                        modifier = if (centered) {
+                            Modifier
+                        } else {
+                            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                        },
                     ) {
                         if (!centered) {
                             Column(
