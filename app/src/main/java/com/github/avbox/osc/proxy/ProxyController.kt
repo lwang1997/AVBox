@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
@@ -40,6 +42,12 @@ object ProxyController {
 
     /** 整批 provider 的总预算，超出就用已拿到的那些先启动。 */
     private const val PROVIDER_BATCH_TIMEOUT_MS = 45_000L
+
+    /** 全量测速的并发度：外部控制器是本机 HTTP，瓶颈在各节点的真实往返。 */
+    private const val BATCH_DELAY_PARALLELISM = 8
+
+    /** 全量测速单节点单探测点超时；两个探测点回退，最坏 2× 这个值。 */
+    private const val BATCH_DELAY_TIMEOUT_MS = 3_000
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
@@ -104,6 +112,7 @@ object ProxyController {
         val active = profiles.firstOrNull { it.id == loaded.settings.activeProfileId }
         _settings.value = loaded.settings.copy(
             directDomains = loaded.settings.directDomains.orEmpty(),
+            directIps = loaded.settings.directIps.orEmpty(),
         )
         engine = ProxyEngine(appContext, created, scope) { onEngineExit() }
         initialized = true
@@ -111,7 +120,9 @@ object ProxyController {
         if (loaded.settings.enabled && active != null) {
             startInternal()
         } else if (loaded.settings.enabled) {
-            _settings.value = loaded.settings.copy(enabled = false)
+            // 基于上面已 orEmpty 清洗过的 state 改，不能用 loaded.settings 直接覆盖
+            //（Gson 对缺字段会给非空 Kotlin 属性塞 null）。
+            _settings.value = _settings.value.copy(enabled = false)
             persist()
             _state.value = ProxyState.Disabled
         }
@@ -154,6 +165,25 @@ object ProxyController {
         val next = _settings.value.directDomains.orEmpty().filterNot { it.equals(domain, true) }
         if (next.size == _settings.value.directDomains.orEmpty().size) return
         _settings.value = _settings.value.copy(directDomains = next)
+        persist()
+        applyConfigChange()
+    }
+
+    fun addDirectIp(input: String): Boolean {
+        val ip = MihomoConfigBuilder.normalizeIp(input) ?: return false
+        if (_settings.value.directIps.orEmpty().any { it.equals(ip, true) }) return true
+        _settings.value = _settings.value.copy(
+            directIps = _settings.value.directIps.orEmpty() + ip,
+        )
+        persist()
+        applyConfigChange()
+        return true
+    }
+
+    fun removeDirectIp(ip: String) {
+        val next = _settings.value.directIps.orEmpty().filterNot { it.equals(ip, true) }
+        if (next.size == _settings.value.directIps.orEmpty().size) return
+        _settings.value = _settings.value.copy(directIps = next)
         persist()
         applyConfigChange()
     }
@@ -221,9 +251,38 @@ object ProxyController {
         }
     }
 
-    suspend fun testDelay(node: String): Int? {
-        val current = api ?: return null
-        return withContext(Dispatchers.IO) { current.delay(node) }
+    /**
+     * 全量测速：并发测一个分组的所有节点，每出一个结果回调一次 [onResult]，
+     * 全部完成后返回 node -> 延迟（null = 失败）。
+     * 探测点各 3 秒封顶 + 并发 8：几十个节点的分组最坏一分多钟，正常几百毫秒一个。
+     *
+     * 两个不能省的地方：
+     * - 必须切 Dispatchers.IO：这是阻塞的 OkHttp 调用，跑在主线程会抛
+     *   NetworkOnMainThreadException，被 delayOnce 吞掉后所有节点都变 null。
+     * - 结果不能用 ConcurrentHashMap<String, Int?>：它禁止 null 值，某个节点
+     *   测不通（返回 null）就会 NPE 直接闪退。改用 async 收集 Pair，toMap 允许 null。
+     */
+    suspend fun testAllDelays(
+        group: String?,
+        onResult: (String, Int?) -> Unit = { _, _ -> },
+    ): Map<String, Int?> {
+        val current = api ?: return emptyMap()
+        val nodes = _groups.value.firstOrNull { it.name == group }?.nodes.orEmpty()
+        if (nodes.isEmpty()) return emptyMap()
+        return withContext(Dispatchers.IO) {
+            val semaphore = Semaphore(BATCH_DELAY_PARALLELISM)
+            coroutineScope {
+                nodes.map { node ->
+                    async {
+                        semaphore.withPermit {
+                            val ms = current.delay(node, BATCH_DELAY_TIMEOUT_MS)
+                            onResult(node, ms)
+                            node to ms
+                        }
+                    }
+                }.awaitAll().toMap()
+            }
+        }
     }
 
     fun logTail(maxLines: Int = 300): String {
@@ -508,11 +567,16 @@ object ProxyController {
         val group = _settings.value.group ?: return
         if (!current.select(TOP_GROUP, group)) return
         val node = _settings.value.node
+        val known = _groups.value.firstOrNull { it.name == group }
+        // url-test 自动选择组不回放节点：手动 PUT 会把它钉死在某个节点上，自动切换就失效了。
+        if (known != null && !known.selectable) {
+            refreshGroups()
+            return
+        }
         if (node == null) {
             refreshGroups()
             return
         }
-        val known = _groups.value.firstOrNull { it.name == group }
         if (known != null && known.nodes.isNotEmpty() && node !in known.nodes) {
             // 节点已不在这个分组里（订阅换了），保留分组选择即可。
             refreshGroups()
@@ -845,6 +909,9 @@ object ProxyController {
         var next = _settings.value
         if (next.group != currentGroup.name) {
             next = next.copy(group = currentGroup.name, node = currentGroup.now)
+        } else if (!currentGroup.selectable) {
+            // 自动选择组的 now 由内核随时改写，跟着它走，UI 才显示「当前自动选中的节点」。
+            next = next.copy(node = currentGroup.now)
         } else if (next.node == null && currentGroup.now != null) {
             next = next.copy(node = currentGroup.now)
         }

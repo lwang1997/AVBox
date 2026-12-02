@@ -142,6 +142,9 @@ fun SettingsRow(
     iconRes: Int? = null,
     leadingIconRes: Int? = null,
     onClick: (() -> Unit)? = null,
+    valueColor: Color? = null,
+    showChevron: Boolean = true,
+    trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
         modifier = modifier
@@ -169,9 +172,10 @@ fun SettingsRow(
             }
         }
         if (valueText != null) {
-            RowValue(text = valueText, enabled = enabled)
+            RowValue(text = valueText, enabled = enabled, color = valueColor)
         }
-        if (onClick != null) {
+        trailing?.invoke()
+        if (onClick != null && showChevron) {
             Icon(
                 imageVector = Icons.Filled.ChevronRight,
                 contentDescription = null,
@@ -396,15 +400,17 @@ private fun RowSubtitle(
 }
 
 @Composable
-private fun RowValue(text: String, enabled: Boolean, modifier: Modifier = Modifier) {
+private fun RowValue(
+    text: String,
+    enabled: Boolean,
+    modifier: Modifier = Modifier,
+    color: Color? = null,
+) {
+    val resolved = color ?: MaterialTheme.colorScheme.onSurfaceVariant
     Text(
         text = text,
         style = MaterialTheme.typography.bodyMedium,
-        color = if (enabled) {
-            MaterialTheme.colorScheme.onSurfaceVariant
-        } else {
-            MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
-        },
+        color = if (enabled) resolved else resolved.copy(alpha = 0.38f),
         modifier = modifier,
     )
 }

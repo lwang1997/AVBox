@@ -23,6 +23,7 @@ data class ProxyUiState(
     val selectedGroup: String? = null,
     val selectedNode: String? = null,
     val directDomains: List<String> = emptyList(),
+    val directIps: List<String> = emptyList(),
     val busy: Boolean = false,
     val error: String? = null,
     val webViewSupported: Boolean = true,
@@ -38,10 +39,23 @@ data class ProxyUiState(
         get() = profiles.firstOrNull { it.id == activeProfileId }
 }
 
+/**
+ * 全量测速结果：group 标明结果属于哪个分组，切分组/换订阅后旧结果自动失效。
+ * results 是 node -> 延迟（null = 失败），按完成顺序逐个填充。
+ */
+data class ProxyDelayState(
+    val group: String? = null,
+    val testing: Boolean = false,
+    val results: Map<String, Int?> = emptyMap(),
+)
+
 class ProxySettingsViewModel : ViewModel() {
 
     private val _ui = MutableStateFlow(ProxyUiState())
     val ui: StateFlow<ProxyUiState> = _ui.asStateFlow()
+
+    private val _delayState = MutableStateFlow(ProxyDelayState())
+    val delayState: StateFlow<ProxyDelayState> = _delayState.asStateFlow()
 
     init {
         _ui.update {
@@ -72,6 +86,7 @@ class ProxySettingsViewModel : ViewModel() {
                     selectedGroup = group,
                     selectedNode = settings.node ?: current?.now,
                     directDomains = settings.directDomains.orEmpty(),
+                    directIps = settings.directIps.orEmpty(),
                     busy = busy,
                     webViewSupported = ProxyController.webViewProxySupported(),
                     coreAvailable = ProxyController.coreAvailable(),
@@ -86,23 +101,41 @@ class ProxySettingsViewModel : ViewModel() {
         ProxyController.refreshGroups()
     }
 
-    fun setEnabled(enabled: Boolean) = ProxyController.setEnabled(enabled)
+    fun setEnabled(enabled: Boolean) {
+        if (!enabled) _delayState.value = ProxyDelayState()
+        ProxyController.setEnabled(enabled)
+    }
 
     fun setDomesticDirect(enabled: Boolean) = ProxyController.setDomesticDirect(enabled)
 
     fun retry() = ProxyController.retry()
 
-    fun selectGroup(name: String) = ProxyController.selectGroup(name)
+    fun selectGroup(name: String) {
+        _delayState.value = ProxyDelayState()
+        ProxyController.selectGroup(name)
+    }
 
-    fun selectNode(group: String, node: String) = ProxyController.selectNode(group, node)
+    fun selectNode(group: String, node: String) {
+        ProxyController.selectNode(group, node)
+    }
 
     fun addDirectDomain(input: String): Boolean = ProxyController.addDirectDomain(input)
 
     fun removeDirectDomain(domain: String) = ProxyController.removeDirectDomain(domain)
 
-    fun setActiveProfile(id: String) = ProxyController.setActiveProfile(id)
+    fun addDirectIp(input: String): Boolean = ProxyController.addDirectIp(input)
 
-    fun deleteProfile(id: String) = ProxyController.deleteProfile(id)
+    fun removeDirectIp(ip: String) = ProxyController.removeDirectIp(ip)
+
+    fun setActiveProfile(id: String) {
+        _delayState.value = ProxyDelayState()
+        ProxyController.setActiveProfile(id)
+    }
+
+    fun deleteProfile(id: String) {
+        _delayState.value = ProxyDelayState()
+        ProxyController.deleteProfile(id)
+    }
 
     fun clearMessage() {
         _ui.update { it.copy(message = null) }
@@ -125,6 +158,7 @@ class ProxySettingsViewModel : ViewModel() {
     }
 
     fun refreshProfile(id: String) {
+        _delayState.value = ProxyDelayState()
         viewModelScope.launch {
             try {
                 ProxyController.refreshProfile(id)
@@ -134,12 +168,27 @@ class ProxySettingsViewModel : ViewModel() {
         }
     }
 
-    fun testDelay(node: String?) {
-        val target = node?.takeIf { it.isNotBlank() } ?: return
+    /** 全量测速当前分组的所有节点；结果按完成顺序逐个推进 state，节点弹层实时刷新。 */
+    fun testAllDelays(group: String?) {
+        val target = group?.takeIf { it.isNotBlank() } ?: return
+        if (_delayState.value.testing) return
         viewModelScope.launch {
-            val delay = ProxyController.testDelay(target)
-            _ui.update {
-                it.copy(message = if (delay != null) "$delay ms" else "delay failed")
+            _delayState.value = ProxyDelayState(group = target, testing = true)
+            val all = ProxyController.testAllDelays(target) { node, ms ->
+                _delayState.update { st ->
+                    if (st.group == target && st.testing) {
+                        st.copy(results = st.results + (node to ms))
+                    } else {
+                        st
+                    }
+                }
+            }
+            _delayState.update { st ->
+                if (st.group == target && st.testing) {
+                    st.copy(testing = false, results = all)
+                } else {
+                    st
+                }
             }
         }
     }

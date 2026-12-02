@@ -5,6 +5,7 @@ import android.content.Intent
 import androidx.compose.ui.platform.ComposeView
 import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.base.BaseActivity
+import com.github.avbox.osc.ui.components.SheetHostScaffold
 import com.github.avbox.osc.ui.page.ProxySettingsScreen
 import com.github.avbox.osc.ui.theme.AVBoxTheme
 import com.github.avbox.osc.ui.theme.enableTransparentEdgeToEdge
@@ -26,7 +27,9 @@ class ProxySettingsActivity : BaseActivity() {
         enableTransparentEdgeToEdge()
         findViewById<ComposeView>(R.id.compose_view).setContent {
             AVBoxTheme {
-                ProxySettingsScreen(onNavigateBack = { finish() })
+                SheetHostScaffold {
+                    ProxySettingsScreen(onNavigateBack = { finish() })
+                }
             }
         }
     }

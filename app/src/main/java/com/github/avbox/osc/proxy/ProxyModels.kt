@@ -6,6 +6,12 @@ package com.github.avbox.osc.proxy
  */
 internal const val TOP_GROUP = "AVBOX"
 
+/**
+ * 内置的持久自动选择分组：url-test 组，内核按 interval 自己测速切到最快的节点。
+ * 放在配置层而不是 UI 层拼名字，是为了让 EngineApi.proxies() 原样带回给分组列表。
+ */
+internal const val AUTO_GROUP = "自动选择"
+
 /** 订阅/单条链接的来源类型。 */
 enum class ProfileKind {
     CLASH,
@@ -43,6 +49,8 @@ data class ProxySettings(
     val group: String? = null,
     val node: String? = null,
     val directDomains: List<String> = emptyList(),
+    /** 直连 IP/CIDR：命中这些地址的流量不经过节点。Gson 反序列化旧 state.json 时可能为 null，读取处 orEmpty。 */
+    val directIps: List<String> = emptyList(),
 )
 
 sealed interface ProxyState {

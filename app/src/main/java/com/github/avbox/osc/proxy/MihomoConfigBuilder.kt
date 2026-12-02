@@ -9,6 +9,7 @@ import java.io.File
 internal object MihomoConfigBuilder {
 
     private val preferredGroupNames = listOf(
+        AUTO_GROUP,
         "PROXY",
         "SELECT",
         "Proxy",
@@ -41,6 +42,8 @@ internal object MihomoConfigBuilder {
             if (providerNames.isNotEmpty()) fallback["use"] = providerNames.toList()
             groups.add(fallback)
         }
+
+        buildAutoGroup(groups, proxyNames, providerNames)?.let { groups.add(0, it) }
 
         val selectedGroup = chooseGroup(settings.group, groups)
         val providerConfig = buildProviders(profile.providers, providerFiles)
@@ -97,6 +100,12 @@ internal object MihomoConfigBuilder {
         for (domain in settings.directDomains.orEmpty()) {
             normalizeDomain(domain)?.let { rules.add("DOMAIN-SUFFIX,$it,DIRECT") }
         }
+        // 用户直连 IP：与上面的域名规则同级，先于内置规则集生效。
+        // 不带 no-resolve —— 和 cn-ip 规则同理，mixed 端口收到的是域名，
+        // 带了它这条规则几乎不命中；用户加 IP 往往就是想让解析到它的域名也直连。
+        for (ip in settings.directIps.orEmpty()) {
+            normalizeIp(ip)?.let { rules.add("IP-CIDR,$it,DIRECT") }
+        }
         val ruleProviders = LinkedHashMap<String, Any?>()
         if (settings.domesticDirect) {
             if (File(rulesDir, "cn-domain.mrs").isFile) {
@@ -141,6 +150,33 @@ internal object MihomoConfigBuilder {
         )
     }
 
+    /**
+     * 内置「自动选择」：url-test 组，成员是全部节点，内核按 interval 自己测速切到最快的。
+     * 放在 groups 最前面，配合 preferredGroupNames 让新配置默认选中它。
+     * 订阅里已有同名组时不重复添加（订阅自己的组优先）。
+     */
+    private fun buildAutoGroup(
+        groups: List<Map<String, Any?>>,
+        proxyNames: Set<String>,
+        providerNames: Set<String>,
+    ): Map<String, Any?>? {
+        if (groups.any { it["name"] == AUTO_GROUP }) return null
+        val members = proxyNames.toList()
+        val group = LinkedHashMap<String, Any?>()
+        group["name"] = AUTO_GROUP
+        group["type"] = "url-test"
+        group["url"] = "http://www.gstatic.com/generate_204"
+        group["interval"] = 300
+        group["tolerance"] = 50
+        if (members.isNotEmpty()) group["proxies"] = members
+        // 纯 provider 订阅：节点来自 proxy-providers，用 use 引用。
+        if (members.isEmpty() && providerNames.isNotEmpty()) {
+            group["use"] = providerNames.toList()
+        }
+        if (members.isEmpty() && providerNames.isEmpty()) return null
+        return group
+    }
+
     private fun cleanMap(source: Map<String, Any?>): LinkedHashMap<String, Any?>? {
         val result = LinkedHashMap<String, Any?>()
         for ((key, value) in source) {
@@ -164,6 +200,43 @@ internal object MihomoConfigBuilder {
 
             is List<*> -> value.mapNotNull { cleanValue(it) }
             else -> value
+        }
+    }
+
+    /**
+     * 归一化用户输入的直连 IP/CIDR：接受 `1.2.3.4`、`1.2.3.0/24`、IPv6 及带前缀的 IPv6。
+     * 返回 mihomo IP-CIDR 规则里的地址段，非法输入返回 null。
+     * 单 IP 补成 /32（IPv6 补 /128），mihomo 的 IP-CIDR 要求带前缀。
+     */
+    internal fun normalizeIp(input: String): String? {
+        val value = input.trim().lowercase()
+        if (value.isEmpty()) return null
+        val hasSlash = value.contains('/')
+        val addr = value.substringBefore('/')
+        val prefix = value.substringAfter('/', "")
+        if (addr.isEmpty()) return null
+        return if (addr.contains(':')) {
+            // IPv6：只允许十六进制段与冒号（含 :: 缩写）
+            if (!addr.matches(Regex("[0-9a-f:]+"))) return null
+            if (addr.count { it == ':' } < 2) return null
+            val p = when {
+                hasSlash -> prefix.toIntOrNull()?.takeIf { it in 0..128 } ?: return null
+                else -> 128
+            }
+            "$addr/$p"
+        } else {
+            val octets = addr.split('.')
+            if (octets.size != 4) return null
+            for (octet in octets) {
+                if (!octet.matches(Regex("\\d{1,3}"))) return null
+                if (octet.toIntOrNull()?.let { it in 0..255 } != true) return null
+            }
+            val normalized = octets.joinToString(".") { it.toInt().toString() }
+            val p = when {
+                hasSlash -> prefix.toIntOrNull()?.takeIf { it in 0..32 } ?: return null
+                else -> 32
+            }
+            "$normalized/$p"
         }
     }
 
