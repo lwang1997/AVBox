@@ -48,6 +48,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
@@ -564,7 +566,7 @@ private fun PresetSeedsRow(
 
 @Composable
 private fun PresetSeedCard(
-    nameRes: Int,
+    nameRes: StringResource,
     seedArgb: Int,
     selected: Boolean,
     style: PaletteStyle,

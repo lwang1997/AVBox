@@ -56,6 +56,9 @@ kotlin {
 
                 // T4：Compose Resources（string / drawable 的跨平台资源系统）
                 api(compose.components.resources)
+
+                // 主题：material-kolor 由种子色生成 Material3 配色（KMP 库，两端同一份 API）
+                api(libs.materialkolor)
             }
         }
 

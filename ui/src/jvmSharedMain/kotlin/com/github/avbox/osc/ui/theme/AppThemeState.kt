@@ -1,12 +1,7 @@
 package com.github.avbox.osc.ui.theme
 
-import android.content.Context
-import android.content.res.Configuration
-import android.os.Build
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.dynamicDarkColorScheme
-import androidx.compose.material3.dynamicLightColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -77,24 +72,22 @@ object AppThemeState {
         else -> systemDark
     }
 
-    fun resolveScheme(context: Context, config: ThemeConfig, dark: Boolean): ColorScheme = when {
+    /**
+     * @param dynamicScheme 平台动态取色（Android 12+ 壁纸取色），桌面端传 null
+     */
+    fun resolveScheme(config: ThemeConfig, dark: Boolean, dynamicScheme: ColorScheme?): ColorScheme = when {
         config.source == ThemeSource.CUSTOM -> customScheme(config.seedArgb, dark, config.style)
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S ->
-            if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+        dynamicScheme != null -> dynamicScheme
         dark -> darkColorScheme()
         else -> lightColorScheme()
     }
 
-    fun windowSurfaceArgb(context: Context): Int {
-        val dark = isDark(isSystemDark(context))
-        val scheme = resolveScheme(context, current, dark)
+    /** 窗口底色（Activity 的 window background），供平台层在启动期铺底 */
+    fun surfaceArgb(dark: Boolean, dynamicScheme: ColorScheme?): Int {
+        val scheme = resolveScheme(current, dark, dynamicScheme)
         val resolved = if (dark && current.pureBlack) scheme.toPureBlack() else scheme
         return resolved.surface.toArgb()
     }
-
-    private fun isSystemDark(context: Context): Boolean =
-        (context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
-            Configuration.UI_MODE_NIGHT_YES
 
     private val schemeCache = ConcurrentHashMap<Triple<Int, Boolean, PaletteStyle>, ColorScheme>()
 

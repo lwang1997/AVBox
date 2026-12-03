@@ -426,3 +426,63 @@ export JAVA_HOME="/c/Users/15937/.jdks/jbr-21.0.8"
 - 上游模块结构：`Range` 请求取 zip 中央目录（119,247 B）+ 4 个 jar 条目压缩数据，
   `zlib.decompressobj(-15)` 裸 inflate；jar 缓存在 `.temp/out/upstream-jars/`（gitignored）。
 - 资源统计：`res/values*/strings.xml` 计 `<string` 标签数；`res/drawable/` 计文件数。
+
+---
+
+## 九、执行中新增的关键事实（2026-12-04 续，T3a/T4 第一步之后）
+
+### 9.1 玻璃层是 Android 专有 —— 影响 T5/T6 的路线
+
+本次先把 `:ui` 骨架和资源底座做完，随后确认了一个必须先解决的问题：
+
+| 事实 | 证据 |
+|---|---|
+| `io.github.kyant0:capsule:2.1.3` 只发布 aar | 本地 Gradle 缓存只有 `capsule-2.1.3.aar`，无 `-jvm`/`-desktop` 变体 |
+| `:libs:backdrop` 依赖 Android 专有的 `androidx.compose.ui.graphics.RenderEffect` | `libs/backdrop/src/main/kotlin/com/kyant/backdrop/BackdropEffectScope.kt` 第 4 行 |
+| 上游桌面端**没有**这套玻璃实现 | `ui-full.jar` 里 `grep -i kyant` 结果为空（627 个类中一个都没有） |
+
+结论：**不能把玻璃组件原样搬进 `:ui/commonMain`**。需要一层 `PlatformGlass` 接缝：
+
+- `:ui/commonMain` 只声明"毛玻璃面板 / 高光 / 内阴影"的语义化 API（Shape + 效果参数）；
+- `:ui/androidMain` 的 actual 转调 `:libs:backdrop` + `capsule`（现有视觉 1:1 不变）；
+- `:ui/jvmMain` 的 actual 用 Skia 的高斯模糊 + 半透明白叠加近似（上游桌面端就是这个观感：能看出模糊，没有连续圆角与折折射）。
+
+受影响文件（T5a 之前必须先有接缝）：`ui/theme/ContinuousShapes.kt`、`ui/navbar/FloatingNavBar.kt`、
+`ui/components/GlassTopBar.kt`、`PosterBackdrop.kt`、`HomeHeroBackdrop.kt`、`HeroSpotlight.kt`。
+其中 `ContinuousShapes.kt` 的 6 个 `ContinuousRoundedRectangle` 正好对应上游 `PlatformExpressive` 里的
+`cookieCornerShape` / `appBadgeShape` —— 说明上游也是把"连续圆角"放进平台接缝的，命名可以直接对齐。
+
+### 9.2 Compose 版本与 compileSdk 的硬约束
+
+- `compose.components.resources:1.13.0` 会带进 `androidx.compose.*:1.13.0` 稳定版，
+  它要求 **compileSdk ≥ 37.1**；本机只装了 `android-37.0`，CI 也在 37.0。
+- 处理：`app/build.gradle.kts` 里 `configurations.configureEach { resolutionStrategy.eachDependency { ... } }`
+  只针对被顶到 `1.13.0` 的 `androidx.compose.{ui,foundation,animation,runtime}` 钉回
+  `1.13.0-alpha01`（BOM 值，见 `libs.versions.toml` 的 `composeAndroidPin`）。
+  **不要**对 `androidx.compose.material*` 一起钉 —— `material-icons-extended` 早已停更，没有 alpha 版本，会解析失败。
+- 更干净的长期解法：升级 compileSdk 到 37.1 并把整段钉版删掉。等 37.1 平台可用再做。
+- `:ui` 的 Compose 依赖**按目标分别声明**（`androidMain` 用 `libs.androidx.compose.*`，`jvmMain` 用 `compose.*`），
+  而不是共用 `compose.*` 访问器 —— 否则 CMP 的 `-desktop` 与 androidx 的版本会互相拉扯。
+  两者包名都是 `androidx.compose.*`，共享源码不需要任何条件编译。
+- `values/` 下的 `colors.xml` / `dimens.xml` / `ids.xml` / `styles.xml` **不能**进 composeResources（CMP 不支持这些类型）。
+
+### 9.3 已落地（本轮）
+
+- 提交 `90555888`：`:core` / `:source` / `:ui` 三个 KMP 模块骨架 + 21 类里的 10 类平台接缝
+  （`PlatformToast` / `PlatformBackHandler` / `PlatformNavigator` / `PlatformInsets` / `PlatformWindow` /
+  `PlatformLifecycle` / `PlatformClipboard` / `PlatformGraphics` / `PlatformMetrics` / `PlatformText`）
+  + `DanmuSource` / `DohOptions` 端口；`:app` 依赖 `:ui` 并在 `App.onCreate` 调 `AndroidUiContext.install(this)`。
+- 提交 `4ac8e9ae`：`:ui` 的 composeResources（1104×3 + 437 条字符串、146 个 vector），资源类包名
+  `com.github.avbox.ui.resources`。**此时还没有任何调用点改用 `Res.*`**，属于纯增量。
+- 真机换成了 `cd57e506`（Xiaomi MI 9 / cepheus，1080×2340，density 覆盖 401，SDK 33）：
+  **可以用 `input tap/keyevent`**，无锁屏密码；`svc power stayon true` 已开。
+  验证脚本里的 `adb shell screencap -p /sdcard/x.png` 需要 `MSYS_NO_PATHCONV=1`，否则 Git Bash 会把路径改成 `F:/...`。
+
+### 9.4 下一步（按依赖顺序）
+
+1. **T4 剩余**：把要搬进 `:ui` 的 composable 文件里的 `R.string` / `R.drawable` 换成 `Res.string` / `Res.drawable`。
+   85 处 `getString(R.string.x)` 与 10 处 `@StringRes` 参数在 Activity 里，**先不动**（跟着 T5 一起处理）。
+   建议按目录分批：`theme` → `navbar` → `components` → `page`。
+2. **T3 玻璃接缝**：`PlatformGlass` + `PlatformExpressive`（连续圆角 / 加载指示器 / morph 按钮）。
+3. **T5a**：`ui/theme`（先搬 `ContinuousShapes` 之外的 8 个文件）→ `ui/navbar` → `ui/components`。
+4. T5b~T5d 与 T6 按原清单推进。
