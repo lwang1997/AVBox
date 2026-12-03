@@ -53,6 +53,9 @@ kotlin {
                 api(libs.kotlinx.coroutines.core)
                 api(libs.gson)
                 api(libs.okhttp)
+
+                // T4：Compose Resources（string / drawable 的跨平台资源系统）
+                api(compose.components.resources)
             }
         }
 
@@ -94,6 +97,13 @@ kotlin {
 // KMP 的源集 dependencies{} 不暴露 platform()，所以在这里用配置名加。
 dependencies {
     add("androidMainImplementation", platform(libs.androidx.compose.bom))
+}
+
+// 资源类包名固定，避免依赖 Gradle 的默认推导（默认会带模块名，重构时容易漂移）
+compose.resources {
+    publicResClass = true
+    packageOfResClass = "com.github.avbox.ui.resources"
+    generateResClass = always
 }
 
 android {

@@ -44,6 +44,9 @@ media3FfmpegDecoder = "1.9.0+1"
 androidxAnnotation = "1.11.0"
 quickjsWrapper = "3.2.3"
 composeBom = "2026.09.00"
+# Android 侧 androidx compose 的钉版：BOM 里的 compose 版本（:ui 的 CMP 资源库会带进
+# 1.13.0 稳定版，它要求 compileSdk 37.1，本机只有 37.0）
+composeAndroidPin = "1.13.0-alpha01"
 material3 = "1.5.0-alpha29"
 androidxActivityCompose = "1.13.0"
 androidxLifecycleRuntime = "2.11.0"

@@ -110,6 +110,26 @@ kotlin {
         jvmTarget.set(JvmTarget.JVM_21)
     }
 }
+// :ui 通过 org.jetbrains.compose.components:components-resources 带进 androidx.compose 1.13.0 稳定版，
+// 而它要求 compileSdk ≥ 37.1（本机只装了 37.0，CI 也只用 37）。这里把 compose 运行时族钉回 BOM 的版本，
+// 与 :app 其余部分保持同一套 API。等 compileSdk 升到 37.1 后可以整段删掉。
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        // 只钉被 components-resources 顶到 1.13.0 稳定版的那几个模块；
+        // 其余 compose 构件（如 material-icons-extended 早已停更）保持 BOM 解析，避免误伤。
+        if (requested.version == "1.13.0" &&
+            requested.group in setOf(
+                "androidx.compose.ui",
+                "androidx.compose.foundation",
+                "androidx.compose.animation",
+                "androidx.compose.runtime",
+            )
+        ) {
+            useVersion(libs.versions.composeAndroidPin.get())
+        }
+    }
+}
+
 ksp {
     arg("room.schemaLocation", "$projectDir/schemas")
 }
