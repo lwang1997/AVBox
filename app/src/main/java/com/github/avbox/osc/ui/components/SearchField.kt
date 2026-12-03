@@ -35,7 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.theme.cardContainer
-import com.kyant.capsule.ContinuousCapsule
+import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.theme.ContinuousCapsule
 
 @Composable
 fun SearchField(

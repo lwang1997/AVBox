@@ -71,8 +71,6 @@ import com.github.avbox.osc.ui.components.rememberVodCardMenuState
 import com.github.avbox.osc.ui.download.DownloadMethodDialog
 import com.github.avbox.osc.ui.theme.AppThemeState
 import com.github.avbox.osc.ui.settings.UiSettingsState
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.filter
@@ -80,6 +78,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.github.avbox.osc.ui.page.jumpToSearch
+import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
+import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 
 private const val EntrySlideDurationMs = 300
 
@@ -261,7 +262,7 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
         }
     }
 
-    val pageBackdrop = rememberLayerBackdrop(onDraw = { drawContent() })
+    val pageBackdrop = rememberPlatformLayerBackdrop(onDraw = { drawContent() })
     MaterialTheme(colorScheme = colorScheme) {
         Box(
             modifier = Modifier
@@ -271,7 +272,7 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
         ) {
             if (flatHero) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.fillMaxSize().layerBackdrop(pageBackdrop)) {
+                    Box(modifier = Modifier.fillMaxSize().platformLayerBackdrop(pageBackdrop)) {
                         val info = vm.vodInfo
                         if (info != null) {
                             DetailHeroPoster(

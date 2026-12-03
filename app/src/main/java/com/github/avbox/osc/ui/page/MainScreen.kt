@@ -86,9 +86,9 @@ import com.github.avbox.osc.boot.BootGuard
 import com.github.avbox.osc.util.HomeSettings
 import com.github.avbox.osc.util.update.InstallResult
 import com.github.avbox.osc.util.update.UpdateManager
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.launch
+import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
+import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 
 private enum class AppTab(@StringRes val labelRes: Int, @DrawableRes val icon: Int) {
     HOME(R.string.tab_home, R.drawable.ic_tab_home),
@@ -225,7 +225,7 @@ private fun MainContent() {
         remember(liquidBackdropBgColor) {
             { drawRect(liquidBackdropBgColor); drawContent() }
         }
-    val liquidBackdrop = rememberLayerBackdrop(onDraw = liquidBackdropOnDraw)
+    val liquidBackdrop = rememberPlatformLayerBackdrop(onDraw = liquidBackdropOnDraw)
     val pauseGlassRecording: () -> Boolean = remember(pagerState, sheetHost) {
         { pagerState.isScrollInProgress || sheetHost.request != null }
     }
@@ -325,7 +325,7 @@ private fun MainContent() {
                         .fillMaxSize()
                         .then(
                             if (liquidGlassEnabled) {
-                                Modifier.layerBackdrop(liquidBackdrop, liquidBackdropBounds, pauseGlassRecording)
+                                Modifier.platformLayerBackdrop(liquidBackdrop, liquidBackdropBounds, pauseGlassRecording)
                             } else {
                                 Modifier
                             }

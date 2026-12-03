@@ -51,8 +51,9 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.theme.LiquidGlassState
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
+import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +88,7 @@ fun AppTopBarScaffold(
     val glassOnDraw: ContentDrawScope.() -> Unit = remember {
         { drawRect(glassColor); drawContent() }
     }
-    val glassBackdrop = rememberLayerBackdrop(onDraw = glassOnDraw)
+    val glassBackdrop = rememberPlatformLayerBackdrop(onDraw = glassOnDraw)
     val pauseGlassRecording = LocalTopBarGlassPauseRecording.current
     Scaffold(
         modifier = modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
@@ -134,7 +135,7 @@ fun AppTopBarScaffold(
                     .fillMaxSize()
                     .then(
                         if (glassEnabled) {
-                            Modifier.layerBackdrop(glassBackdrop, glassBounds, pauseGlassRecording)
+                            Modifier.platformLayerBackdrop(glassBackdrop, glassBounds, pauseGlassRecording)
                         } else {
                             Modifier
                         }

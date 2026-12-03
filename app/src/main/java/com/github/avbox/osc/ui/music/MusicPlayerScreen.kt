@@ -94,13 +94,14 @@ import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.components.glassTopBarSurface
 import com.github.avbox.osc.ui.player.PlayerTipState
 import com.github.avbox.osc.ui.theme.AppThemeState
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.sin
+import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
+import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 
 @Composable
 fun MusicPlayerScreen(
@@ -125,9 +126,9 @@ fun MusicPlayerScreen(
     } ?: MaterialTheme.colorScheme
 
     MaterialTheme(colorScheme = colorScheme) {
-        val backdrop = rememberLayerBackdrop(onDraw = { drawContent() })
+        val backdrop = rememberPlatformLayerBackdrop(onDraw = { drawContent() })
         Box(modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
-            Box(modifier = Modifier.fillMaxSize().layerBackdrop(backdrop)) {
+            Box(modifier = Modifier.fillMaxSize().platformLayerBackdrop(backdrop)) {
                 PosterBackdrop(state.artwork)
             }
 

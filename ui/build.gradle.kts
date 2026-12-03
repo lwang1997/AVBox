@@ -87,6 +87,10 @@ kotlin {
             implementation(libs.androidx.activity.compose)
             implementation(libs.androidx.lifecycle.runtime.compose)
             implementation(libs.androidx.lifecycle.viewmodel.compose)
+
+            // 玻璃：RenderEffect 采样 + 连续圆角只在 Android 侧存在（桌面端由 jvmMain 近似实现）
+            implementation(project(":libs:backdrop"))
+            implementation(libs.capsule)
         }
 
         jvmTest.kotlin.srcDir("src/jvmTest/kotlin")

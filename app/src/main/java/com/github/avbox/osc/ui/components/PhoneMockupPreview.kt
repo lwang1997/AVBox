@@ -30,7 +30,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.theme.cardContainer
-import com.kyant.capsule.ContinuousRoundedRectangle
+import com.github.avbox.osc.ui.platform.continuousRoundedShape
 
 private val MockupScaleBase = 480.dp
 
@@ -62,7 +62,7 @@ private val MockupPadding = 10.dp
 
 private val MockupCorner = 26.dp
 
-private val MockupShape = ContinuousRoundedRectangle(MockupCorner)
+private val MockupShape = continuousRoundedShape(MockupCorner)
 
 private val SourcePillWidth = 70.dp
 

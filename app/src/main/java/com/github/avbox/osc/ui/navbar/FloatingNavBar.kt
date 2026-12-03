@@ -57,24 +57,21 @@ import androidx.compose.ui.util.fastCoerceIn
 import androidx.compose.ui.util.fastRoundToInt
 import androidx.compose.ui.util.lerp
 import com.github.avbox.osc.ui.theme.LiquidGlassConfig
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberCombinedBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.InnerShadow
-import com.kyant.backdrop.shadow.Shadow
-import com.kyant.capsule.ContinuousCapsule
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sign
+import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
+import com.github.avbox.osc.ui.platform.rememberPlatformCombinedBackdrop
+import com.github.avbox.osc.ui.platform.platformLayerBackdrop
+import com.github.avbox.osc.ui.platform.platformDrawBackdrop
+import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.platform.GlassHighlight
+import com.github.avbox.osc.ui.platform.GlassShadow
+import com.github.avbox.osc.ui.platform.GlassInnerShadow
+import com.github.avbox.osc.ui.theme.ContinuousCapsule
 
 enum class NavAxis { Horizontal, Vertical }
 
@@ -126,7 +123,7 @@ private fun NavContainer(
 @Composable
 fun FloatingNavBar(
     modifier: Modifier = Modifier,
-    backdrop: Backdrop,
+    backdrop: GlassBackdrop,
     axis: NavAxis,
     selectedTabIndex: () -> Int,
     onTabSelected: (Int) -> Unit,
@@ -149,7 +146,7 @@ fun FloatingNavBar(
         alpha = if (isBlurEnabled) 0.4f * config.containerAlphaScale else 1f
     )
 
-    val tabsBackdrop = rememberLayerBackdrop()
+    val tabsBackdrop = rememberPlatformLayerBackdrop()
     val density = LocalDensity.current
     val isLtr = LocalLayoutDirection.current == LayoutDirection.Ltr
     val animationScope = rememberCoroutineScope()
@@ -293,7 +290,7 @@ fun FloatingNavBar(
                     indication = null,
                     onClick = {}
                 )
-                .drawBackdrop(
+                .platformDrawBackdrop(
                     backdrop = backdrop,
                     shape = { ContinuousCapsule },
                     effects = {
@@ -312,12 +309,10 @@ fun FloatingNavBar(
                         }
                     },
                     highlight = {
-                        Highlight.Default.copy(alpha = if (isBlurEnabled) 1f else 0f)
+                        GlassHighlight.Default.copy(alpha = if (isBlurEnabled) 1f else 0f)
                     },
                     shadow = {
-                        Shadow.Default.copy(
-                            color = Color.Black.copy(if (isLightTheme) 0.1f else 0.2f)
-                        )
+                        GlassShadow(color = Color.Black.copy(if (isLightTheme) 0.1f else 0.2f))
                     },
                     layerBlock = {
                         if (isBlurEnabled) {
@@ -372,9 +367,9 @@ fun FloatingNavBar(
                 modifier = Modifier
                     .clearAndSetSemantics {}
                     .alpha(0f)
-                    .layerBackdrop(tabsBackdrop)
+                    .platformLayerBackdrop(tabsBackdrop)
                     .graphicsLayer { setMainAxisTranslation(axis, panelOffset) }
-                    .drawBackdrop(
+                    .platformDrawBackdrop(
                         backdrop = backdrop,
                         shape = { ContinuousCapsule },
                         effects = {
@@ -394,7 +389,7 @@ fun FloatingNavBar(
                         },
                         highlight = {
                             val progress = dampedDragAnimation.pressProgress
-                            Highlight.Default.copy(alpha = if (isBlurEnabled) progress else 0f)
+                            GlassHighlight.Default.copy(alpha = if (isBlurEnabled) progress else 0f)
                         },
                         onDrawSurface = { drawRect(containerColor) }
                     )
@@ -445,8 +440,8 @@ fun FloatingNavBar(
                 }
                 .then(interactiveHighlight?.gestureModifier ?: Modifier)
                 .then(dampedDragAnimation.modifier)
-                .drawBackdrop(
-                    backdrop = rememberCombinedBackdrop(backdrop, tabsBackdrop),
+                .platformDrawBackdrop(
+                    backdrop = rememberPlatformCombinedBackdrop(backdrop, tabsBackdrop),
                     shape = { ContinuousCapsule },
                     effects = {
                         if (isBlurEnabled) {
@@ -456,15 +451,15 @@ fun FloatingNavBar(
                     },
                     highlight = {
                         val progress = dampedDragAnimation.pressProgress
-                        Highlight.Default.copy(alpha = if (isBlurEnabled) progress else 0f)
+                        GlassHighlight.Default.copy(alpha = if (isBlurEnabled) progress else 0f)
                     },
                     shadow = {
                         val progress = dampedDragAnimation.pressProgress
-                        Shadow(alpha = if (isBlurEnabled) progress else 0f)
+                        GlassShadow(alpha = if (isBlurEnabled) progress else 0f)
                     },
                     innerShadow = {
                         val progress = dampedDragAnimation.pressProgress
-                        InnerShadow(
+                        GlassInnerShadow(
                             radius = 8f.dp * progress,
                             alpha = if (isBlurEnabled) progress else 0f
                         )

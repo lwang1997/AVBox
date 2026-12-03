@@ -121,8 +121,8 @@ import com.github.avbox.osc.ui.page.jumpToSearch
 import com.github.avbox.osc.ui.theme.AppThemeState
 import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.util.HomeSettings
-import com.kyant.capsule.ContinuousCapsule
 import kotlin.math.roundToInt
+import com.github.avbox.osc.ui.theme.ContinuousCapsule
 
 private val HomeSourceCapsuleMaxWidth = 240.dp
 

@@ -1,6 +1,5 @@
 package com.github.avbox.osc.ui.components
 
-import android.os.Build
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
@@ -18,18 +17,16 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.navbar.InteractiveHighlight
 import com.github.avbox.osc.ui.theme.LiquidGlassState
-import com.kyant.backdrop.Backdrop
-import com.kyant.backdrop.backdrops.LayerBackdrop
-import com.kyant.backdrop.backdrops.emptyBackdrop
-import com.kyant.backdrop.drawBackdrop
-import com.kyant.backdrop.effects.blur
-import com.kyant.backdrop.effects.colorControls
-import com.kyant.backdrop.effects.lens
-import com.kyant.backdrop.highlight.Highlight
-import com.kyant.backdrop.shadow.Shadow
 import kotlin.math.min
+import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.platform.PlatformGraphics
+import com.github.avbox.osc.ui.platform.isPlatformGlassSupported
+import com.github.avbox.osc.ui.platform.platformDrawBackdrop
+import com.github.avbox.osc.ui.platform.emptyGlassBackdrop
+import com.github.avbox.osc.ui.platform.GlassHighlight
+import com.github.avbox.osc.ui.platform.GlassShadow
 
-internal val LocalTopBarGlassBackdrop = compositionLocalOf<LayerBackdrop?> { null }
+internal val LocalTopBarGlassBackdrop = compositionLocalOf<GlassBackdrop?> { null }
 
 internal val LocalTopBarGlassPauseRecording = compositionLocalOf { { false } }
 
@@ -45,11 +42,11 @@ fun Modifier.glassSurface(
     shape: Shape,
     fallbackColor: Color,
     pressEffect: Boolean = true,
-): Modifier = glassSurface(emptyBackdrop(), shape, fallbackColor, pressEffect)
+): Modifier = glassSurface(emptyGlassBackdrop(), shape, fallbackColor, pressEffect)
 
 @Composable
 private fun Modifier.glassSurface(
-    backdrop: Backdrop?,
+    backdrop: GlassBackdrop?,
     shape: Shape,
     fallbackColor: Color,
     pressEffect: Boolean,
@@ -57,7 +54,7 @@ private fun Modifier.glassSurface(
     val config = LiquidGlassState.config
     val glassEnabled = backdrop != null &&
         config.controlsEnabled &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        isPlatformGlassSupported()
     if (!glassEnabled) {
         return this.clip(shape).background(fallbackColor)
     }
@@ -65,7 +62,7 @@ private fun Modifier.glassSurface(
     val density = LocalDensity.current
     val blurPx = with(density) { config.blurDp.dp.toPx() }
     val distortionPx = with(density) { config.distortionDp.dp.toPx() }
-    val supportsLens = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    val supportsLens = PlatformGraphics.isLensSupported()
     val isLightTheme = !isSystemInDarkTheme()
     val containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
         alpha = 0.4f * config.containerAlphaScale
@@ -74,7 +71,7 @@ private fun Modifier.glassSurface(
     val interactiveHighlight =
         if (pressEffect) remember(animationScope) { InteractiveHighlight(animationScope) } else null
 
-    return this.drawBackdrop(
+    return this.platformDrawBackdrop(
         backdrop = backdrop,
         shape = { shape },
         effects = {
@@ -93,9 +90,9 @@ private fun Modifier.glassSurface(
                 )
             }
         },
-        highlight = { Highlight.Default },
+        highlight = { GlassHighlight.Default },
         shadow = {
-            Shadow(
+            GlassShadow(
                 radius = 8.dp,
                 color = Color.Black.copy(if (isLightTheme) 0.1f else 0.2f),
             )

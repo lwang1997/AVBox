@@ -70,8 +70,8 @@ import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardStyle
 import com.github.avbox.osc.ui.components.cardAspectRatio
 import com.github.avbox.osc.ui.components.cardLayout
-import com.kyant.capsule.ContinuousCapsule
 import kotlinx.coroutines.flow.first
+import com.github.avbox.osc.ui.theme.ContinuousCapsule
 
 internal val HomeGridTabRowHeight = 52.dp
 

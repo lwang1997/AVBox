@@ -1,27 +1,29 @@
 package com.github.avbox.osc.ui.theme
 
-import androidx.compose.foundation.shape.CornerSize
 import androidx.compose.ui.unit.dp
-import com.kyant.capsule.ContinuousRoundedRectangle
+import com.github.avbox.osc.ui.platform.capsuleShape
+import com.github.avbox.osc.ui.platform.continuousRoundedShape
 
-internal val ContinuousSheetTop = ContinuousRoundedRectangle(
-    topStart = CornerSize(36.dp),
-    topEnd = CornerSize(36.dp),
-    bottomEnd = CornerSize(0.dp),
-    bottomStart = CornerSize(0.dp),
+internal val ContinuousCapsule = capsuleShape()
+
+internal val ContinuousSheetTop = continuousRoundedShape(
+    topStart = 36.dp,
+    topEnd = 36.dp,
+    bottomEnd = 0.dp,
+    bottomStart = 0.dp,
 )
 
-internal val ContinuousSheetStart = ContinuousRoundedRectangle(
-    topStart = CornerSize(36.dp),
-    topEnd = CornerSize(0.dp),
-    bottomEnd = CornerSize(0.dp),
-    bottomStart = CornerSize(36.dp),
+internal val ContinuousSheetStart = continuousRoundedShape(
+    topStart = 36.dp,
+    topEnd = 0.dp,
+    bottomEnd = 0.dp,
+    bottomStart = 36.dp,
 )
 
-internal val ContinuousDialog = ContinuousRoundedRectangle(32.dp)
+internal val ContinuousDialog = continuousRoundedShape(32.dp)
 
-internal val ContinuousMenuContainer = ContinuousRoundedRectangle(22.dp)
+internal val ContinuousMenuContainer = continuousRoundedShape(22.dp)
 
-internal val ContinuousMenuItem = ContinuousRoundedRectangle(18.dp)
+internal val ContinuousMenuItem = continuousRoundedShape(18.dp)
 
-internal val ContinuousPlayerPanel = ContinuousRoundedRectangle(32.dp)
+internal val ContinuousPlayerPanel = continuousRoundedShape(32.dp)

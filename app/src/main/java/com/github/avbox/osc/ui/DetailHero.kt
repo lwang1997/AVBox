@@ -102,15 +102,16 @@ import com.github.avbox.osc.ui.page.TmdbPosterStyle
 import com.github.avbox.osc.ui.theme.AppThemeState
 import com.github.avbox.osc.util.MediaBadges
 import com.github.avbox.osc.util.TmdbImages
-import com.kyant.backdrop.backdrops.layerBackdrop
-import com.kyant.backdrop.backdrops.rememberLayerBackdrop
-import com.kyant.capsule.ContinuousCapsule
 import java.util.Locale
 import kotlin.random.Random
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
+import com.github.avbox.osc.ui.platform.platformLayerBackdrop
+import com.github.avbox.osc.ui.theme.ContinuousCapsule
 
 private const val DetailTopScrimAlpha = 0.32f
 
@@ -233,7 +234,7 @@ internal fun DetailHero(
     modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
-    val glassBackdrop = rememberLayerBackdrop(onDraw = { drawContent() })
+    val glassBackdrop = rememberPlatformLayerBackdrop(onDraw = { drawContent() })
     val circleColor = MaterialTheme.colorScheme.surfaceContainerLow.copy(alpha = HeroCircleAlpha)
     val detail = rememberTmdbDetail(vm, title, altTitle, year)
     val ratingText = detail?.rating
@@ -342,7 +343,7 @@ internal fun DetailHero(
                         )
                     },
             ) {
-                Box(modifier = Modifier.fillMaxSize().layerBackdrop(glassBackdrop)) {
+                Box(modifier = Modifier.fillMaxSize().platformLayerBackdrop(glassBackdrop)) {
                     DetailHeroPoster(
                         vm = vm,
                         title = title,
