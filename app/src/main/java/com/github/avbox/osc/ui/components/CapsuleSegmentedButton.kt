@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -37,6 +38,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 enum class SegmentStyle { Connected, Track, Separated }
@@ -90,6 +92,12 @@ fun <T> CapsuleSegmentedButton(
      * 默认 false（维持旧行为：落回第一段高亮）；只有"选项之外还有第三态"的场景才该打开。
      */
     allowUnselected: Boolean = false,
+    /**
+     * 每段固定高度；`null` = 沿用 ToggleButton 自身高度（由内容撑开）。
+     * 同一页面里有两组分段控件时（一组带图标、一组纯文字）显式传同一个值，
+     * 否则带图标的那组会被 24dp 图标顶高、与纯文字组高度不等。
+     */
+    segmentHeight: Dp? = null,
 ) {
     val matchedIndex = options.indexOfFirst { it.value == selectedValue }
     val selectedIndex = when {
@@ -119,6 +127,7 @@ fun <T> CapsuleSegmentedButton(
                         style = style,
                         pressMorph = pressMorph,
                         modifier = Modifier.weight(1f),
+                        segmentHeight = segmentHeight,
                     )
                 }
             }
@@ -143,6 +152,7 @@ fun <T> CapsuleSegmentedButton(
                     containerColor = containerColor,
                     pressMorph = pressMorph,
                     modifier = Modifier.weight(1f),
+                    segmentHeight = segmentHeight,
                 )
             }
         }
@@ -165,6 +175,7 @@ fun <T> CapsuleSegmentedButton(
                 containerColor = containerColor,
                 pressMorph = pressMorph,
                 stableShape = stableShape,
+                segmentHeight = segmentHeight,
                 modifier = Modifier.weight(1f),
             )
         }
@@ -184,6 +195,7 @@ private fun <T> CapsuleToggleButton(
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     pressMorph: Boolean = false,
     stableShape: Boolean = false,
+    segmentHeight: Dp? = null,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
@@ -197,6 +209,7 @@ private fun <T> CapsuleToggleButton(
     val segmentModifier = modifier
         .semantics { role = Role.RadioButton }
         .scale(scale)
+        .then(if (segmentHeight != null) Modifier.height(segmentHeight) else Modifier)
 
     if (style == SegmentStyle.Track) {
         ToggleButton(

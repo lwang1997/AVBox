@@ -75,6 +75,9 @@ import kotlin.math.roundToInt
 
 private const val DisabledAlpha = 0.45f
 
+/** 本页所有分段控件的统一段高：「主题模式」带 24dp 图标、「效果预设」纯文字，固定同高才不会一高一矮。 */
+private val SegmentHeight = 48.dp
+
 private val PresetSeedCardSpacing = 12.dp
 
 private val PresetSeedMinCardWidth = 80.dp
@@ -358,6 +361,8 @@ private fun GlassPresetRow(
             onOptionSelected = onSelected,
             modifier = Modifier.fillMaxWidth(),
             allowUnselected = true,
+            stableShape = true,
+            segmentHeight = SegmentHeight,
         )
         Spacer(Modifier.height(8.dp))
         Text(
@@ -451,6 +456,8 @@ private fun ThemeModeRow(currentMode: Int, onModeSelected: (Int) -> Unit) {
             selectedValue = currentMode,
             onOptionSelected = onModeSelected,
             modifier = Modifier.fillMaxWidth(),
+            stableShape = true,
+            segmentHeight = SegmentHeight,
         )
     }
 }
