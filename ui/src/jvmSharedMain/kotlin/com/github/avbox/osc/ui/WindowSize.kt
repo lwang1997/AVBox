@@ -1,8 +1,8 @@
 package com.github.avbox.osc.ui
 
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalConfiguration
 import com.github.avbox.osc.bean.VodStyle
+import com.github.avbox.osc.ui.platform.screenWidthDp
 
 enum class WindowWidthClass { Compact, Medium, Expanded }
 
@@ -56,4 +56,4 @@ object WindowSize {
 
 @Composable
 fun currentWindowWidthClass(): WindowWidthClass =
-    WindowSize.classify(LocalConfiguration.current.screenWidthDp)
+    WindowSize.classify(screenWidthDp())

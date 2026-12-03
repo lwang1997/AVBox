@@ -85,6 +85,9 @@ actual fun Modifier.platformDrawBackdrop(
         }
 }
 
+// 桌面端不需要着色器：径向渐变就能画出同样的亮斑
+actual fun isPressHighlightShaderSupported(): Boolean = true
+
 actual fun capsuleShape(): Shape = CircleShape
 
 actual fun continuousRoundedShape(

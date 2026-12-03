@@ -1,6 +1,5 @@
 package com.github.avbox.osc.ui.navbar
 
-import android.os.Build
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseOut
 import androidx.compose.animation.core.spring
@@ -46,7 +45,8 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Constraints
@@ -71,12 +71,13 @@ import com.github.avbox.osc.ui.platform.GlassBackdrop
 import com.github.avbox.osc.ui.platform.GlassHighlight
 import com.github.avbox.osc.ui.platform.GlassShadow
 import com.github.avbox.osc.ui.platform.GlassInnerShadow
+import com.github.avbox.osc.ui.platform.isPressHighlightShaderSupported
 import com.github.avbox.osc.ui.theme.ContinuousCapsule
 
 enum class NavAxis { Horizontal, Vertical }
 
 data class GlassTabItem(
-    val iconRes: Int,
+    val iconRes: DrawableResource,
     val label: String
 )
 
@@ -255,7 +256,7 @@ fun FloatingNavBar(
 
         val interactiveHighlight =
             if (isBlurEnabled &&
-                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                isPressHighlightShaderSupported() &&
                 slotStridePx > 0f
             ) {
                 remember(animationScope, slotStridePx) {

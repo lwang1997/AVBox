@@ -56,8 +56,6 @@ import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -89,12 +87,17 @@ import com.github.avbox.osc.util.update.UpdateManager
 import kotlinx.coroutines.launch
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
-private enum class AppTab(@StringRes val labelRes: Int, @DrawableRes val icon: Int) {
-    HOME(R.string.tab_home, R.drawable.ic_tab_home),
-    RECORDS(R.string.tab_records, R.drawable.ic_tab_records),
-    FOLLOWING(R.string.tab_following, R.drawable.ic_tab_following),
-    SETTINGS(R.string.tab_mine, R.drawable.ic_tab_mine),
+private enum class AppTab(val labelRes: StringResource, val icon: DrawableResource) {
+    HOME(Res.string.tab_home, Res.drawable.ic_tab_home),
+    RECORDS(Res.string.tab_records, Res.drawable.ic_tab_records),
+    FOLLOWING(Res.string.tab_following, Res.drawable.ic_tab_following),
+    SETTINGS(Res.string.tab_mine, Res.drawable.ic_tab_mine),
 }
 
 @Composable
@@ -146,18 +149,18 @@ private fun BootErrorDialog(msg: String) {
     AVBoxAlertDialog(
         onDismissRequest = {},
         dismissible = false,
-        title = { Text(stringResource(R.string.config_load_failed)) },
+        title = { Text(stringResource(Res.string.config_load_failed)) },
         text = { Text(msg) },
         confirmButton = {
             val dismissThen = LocalSheetDismissThen.current
             TextButton(onClick = { dismissThen { AppBootstrap.retry() } }) {
-                Text(stringResource(R.string.common_retry))
+                Text(stringResource(Res.string.common_retry))
             }
         },
         dismissButton = {
             val dismissThen = LocalSheetDismissThen.current
             TextButton(onClick = { dismissThen { AppBootstrap.continueOffline() } }) {
-                Text(stringResource(R.string.common_cancel))
+                Text(stringResource(Res.string.common_cancel))
             }
         },
     )
@@ -267,8 +270,8 @@ private fun MainContent() {
     val glassTabs = remember(tabLabels) {
         AppTab.entries.mapIndexed { index, tab -> GlassTabItem(tab.icon, tabLabels[index]) }
     }
-    val liveActionLabel = stringResource(R.string.common_live)
-    val liveActionItem = remember(liveActionLabel) { GlassTabItem(R.drawable.ic_live_fab, liveActionLabel) }
+    val liveActionLabel = stringResource(Res.string.common_live)
+    val liveActionItem = remember(liveActionLabel) { GlassTabItem(Res.drawable.ic_live_fab, liveActionLabel) }
     val openLive: () -> Unit = remember(context) {
         { context.startActivity(Intent(context, LivePlayActivity::class.java)) }
     }

@@ -144,6 +144,9 @@ expect fun continuousRoundedShape(
 /** 四角相同的连续圆角 */
 fun continuousRoundedShape(all: Dp): Shape = continuousRoundedShape(all, all, all, all)
 
+/** 按压高光是否走 RuntimeShader（Android 13+）；false 时退化为纯色叠加 */
+expect fun isPressHighlightShaderSupported(): Boolean
+
 /** 按压高光：位置跟随手指的径向亮斑。position 拿到的是当前绘制区尺寸 */
 expect fun Modifier.pressHighlight(
     progress: () -> Float,

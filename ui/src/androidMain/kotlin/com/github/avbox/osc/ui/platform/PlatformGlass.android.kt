@@ -140,6 +140,8 @@ actual fun Modifier.platformDrawBackdrop(
     )
 }
 
+actual fun isPressHighlightShaderSupported(): Boolean = isRuntimeShaderSupported()
+
 actual fun capsuleShape(): Shape = ContinuousCapsule
 
 actual fun continuousRoundedShape(
