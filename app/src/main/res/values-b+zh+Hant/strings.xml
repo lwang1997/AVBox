@@ -1089,6 +1089,12 @@
     <string name="proxy_profile_select">設為目前</string>
     <string name="proxy_profile_refresh">更新訂閱</string>
     <string name="proxy_profile_delete">刪除</string>
+    <string name="proxy_profile_edit">編輯</string>
+    <string name="proxy_profile_saved">已儲存</string>
+    <string name="proxy_edit_title">編輯訂閱</string>
+    <string name="proxy_edit_content">設定內容</string>
+    <string name="proxy_edit_hint_url">改了位址儲存後會重新取得節點；只改名稱不會連線</string>
+    <string name="proxy_edit_hint_content">改了內容儲存後會依新內容重新解析；只改名稱不會連線</string>
     <string name="proxy_add_title">新增訂閱或連結</string>
     <string name="proxy_add_url">訂閱網址</string>
     <string name="proxy_add_name">名稱（選填）</string>

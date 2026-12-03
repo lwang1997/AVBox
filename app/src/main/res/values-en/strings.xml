@@ -1089,6 +1089,12 @@
     <string name="proxy_profile_select">Set as current</string>
     <string name="proxy_profile_refresh">Refresh subscription</string>
     <string name="proxy_profile_delete">Delete</string>
+    <string name="proxy_profile_edit">Edit</string>
+    <string name="proxy_profile_saved">Saved</string>
+    <string name="proxy_edit_title">Edit subscription</string>
+    <string name="proxy_edit_content">Config content</string>
+    <string name="proxy_edit_hint_url">Saving a new URL fetches the nodes again; renaming alone stays offline</string>
+    <string name="proxy_edit_hint_content">Saving new content re-imports it; renaming alone stays offline</string>
     <string name="proxy_add_title">Add subscription or link</string>
     <string name="proxy_add_url">Subscription URL</string>
     <string name="proxy_add_name">Name (optional)</string>

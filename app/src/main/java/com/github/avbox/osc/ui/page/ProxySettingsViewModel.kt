@@ -157,6 +157,22 @@ class ProxySettingsViewModel : ViewModel() {
         }
     }
 
+    /** 编辑订阅：只改名字时不联网；内容变了按导入口径重新解析/拉取。 */
+    fun updateProfile(id: String, name: String, input: String) {
+        _delayState.value = ProxyDelayState()
+        viewModelScope.launch {
+            try {
+                ProxyController.updateProfile(id, name, input)
+            } catch (th: Throwable) {
+                _ui.update { it.copy(message = th.message ?: th.javaClass.simpleName) }
+            }
+        }
+    }
+
+    /** 编辑弹层预填：URL 订阅是地址，手动导入的是已存配置文本。 */
+    suspend fun profileContent(id: String): String =
+        ProxyController.profileContent(id).orEmpty()
+
     fun refreshProfile(id: String) {
         _delayState.value = ProxyDelayState()
         viewModelScope.launch {

@@ -476,6 +476,61 @@ object ProxyController {
         }
     }
 
+    /** 编辑弹层预填内容：URL 订阅返回地址，手动导入的返回已落盘的配置文本。 */
+    suspend fun profileContent(id: String): String? = withContext(Dispatchers.IO) {
+        val target = _profiles.value.firstOrNull { it.id == id } ?: return@withContext null
+        store?.readProfile(target)
+    }
+
+    /**
+     * 编辑订阅：id、排序位置不变，只改名称和/或内容。
+     * 内容没变就只改名字 —— 不发网络请求、不重建配置，避免改个错别字把当前节点顶掉；
+     * 内容变了沿用导入口径：http(s) 开头当地址重新拉取，否则当配置文本重新解析。
+     */
+    suspend fun updateProfile(id: String, name: String, input: String): ProxyProfile =
+        withContext(Dispatchers.IO) {
+            if (!initialized) throw IllegalStateException("proxy not initialized")
+            val target = _profiles.value.firstOrNull { it.id == id }
+                ?: throw IllegalArgumentException("profile not found")
+            val currentStore = store ?: throw IllegalStateException("store missing")
+            val text = input.trim()
+            val newName = name.trim().ifBlank { target.name }
+            val unchanged = text.isEmpty() ||
+                text == target.sourceUrl ||
+                text == currentStore.readProfile(target)?.trim()
+            _busy.value = true
+            try {
+                if (unchanged) {
+                    if (newName == target.name) return@withContext target
+                    val renamed = target.copy(name = newName)
+                    _profiles.value = _profiles.value.map { if (it.id == id) renamed else it }
+                    persist()
+                    return@withContext renamed
+                }
+                val url = text.takeIf {
+                    it.startsWith("http://", true) || it.startsWith("https://", true)
+                }
+                val fetch = url?.let { SubscriptionFetcher.fetch(it) }
+                val imported = ProfileImporter.normalize(fetch?.text ?: text)
+                currentStore.clearProviders()
+                val updated = target.copy(
+                    name = newName,
+                    kind = imported.kind,
+                    sourceUrl = url,
+                    fileName = currentStore.writeProfile(target.id, imported.yaml),
+                    updatedAt = System.currentTimeMillis(),
+                    userInfo = fetch?.userInfo,
+                    nodeCount = imported.nodeCount,
+                )
+                _profiles.value = _profiles.value.map { if (it.id == id) updated else it }
+                persist()
+                afterProfileChanged(updated)
+                updated
+            } finally {
+                _busy.value = false
+            }
+        }
+
     fun deleteProfile(id: String) {
         val target = _profiles.value.firstOrNull { it.id == id } ?: return
         store?.deleteProfile(target)

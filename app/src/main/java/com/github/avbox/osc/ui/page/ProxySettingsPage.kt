@@ -93,6 +93,7 @@ fun ProxySettingsScreen(
     val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
     var actionsProfile by remember { mutableStateOf<ProxyProfile?>(null) }
+    var editTarget by remember { mutableStateOf<ProxyProfile?>(null) }
     var deleteTarget by remember { mutableStateOf<ProxyProfile?>(null) }
     var showGroups by remember { mutableStateOf(false) }
     var showNodes by remember { mutableStateOf(false) }
@@ -362,10 +363,30 @@ fun ProxySettingsScreen(
             active = profile.id == ui.activeProfileId,
             onDismiss = { actionsProfile = null },
             onSelect = { vm.setActiveProfile(profile.id) },
+            onEdit = {
+                actionsProfile = null
+                editTarget = profile
+            },
             onRefresh = { vm.refreshProfile(profile.id) },
             onDelete = {
                 actionsProfile = null
                 deleteTarget = profile
+            },
+        )
+    }
+
+    editTarget?.let { profile ->
+        EditProfileSheet(
+            profile = profile,
+            loadContent = vm::profileContent,
+            onDismiss = { editTarget = null },
+            onConfirm = { name, input, contentChanged ->
+                vm.updateProfile(profile.id, name, input)
+                Toast.makeText(
+                    context,
+                    if (contentChanged) R.string.proxy_importing else R.string.proxy_profile_saved,
+                    Toast.LENGTH_SHORT,
+                ).show()
             },
         )
     }
@@ -656,6 +677,8 @@ private data class ProxySheetAction(
     @DrawableRes val iconRes: Int,
     @StringRes val titleRes: Int,
     val destructive: Boolean = false,
+    /** 会接着打开另一个弹层时置 true：等本层收完再执行，否则新弹层会被单槽宿主顶掉。 */
+    val deferDismiss: Boolean = false,
     val onClick: () -> Unit,
 )
 
@@ -665,6 +688,7 @@ private fun ProfileActionsSheet(
     active: Boolean,
     onDismiss: () -> Unit,
     onSelect: () -> Unit,
+    onEdit: () -> Unit,
     onRefresh: () -> Unit,
     onDelete: () -> Unit,
 ) {
@@ -672,6 +696,13 @@ private fun ProfileActionsSheet(
         if (!active) {
             add(ProxySheetAction(R.drawable.ic_check, R.string.proxy_profile_select) { onSelect() })
         }
+        add(
+            ProxySheetAction(
+                iconRes = R.drawable.ic_edit,
+                titleRes = R.string.proxy_profile_edit,
+                deferDismiss = true,
+            ) { onEdit() },
+        )
         if (!profile.sourceUrl.isNullOrBlank()) {
             add(ProxySheetAction(R.drawable.ic_settings_sync, R.string.proxy_profile_refresh) { onRefresh() })
         }
@@ -741,7 +772,7 @@ private fun ProxyActionRow(action: ProxySheetAction) {
             .fillMaxWidth()
             .heightIn(min = 60.dp)
             .clickable {
-                if (action.destructive) {
+                if (action.destructive || action.deferDismiss) {
                     dismissThen { action.onClick() }
                 } else {
                     action.onClick()
@@ -973,9 +1004,83 @@ private fun AddProfileSheet(
     onDismiss: () -> Unit,
     onConfirm: () -> Unit,
 ) {
+    ProfileFormSheet(
+        title = stringResource(R.string.proxy_add_title),
+        url = url,
+        name = name,
+        urlLabel = stringResource(R.string.proxy_add_url),
+        hint = stringResource(R.string.proxy_add_hint),
+        confirmLabel = stringResource(R.string.proxy_confirm_add),
+        confirmEnabled = url.isNotBlank(),
+        onUrlChange = onUrlChange,
+        onNameChange = onNameChange,
+        onDismiss = onDismiss,
+        onConfirm = onConfirm,
+    )
+}
+
+/**
+ * 编辑已有订阅：名称与内容一次改完。
+ * 内容预填当前值（URL 订阅给地址，手动导入给落盘配置），确认时回调告知内容是否真的改过，
+ * 没改就只改名字——不联网、不重建配置。
+ */
+@Composable
+private fun EditProfileSheet(
+    profile: ProxyProfile,
+    loadContent: suspend (String) -> String,
+    onDismiss: () -> Unit,
+    onConfirm: (name: String, input: String, contentChanged: Boolean) -> Unit,
+) {
+    val fromUrl = !profile.sourceUrl.isNullOrBlank()
+    var input by remember(profile.id) { mutableStateOf(profile.sourceUrl.orEmpty()) }
+    var original by remember(profile.id) { mutableStateOf(profile.sourceUrl.orEmpty()) }
+    var name by remember(profile.id) { mutableStateOf(profile.name) }
+    var loading by remember(profile.id) { mutableStateOf(!fromUrl) }
+
+    LaunchedEffect(profile.id) {
+        if (fromUrl) return@LaunchedEffect
+        val text = loadContent(profile.id)
+        input = text
+        original = text
+        loading = false
+    }
+
+    ProfileFormSheet(
+        title = stringResource(R.string.proxy_edit_title),
+        url = input,
+        name = name,
+        urlLabel = stringResource(
+            if (fromUrl) R.string.proxy_add_url else R.string.proxy_edit_content,
+        ),
+        hint = stringResource(
+            if (fromUrl) R.string.proxy_edit_hint_url else R.string.proxy_edit_hint_content,
+        ),
+        confirmLabel = stringResource(R.string.common_save),
+        confirmEnabled = !loading && input.isNotBlank(),
+        onUrlChange = { input = it },
+        onNameChange = { name = it },
+        onDismiss = onDismiss,
+        onConfirm = { onConfirm(name, input, input.trim() != original.trim()) },
+    )
+}
+
+@Composable
+private fun ProfileFormSheet(
+    title: String,
+    url: String,
+    name: String,
+    urlLabel: String,
+    hint: String,
+    confirmLabel: String,
+    confirmEnabled: Boolean,
+    onUrlChange: (String) -> Unit,
+    onNameChange: (String) -> Unit,
+    onDismiss: () -> Unit,
+    onConfirm: () -> Unit,
+) {
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.proxy_add_title),
+        title = title,
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         val dismiss = LocalSheetDismiss.current
@@ -990,7 +1095,7 @@ private fun AddProfileSheet(
                 value = url,
                 onValueChange = onUrlChange,
                 modifier = Modifier.fillMaxWidth(),
-                label = { Text(stringResource(R.string.proxy_add_url)) },
+                label = { Text(urlLabel) },
                 minLines = 3,
                 maxLines = 8,
                 shape = SheetFieldShape,
@@ -1004,7 +1109,7 @@ private fun AddProfileSheet(
                 shape = SheetFieldShape,
             )
             Text(
-                text = stringResource(R.string.proxy_add_hint),
+                text = hint,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -1022,10 +1127,10 @@ private fun AddProfileSheet(
                         onConfirm()
                         dismiss()
                     },
-                    enabled = url.isNotBlank(),
+                    enabled = confirmEnabled,
                     shape = RoundedCornerShape(50),
                 ) {
-                    Text(stringResource(R.string.proxy_confirm_add))
+                    Text(confirmLabel)
                 }
             }
         }

@@ -388,6 +388,12 @@
     <string name="proxy_profile_select">設為目前</string>
     <string name="proxy_profile_refresh">更新訂閱</string>
     <string name="proxy_profile_delete">刪除</string>
+    <string name="proxy_profile_edit">編輯</string>
+    <string name="proxy_profile_saved">已儲存</string>
+    <string name="proxy_edit_title">編輯訂閱</string>
+    <string name="proxy_edit_content">設定內容</string>
+    <string name="proxy_edit_hint_url">改咗網址儲存後會重新攞節點；淨係改名唔會上網</string>
+    <string name="proxy_edit_hint_content">改咗內容儲存後會按新內容重新解析；淨係改名唔會上網</string>
     <string name="proxy_add_title">加訂閱或連結</string>
     <string name="proxy_add_url">訂閱網址</string>
     <string name="proxy_add_name">名稱（可選）</string>
