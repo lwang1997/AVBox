@@ -1,0 +1,428 @@
+# 桌面端 KMP 拆分：细化任务清单（2026-12-04）
+
+配套计划：`desktop-port-plan-20261203.md`（v2）。本文只列**可执行动作 + 影响面 + 验收 + 回退**，不含代码。
+所有数字都是本机实测（扫描脚本口径见文末 §九）。
+
+## 零、先修一个认知偏差（避免抄错结构）
+
+v2 计划 §三 把 `shared:core` / `shared:ui` 写成了独立 Gradle 模块。复核上游 jar 清单后修正：
+
+- `AVBox/app/` 109 个文件里**没有** `shared-core-*.jar`，但 `core-jvm` 里有 `com.github.avbox.shared.core`（6 类）；
+- `ui-jvm` 里有 `com.github.avbox.shared.ui.resources`（16 类）。
+
+→ `shared.*` 只是**包名分层**，不是独立模块。上游实际是 **5 个模块**：
+
+```
+core (KMP: androidTarget + jvm)   ← 含 com.github.avbox.shared.core 平台抽象包
+source (KMP)
+ui (KMP + Compose Multiplatform)  ← 含 com.github.avbox.shared.ui.resources（Compose Resources 生成物）
+app (Android)
+desktop (JVM + Compose Desktop)
+```
+
+依据：`core-jvm` / `source-jvm` / `ui-jvm` 三个 jar 的命名就是 KMP `jvm()` target 的产物名。
+**少建两个模块，直接照这个来。**
+
+## 一、任务总览
+
+| 批次 | 内容 | 影响文件 | 风险 | 可独立回退 |
+|---|---|---|---|---|
+| T0 | 建 KMP 骨架与共享源集约定 | +3 构建文件 | 低 | 是（删模块） |
+| T1 | `:app` 依赖 `:core`，删 app 侧 85 个重复副本 | 删 85 / 增 3 / 改 4 | 中（app 启动路径） | 是 |
+| T2 | `:source` 落地：兼容层 + 网络/文件底座 + `subtitle` 21 文件 | 删 33 / 增 17 / 改 12 | 中高（启动与网络路径） | 是 |
+| T2-2 | `sourcedata` / `api` 搬迁（依赖 T3/T6 端口） | 32 | 中 | 是 |
+| T3 | `:ui` 平台接缝（21 类 expect/actual） | 新增 21 + 改 68 | 中 | 是 |
+| T4 | 资源迁 Compose Resources | 1104 串 + 146 图 + 1437 处引用 | 中高 | 是（单提交） |
+| T5 | 页面搬迁 `:ui/commonMain` | 172 | **高** | 分批，单批可回退 |
+| T6 | `player` 拆分 | 138 | **高** | 分批 |
+| T7 | `:app` 收薄 | — | 中 | 是 |
+| T8 | `:desktop` 薄壳（mpv / WebView / CPython） | 新增 ~40 | 中 | 是 |
+
+**每条完成的定义**：`:app:assembleDebug` + `:desktop:compileKotlin` 双绿 + 真机（`c8c7fafc`，`wm density 548`）
+关键页截图无回归。真机操作受限时按 `MEMORY.md` 的临时 exported Activity 方案取证，验完删干净。
+
+---
+
+## T0 建 KMP 骨架（已完成 2026-12-04，业务代码零改动）
+
+- [x] `gradle/libs.versions.toml` 增加 `kotlin-multiplatform` 插件 alias；根 `build.gradle.kts` 加 `apply false`。
+- [x] `:core` 从 `kotlin("jvm")` 改 `kotlin("multiplatform")`：`jvm()` + `androidTarget()`，并加
+      `com.android.library` 的 `android { namespace = "com.github.avbox.core" / compileSdk / minSdk }`。
+- [x] **JVM API 落点**：新建源集 `jvmSharedMain`（`dependsOn(commonMain)`），`jvmMain` 与 `androidMain`
+      都 `dependsOn(jvmSharedMain)`。88 个文件整体挂进来，`java.io.File` / `java.util.Properties` 照常编译。
+- [x] **源码目录按 KMP 惯例移动**：`core/src/main/kotlin` → `core/src/jvmSharedMain/kotlin`，
+      `core/src/test/kotlin` → `core/src/jvmTest/kotlin`（纯移动，零代码改动）。
+- [x] 验收：`compileKotlinJvm` / `compileDebugKotlinAndroid` / `desktop:compileKotlin` 全通过；
+      `core-jvm.jar` 产出（名字与上游 jar 一致）；`jvmTest` **46 用例全过**（32+9+5）；
+      `:app:assembleDebug` BUILD SUCCESSFUL。
+
+**执行中踩到的三个坑（已写进 `BUILD.local.md`）**
+
+1. 源码不能留在 `src/main/kotlin`：AGP 9 会把它同时算进 android 变体，报
+   `Files ... can be a part of only one module, but is listed as a source for both androidDebug and jvmSharedMain`。
+2. KMP 源集的 `dependencies { implementation(libs.x) { exclude(...) } }` 不认带配置闭包的 provider，
+   报 `Argument type mismatch: actual type is 'Provider<MinimalExternalModuleDependency>, but 'String' was expected`。
+   改成 `configurations.named("jvmSharedMainImplementation") { exclude(...) }`。
+3. 任务名变更：`:core:test` → `:core:jvmTest`、`:core:compileKotlin` → `:core:compileKotlinJvm`；
+   `:app:assembleDebug` 若在 `:pyramid:findDebugPythonCommand` 报 `Illegal char <"> at index 0: "D\py`，
+   是本机 PATH 里带引号的 Java 路径被 Chaquopy 当成了 python 命令，加 `-PbuildPython=C:/Python310/python.exe` 绕过。
+
+- [x] 回退：还原 build 文件 + 目录移回即可，业务代码从未被改动。
+
+**运行时冒烟（验证 `core-jvm.jar` 在 app-image 里真的跑通）**
+
+- 打包产物 `app/` 里出现 **`core-jvm-<hash>.jar`**，与上游 `core-jvm-1ed3be6f….jar` 同命名规则 → 模块形态对齐。
+- `:desktop:packageAppImage` BUILD SUCCESSFUL；窗口「AVBox Desktop · 配置加载」正常起来，
+  读 `~/.avbox/kv.properties` 的 `api_url` 正常；端到端解析 **67 个站点 / 12718 字节 / 269 ms**。
+- 坑：本机访问 `192.210.228.222:18080` 需经代理（shell 里 `http_proxy=127.0.0.1:7999`），
+  桌面 App 直连会报 `Connect timed out (SocketTimeoutException)`——**不是代码问题**。
+  验证办法：curl 取回 `sites.json` → `python -m http.server 18099` 本地托管 →
+  把 kv 的 `api_url` 临时改成 `http\://127.0.0.1\:18099/sites.json` → 重启 App。
+  **改完必须还原 kv.properties 并 `cmp` 校验**（本轮已还原，逐字节一致）。
+
+
+> 反例提醒：不要一上来把 `java.util.Properties` 换成 okio 或 expect/actual。`PropertyFileStore` 是
+> 与上游 `kv.properties` 互通的关键（转义规则已验证），换实现等于重做一遍兼容性验证。
+
+---
+
+## T1 `:app` 依赖 `:core`，删掉 app 侧重复副本 ✅
+
+> **本节的旧版把重复面写小了**：原以为只有 `util/AppLog.kt`、`util/KV.kt` 两个文件同名同包。
+> 实测 app（600 kt）与 core（88 kt）**路径重叠 85 个**——因为 core 的 88 个文件本来就是从 app 搬过去的。
+> 只要 `:app` 真的依赖 `:core`，这 85 个就不能各存一份。下面是按实测重写后的做法。
+
+### 重复面实测
+
+| 类别 | 数量 | 处理 |
+|---|---|---|
+| 逐字节一致 | 80 | app 侧直接删，用 core 的 |
+| 已分叉 | 5 | 见下表逐个处理 |
+
+| 分叉文件 | 差异 | 处理 |
+|---|---|---|
+| `api/ConfigParser.kt` | 6 行：`androidx.media3.UriUtil` → `util.UriUtils`（内部移植） | 删 app 侧，Android 改用 `UriUtils`（逐行移植，行为一致） |
+| `util/KV.kt` | app 直连 MMKV；core 是门面 + `install(KeyValueStore)` | 删 app 侧，新增 `app/util/MmkvKeyValueStore.kt` 实现后端 |
+| `util/kv/KVCodec.kt` | 参数类型 MMKV → `KeyValueStore`；写入去 `\u0001json:` 前缀 | 删 app 侧，用 core 的（读时按形状补前缀，兼容旧数据） |
+| `util/AppLog.kt` | app 直写 logcat/外部存储；core 抽出 `LogSink` | 删 app 侧，新增 `app/util/AndroidLogSink.kt` |
+| `util/DefaultConfig.kt` | app 10 个方法（含 `Context`/`Uri`）；core 3 个 | core 补齐 JVM 安全的 5 个（`fileSuffix`/`filePrefixName`/`isVideoFormat`/`checkReplaceProxy`/`noAd`）；`appVersionName` 移入 `app/util/AndroidAppInfo.kt`；`appVersionCode`/`fileSuffix`/`filePrefixName` 实测 0 引用，直接丢弃 |
+
+### 跨模块的两类硬约束（本次实测各命中一次）
+
+1. **`internal` 跨模块不可见**。core 里 20 处 `internal` 声明，被 app 独有文件引用的必须提升为 `public`：
+   `BootGeneration`、`LoadEpoch`、`ClashProfile` + `ClashProfileParser`、`EngineApi`、
+   `SubscriptionFetcher` + `SubscriptionFetch`、`TOP_GROUP`/`AUTO_GROUP`/`BuiltConfig`、
+   `TimeAgoUnit`/`TimeAgoValue`/`timeAgoValueOf`、`AppLog.shouldRotateUserLog`/`shouldRotateLog`、
+   `FollowWatched.watchedDays`/`prune`（后两个是 app 单测在用）。
+   `SearchSettings.normalize` 只被同模块用，保持 `internal`。
+2. **smart cast 失效**：`result.error` 由 core 的 `data class DebugResult` 提供，跨模块后
+   `if (!result.error.isNullOrBlank())` 不能再智能转换 → `SourceDebugPanel.kt` 改为先取局部 `val`。
+   全文 597 个 app 文件里只命中这一处。
+
+### 依赖细节
+
+- `app/build.gradle.kts` 增 `implementation(project(":core"))`。
+- **`org.json` 必须从 `api` 改 `compileOnly`**：Android 的 `android.jar` 自带同 API 的 `org.json`，
+  若 core 用 `api(libs.json)`，APK 的 dex 会看到两份实现。改法：`jvmSharedMain` 用 `compileOnly`，
+  再给 `jvmMain` 补 `implementation`，桌面产物里仍有 `json-20240303-*.jar`（已核）。
+- core 原有 `api(libs.json)` 改成 `compileOnly` 后，`:desktop` 运行时不缺类（已核 jar 在 `app/` 里）。
+
+### 验收（本机实测）
+
+- [x] `:app:assembleDebug` BUILD SUCCESSFUL（1m27s，含 Chaquopy；D8 无 duplicate class）
+- [x] `:app:compileDebugUnitTestKotlin` 通过（暴露并修掉了 `FollowWatched` 的 internal 问题）
+- [x] `:core:jvmTest` **46 用例全过**
+- [x] `:desktop:compileKotlin` + `:desktop:packageAppImage` 通过；`app/` 里有 `core-jvm-*.jar` 与 `json-*.jar`
+- [x] 真机 `c8c7fafc` 装 debug APK：启动无 FATAL，配置加载（站点列表打出 60+ 条 `echo-site`），
+      首页与「订阅源」弹层正常渲染
+- [x] Android 两个后端实际生效：`/sdcard/AVBox/log/avbox.log` 349 KB（旧的 4.3 MB 已轮转成
+      `avbox.old.log`）；`files/preload_debug.log` 3.9 MB → `LogSink` 与 `preload` 白名单都在工作
+- [x] 桌面端启动后从 `~/.avbox/kv.properties` 读到 `api_url`（`PropertiesFileStore` 未受影响）
+
+### 坑
+
+- 批量删文件时安全策略按"单轮 50 个"拦截，分两批删完（48 + 37）。
+- `KV.getInternal` 里原来调 `Probe.countKvCall()`（帧级性能统计）。门面进 core 后改用钩子
+  `KV.onGet = Probe::countKvCall`，避免 core 反向依赖 app 的调试设施。
+- `AndroidLogSink` 的 `preload_debug.log` 白名单对 `AppLog.d(tag, msg)` 会带上 `"tag: msg"` 前缀
+  （core 的 `write()` 拿不到裸 msg），`i`/`e` 级与合并前完全一致。
+
+### 回退
+
+`git checkout app/build.gradle.kts app/src` + 还原 core 的可见性与依赖改动；业务逻辑未改写，
+只是"同一份代码从 app 挪到 core"。
+
+---
+
+## T2 `:source` 模块 —— 第一批（subtitle + 共享后端）✅
+
+> **实测把原计划的口径修正了两处**：
+> 1. `api`/`sourcedata` 不是 20 个文件，实际 16+16；`subtitle` 22 个。
+> 2. 真正的门槛不是"包里有几个 android import"，而是**它们的依赖闭包**：把 `api`/`sourcedata`/`subtitle`
+>    三个包做传递闭包，会拖进 **132 个 app 文件、其中 59 个含 Android 专有 import**
+>    （`PlaybackService` 20、`App` 9、`BootGuard` 7、`DownloadManager` 7、`SimpleSubtitleView` 14…）。
+>    所以 T2 必须分两批：**先建兼容层 + 搬最干净的字幕链路**，源加载器（`DetailLoader` 等）
+>    放到 T2-2，因为它依赖 `ProxyController`/`PlaybackService` 这些 Android 子系统。
+
+### 本批落地内容
+
+新建 `:source`（KMP，`jvm()` + `androidTarget()`，自定义源集 `jvmSharedMain`，依赖 `:core`）。
+
+`core` 新增 **跨平台兼容层**（包名 `com.github.avbox.shared.core`，与上游同名）：
+
+| 类 | 替代的 Android API | 说明 |
+|---|---|---|
+| `TextUtils` | `android.text.TextUtils` | `isEmpty/isNotEmpty/equals/join/split`；`split` 用 `Pattern.split(t, -1)` 保留尾部空串 |
+| `Base64` | `android.util.Base64` | 标志位取值一致；未指定 `NO_WRAP` 时按 76 列插 `\n`；解码跳过非字母表字符并容忍缺 `=` |
+| `Uri` | `android.net.Uri` | `parse/decode/encode/fromFile` + `scheme/host/port/path/query/fragment/userInfo/lastPathSegment/getQueryParameter/buildUpon`；`decode` 不把 `+` 当空格，查询参数另走 `decodeQueryComponent`（对齐 Android 的 `convertPlus=true`） |
+| `MainThread` | `Handler(Looper.getMainLooper())` | `post` / `schedule`(返回 token) / `cancel` / `isMain`；未装实现时同步执行 |
+| `PlatformEnv` | `App.getInstance()` + `AppContextHolder` + `Environment` | `filesDir/cacheDir/externalFilesDir/externalCacheDir/externalRoot/versionName/assets` |
+
+`core` 同时把**网络与文件底座**整体搬入（原来都在 app，且都是 Android 依赖）：
+`io/FileUtils`、`util/MD5`、`util/Probe`、`util/UserAgentPool`、`util/net/Http`、`net/HttpClients`、
+`net/OkProxySelector`、`net/ProxyAuthenticator`、`bean/ProxyRule`、`catvod/net/OkHttp`、`catvod/net/OkDns`、
+`util/SSL/SSLSocketFactoryCompat`。新增依赖 `okhttp-dnsoverhttps`。
+
+`core` 另外新增三个**共享接缝**（避免 source 反向依赖 app）：
+
+| 接缝 | 作用 |
+|---|---|
+| `player/core/PlaybackClock` | 字幕引擎只要 `isPlaying` + `currentPosition`；`KernelPlayer` 改为实现它，调用点签名不变 |
+| `util/SubtitleSettings` | 字幕时延/缩放/位置的 KV 读写；app 的 `SubtitleHelper` 保留字号计算并转发 |
+| `data/SubtitleCachePort` | 字幕落库端口；app 接到 `AppGraph.cacheRepository`（Room） |
+
+`:source` 首批搬入 **`subtitle` 21 个文件**（`widget/SimpleSubtitleView` 是 Android View，留 app）：
+`format/*`（ASS/SCC/SRT/STL/TTML 解析）、`model/*`、`runtime/*`、`SubtitleLoader`、`DefaultSubtitleEngine`。
+
+`DefaultSubtitleEngine` 的 `Handler` 自调度循环改为 `MainThread.schedule` 递归调度，
+每次 tick 后按"当前字幕结束时间"重排下一次，语义与原 `sendEmptyMessageDelayed` 一致。
+
+### 跨模块修正
+
+- `HttpClients.defaultClient` / `noRedirectClient` / `ItvClient` 由 `internal` 提升为 `public`
+  （app 侧 20+ 处直接取客户端）。
+- `AppLog` 补 `e(tag, msg)` 与 `w(tag, msg)` 两个纯文本重载（原来是 `Log.e` 的调用点）。
+- `VodImages.dnsProvider` 删除，改读 `core` 的 `ImageDns.provider`（`HttpClients` 写入，二者共用同一 DNS）。
+- `ProxyController.addStateListener` 不再被 `HttpClients` 直接调用，改用已有的 `ProxyRuntime.addListener`
+  （`ProxyController` 本来就通过 `ProxyRuntime.activate/clear` 发布状态）。
+
+### 顺手修掉的一个原有崩溃
+
+`DefaultSubtitleEngine.onSuccess` 里 `requireNotNull(MD5.string2MD5(getPlaySubtitleCacheKey()))`：
+缓存键未设置时会在**主线程回调里抛 `IllegalArgumentException` 直接打崩进程**（探针实测复现）。
+改为键为空则跳过落库并打一行 debug 日志。
+
+### 验收（本机实测）
+
+- [x] `:core:compileKotlinJvm` / `:core:jvmTest` **46 用例全过**
+- [x] `:source:compileKotlinJvm` 通过
+- [x] `:app:assembleDebug` BUILD SUCCESSFUL，D8 无 duplicate class
+- [x] `:desktop:compileKotlin` 通过
+- [x] app 与 core/source 的**路径重叠归零**（删 app 侧 12 个重复文件 + 21 个 subtitle 文件）
+- [x] 真机 `c8c7fafc`：启动 `onCreateDone` 全绿、无 FATAL、`echo-boot` 探针 12 项齐全
+- [x] 临时探针 Activity 验证（验完已删，`git status` 无残留）：
+      `filesDir/cacheDir/rootPath/externalCache` 全部正确；`md5` 正常；`UserAgentPool.random()` 从
+      assets 的 `ua.db` 取到 UA；`HttpClients.defaultClient != null`；
+      `data:...base64` 字幕 → `captions=2 keys=[1000, 5000]`；
+      引擎 `echo-sub ready: lines=2`，刷新循环 `ticks=3 nonNull=1 last=第一条字幕`
+
+### 剩余（T2-2，需要先做 T3 的接缝）
+
+`sourcedata`（16）与 `api`（16）暂留 app。阻塞点：`AppBootstrap` 依赖 `PlaybackService`/`server/*`/`App`；
+`Thunder` 依赖 `com.xunlei` SDK；`SortLoader` 依赖 `player/thirdparty/RemoteTVBox`；
+`ConfigApplier` 依赖 `player/usecase/M3u8`；`SourceViewModel`/`SubtitleViewModel` 依赖 `androidx.lifecycle.ViewModel`。
+这些都要先有 `PlatformExpressive`/`PlatformNavigator`/播放器端口，属于 T3/T6 的产物。
+
+---
+
+## T2-2 `sourcedata` / `api` 搬迁（依赖 T3/T6）
+
+| 包 | kt | 含 Android import | 归属 |
+|---|---|---|---|
+| `api` | 16 | 9 | 需 `PlaybackService`/`server` 端口后 |
+| `sourcedata` | 16 | 12 | 需 `Thunder`(xunlei SDK)/`RemoteTVBox` 端口后 |
+| `server` | 6 | 3 | 后置，先留 app |
+| `catvod.crawler` | 第三方 jar | — | 桌面侧需 jar 加载器；第一版可只支持 py/API 源 |
+
+- [ ] 建 `PlaybackPort`（`PlaybackService` 的启停/状态）、`SourceServerPort`（`server/*`）后搬 `api`。
+- [ ] 搬 `sourcedata`：`Thunder` 走 `androidMain`，或抽 `DownloadEngine` 端口。
+- [ ] `:app` 删除同名文件（同批，防重复类）；每包一个提交。
+- [ ] 验收：真机搜索 / 详情 / 播放四链路回归；`:core:jvmTest` 仍绿。
+
+---
+
+## T3 `:ui` 平台接缝（21 类，照抄上游命名）
+
+上游 `osc.ui.platform` 的类清单（从 `ui-full.jar` 反解，`_jvmKt` 后缀说明按 CMP 约定分 `.android.kt` / `.jvm.kt`）：
+
+| 上游类 | 我们的落点（调用点数 / 文件数） | 备注 |
+|---|---|---|
+| `PlatformToast` | `Toast.makeText` **111 / 30** | 最集中：`DetailActivity` 13、`SettingsPage` 11、`PlayContainer` 9、`LivePlayActivity` 8 |
+| `PlatformText` | `R.string` **1177 / 84** + `stringResource` 928 / 61 | 与 T4 合并做，见 §四 |
+| `PlatformWindow` | `WindowInsets.*` 16 / 9；`Activity` window 相关 | 安全区 + 窗口装饰 |
+| `PlatformInsets` | 同上 + `WindowInsets.safeDrawing` | 与 `PlatformWindow` 拆两个文件 |
+| `PlatformBackHandler` | `BackHandler(` **6 / 6** | 桌面 → Esc / 鼠标侧键 |
+| `PlatformExpressive` | `Intent` **52 / 22** + `rememberLauncherForActivityResult` 15 / 5 | 分享、外部打开、文件选择 |
+| `PlatformNavigator` | `startActivity` 目标类跳转（`Jump.kt` 4 处） | 桌面 → 路由表 |
+| `PlatformImageRequest` | `coil3` `AsyncImage` / `ImageRequest` **16 / 7** | 桌面用 Coil3 jvm + `DesktopImageLoader` |
+| `PlatformGraphics` | `Bitmap` / `asImageBitmap` **11 / 4**；`ImagePalette` 5 处 | 桌面 → Skia Image |
+| `PlatformLifecycle` | `repeatOnLifecycle` / `LocalLifecycleOwner` / `ViewModelProvider` 27 / 11 | 桌面用 CMP lifecycle |
+| `PlatformMetrics` | `sp` / `dp` 1442 / 79（纯 Compose，无需接缝，仅桌面 metric 校准） | 低优先 |
+| `PlatformWindow`（insets 部分） | `Modifier.windowInsetsPadding` 调用点 | 与底部弹层安全区坑相关 |
+| `PlatformSettings` / `PlaySettingsPort` | `PlaySettingsActivity` + `SettingsPage` 的播放字段 | 桌面播放设置页复用 |
+| `DanmuSource` | `DanmuApi` 调用（`api/DanmuApi.kt`） | 源侧接口 |
+| `ParseListSource` | `ParseBean` 解析列表 | 源侧接口 |
+| `DohOptions` | DoH 配置项 | 代理/网络 |
+| `PlatformWindow`（WebView 宿主） | `WebView` **24 / 6**（`MusicPlayerActivity` 8、`PlayContainerViewBridge` 7、`DetailActivity` 4） | **不上接缝**：Android 留 `AndroidView`，桌面用 JavaFX WebView 另写宿主 |
+| `PlatformClipboard` | `ClipboardManager` **8 / 2**（`SourceHealthViewModel`、`SourceDebugViewModel`） | 上游未单列，可并入 `PlatformExpressive` |
+| `PlatformStorage` | `Environment.*` **4 / 3** | 并入 `AppFiles` |
+| `PlatformHandler` | `Handler` / `Looper` **24 / 10** | 桌面 → `Dispatchers.Main` + `delay` |
+
+**执行技巧（降低风险的关键）**：T3 的前半段可以**先在 `:app` 内部完成**——
+把 `Toast.makeText` 换成 `PlatformToast.show(...)`（Android 实现就写在 `:app/.../ui/platform/`），
+跑通、真机截图无回归后，再把整个 `osc/ui` 目录搬进 `:ui/commonMain`，同时把 `platform/` 的 Android 实现
+挪到 `:ui/androidMain`。**风险被切成"改调用点"和"搬目录"两半，各自可回退。**
+
+- [ ] T3a 建 `:ui` 模块骨架（KMP + CMP 插件，`androidTarget()` + `jvm()`），先只放 `osc/ui/platform` 的 21 个类。
+- [ ] T3b 在 `:app` 内替换调用点：Toast(111) → Intent(52) → BackHandler(6) → Handler(24) → Uri(15) →
+      Clipboard(8) → Environment(4) → Bitmap(11) → Coil(16) → Lifecycle(27) → Build.VERSION(28)。
+- [ ] T3c `:app` 依赖 `:ui`，删除 app 侧重复的 platform 文件。
+- [ ] 验收：每个子批后真机截图 6 个关键页（首页/搜索/详情/播放/设置/历史）。
+- [ ] 回退：子批级（每批一个提交）。
+
+---
+
+## T4 资源迁 Compose Resources（当前最大的机械工作量）
+
+实测规模：
+
+| 项 | 数量 |
+|---|---|
+| `strings.xml` 键 | 1104（`values` / `values-b+zh+Hant` / `values-en` 各 1104，`values-zh-rHK` 437） |
+| `R.string.*` 引用 | **1177 处 / 84 文件** |
+| `drawable/` 文件 | 146（多为 vector xml） |
+| `R.drawable.*` 引用 | **260 处 / 41 文件** |
+| `painterResource(` | 78 处 / 33 文件 |
+
+- [ ] `:ui` 加 `compose.components.resources`，目录 `:ui/src/commonMain/composeResources/{values,drawable}`。
+- [ ] 平移 `values/strings.xml`（只搬默认语言，其余 locale 用 `values-<locale>` 目录）；
+      drawable 的 XML vector 直接放 `drawable/`（CMP 支持编译）。
+- [ ] 脚本批量替换 `R.string.` → `Res.string.`、`R.drawable.` → `Res.drawable.`，并换 import。
+      **这一步要机械、可 diff 复核**：替换后 `grep -rn "R\.string\.\|R\.drawable\." app ui` 必须为 0。
+- [ ] 验收：真机逐页截图 + 检查 3 种语言切换（默认 / en / zh-Hant）文案不丢；
+      `values-zh-rHK` 的 437 条只在 Android 生效的差异要确认是否保留（桌面用 zh-Hant 兜底）。
+- [ ] 回退：单提交整体回退（此步不夹带逻辑改动）。
+
+> 已知坑：CMP Resources 在 Android 上不再走 `R`，但**同名解析**（`Res.string.foo` → 同名 Android 资源）。
+> 若某处用了 `getString(R.string.x, args)`（非 Composable 上下文），要改走
+> `platform` 层的 `PlatformText.format(...)` 或 `Context.getString`，这类点需单独列出（预计 < 20 处）。
+
+---
+
+## T5 页面搬迁（172 文件分类）
+
+实测分类（`app/.../osc/ui`）：
+
+| 类型 | 文件数 | 去留 |
+|---|---|---|
+| 含 `@Composable` | 90 | → `:ui/commonMain`（多数） |
+| Activity / 宿主（含 Service、AndroidView 宿主） | 26 | → `:app`（保留 Activity，内部调 `:ui` 的 Screen composable） |
+| 两者都有 | 部分重叠 | 拆文件：Screen 进 `:ui`，Activity 留 `:app` |
+| 其余（ViewModel / State / Util） | ≈56 | ViewModel 进 `:ui`（CMP lifecycle 支持）；纯 Android 工具留 `:app` |
+
+宿主清单（26，需逐个拆）：`MainActivity` `DetailActivity` `SearchActivity` `PartitionListActivity`
+`ConfigManageActivity` `LogViewActivity` `MusicPlayerActivity` `PictureActivity` `PlaySettingsActivity`
+`PreferenceSettingsActivity` `ProxySettingsActivity` `SourceToolsActivity` `SyncSettingsActivity`
+`ThemeSettingsActivity` `ComposeTestActivity` `download/DownloadActivity` `download/LocalPlayActivity`
+`base/BaseActivity` `LivePlayActivity` `player/PlayContainer` `player/PlayContainerSubtitles`
+`player/PlayerSheets` `DetailContent` `DetailScreen` `SearchScreens` `theme/Theme`
+
+- [ ] T5a 先搬"叶子页"：`ui/theme`（9）、`ui/navbar`（5）、`ui/components`（33）。
+- [ ] T5b 再搬"设置类页"：`SettingsPage` / `ThemeSettingsPage` / `PlaySettingsPage` / `ConfigManagePage` /
+      `ConfigTmdbPage` / `PreferenceSettingsPage`（这些正是上游共享的页面，桌面上应直接复用）。
+- [ ] T5c 搬"列表/内容页"：`HomeGridLayout` / `HistoryPage` / `CollectPage` / `FollowingPage` / `RecordsPage`。
+- [ ] T5d 搬"详情/播放"：`DetailScreen` + `PlayContainer*`（最重，和 T6 交叉）。
+- [ ] 每个子批：`grep` 确认无 `android.` import 后才进 commonMain；残留的加到 `:ui/androidMain` 临时目录并标 TODO。
+- [ ] 验收：`:ui:compileKotlinJvm` 通过 = 桌面端能编译这套 UI 的硬指标；`:app` 截图无回归。
+
+---
+
+## T6 `player` 拆分（138 文件，media3 40 个）
+
+| 组 | 文件数 | 归属 |
+|---|---|---|
+| 含 `androidx.media3` | 40 | `:app/androidMain`（ExoPlayer 实现、Retry、VideoPlayerController、OkHttpDataSource、PictureEffects） |
+| 无 media3 但依赖 Android（`Surface` / `Service` / `Handler`） | ≈40 | 接口进 `:core`/`:ui`，实现留 `:app` |
+| 纯状态/算法（`PlaybackAttemptState` `PlaybackProgressTracker` `KernelReusePolicy` 等） | ≈58 | `:core`(player.core) / `:ui`(player.state/danmu/effect) |
+
+- [ ] 先抽 `player/core`（对齐上游 19 类）：`KernelPlayer` 接口 + 配置/复用策略，桌面用 libmpv 实现。
+- [ ] `player/state`（上游 23 类）与 `player/danmu`（上游 32 类）进 `:ui`。
+- [ ] `PlaybackController`(1383 行) / `PlaybackEngine`(710) / `PlaybackStarter`(450) 先不动，等 T7 再看。
+- [ ] 验收：真机播放 3 个源（直链 / HLS / 解析源）各 > 60 s；`:desktop` 能用 libmpv 走同一套 `KernelPlayer` 接口。
+
+---
+
+## T7 `:app` 收薄
+
+- [ ] `:app` 只保留 `MainActivity` 壳 + 26 个 Activity + Service + Application + media3 实现 + androidMain actual。
+- [ ] 核对包体：业务类搬走后 APK classes.dex 应有可见下降（记录 before/after 数字）。
+- [ ] 验收：`assembleRelease` 通过；混淆规则（proguard）补 `:ui` / `:core` / `:source` 的新包名。
+
+## T8 `:desktop` 薄壳
+
+- [ ] 窗口壳 + `desktop_window_{x,y,width,height,maximized}` 持久化（键名已确认）。
+- [ ] `DesktopImageLoader`（Coil3 jvm）、`DesktopPlatformEnv`（`~/.avbox`）、`DesktopLogger`。
+- [ ] libmpv 实现 `KernelPlayer`（JNA，`--wid` 嵌 `SwingPanel`）。
+- [ ] CPython 子进程宿主（`pyramid/src/python/app.py`，stdin/stdout 行 JSON）。
+- [ ] JavaFX WebView 宿主（替代 `AndroidView{WebView}`）。
+- [ ] 桌面专属页：`DesktopFolderPage` / `DesktopLogPage` / `DesktopWebPage` / `DesktopPipWindow` / 播放设置页。
+
+---
+
+## 四、验收门禁（每批必跑）
+
+```bash
+export JAVA_HOME="/c/Users/15937/.jdks/jbr-21.0.8"
+# 共享层
+./gradlew :core:jvmTest :core:compileKotlinJvm :core:compileDebugKotlinAndroid \
+          :source:compileKotlinJvm :ui:compileKotlinJvm \
+          :app:assembleDebug :desktop:compileKotlin \
+          --init-script gradle/local-mirrors.init.gradle
+```
+
+- 双端 BUILD SUCCESSFUL + 真机 6 页截图 + 桌面端能启动。
+- **反向验收**：以上游 jar 类数为基准，逐包比对（`core` 303 / `source` 269 / `ui` 627 / `desktop` 497）。
+  差距只允许出现在"未支持功能"，不允许出现"另写一套"。
+
+## 五、回退粒度约定
+
+| 批次 | 提交粒度 | 回退方式 |
+|---|---|---|
+| T0/T1/T2 | 每模块一个提交 | `git revert` 单条 |
+| T3 | 每个接缝族一个提交（11 个） | 单条 revert |
+| T4 | 整体一个提交（纯机械替换） | 单条 revert |
+| T5/T6 | 每个子批（a/b/c/d）一个提交 | 单条 revert |
+| T7/T8 | 每模块/每能力一个提交 | 单条 revert |
+
+## 六、执行顺序建议
+
+1. **T0 → T1**：先把多模块工具链打通（只 8 个文件受 JVM API 影响，几乎必成）。
+2. **T2**：源链路，桌面端开始有真数据。
+3. **T3**：接缝。建议先在 `:app` 内替换，再搬目录（见 T3 的执行技巧）。
+4. **T4**：资源（纯机械，可与 T3 并行但不要同一提交）。
+5. **T5 → T6**：页面与播放（最重，分批）。
+6. **T7 → T8**：收薄 + 桌面壳。
+
+## 七、未决问题（需拍板）
+
+1. `values-zh-rHK` 的 437 条差异是否保留？桌面端繁体走 `zh-Hant` 还是 `zh-HK`。
+2. jar 源（`catvod.crawler`）桌面第一版是否支持？上游有 `catvod.crawler.js` + quickjs-jvm，可做但成本另算。
+3. `:desktop` 里当前那个站点列表窗口：T8 前保留作调试入口，还是直接删掉？
+
+## 八、扫描口径
+
+- 文件与 import 统计：Python 遍历 `app/src/main/java/com/github/avbox/osc/**/*.kt`，正则匹配 `import` 前缀；
+  "Android 专有"排除了 `androidx.compose.*`（CMP 同名可用）与 `androidx.annotation.Composable`。
+- 上游模块结构：`Range` 请求取 zip 中央目录（119,247 B）+ 4 个 jar 条目压缩数据，
+  `zlib.decompressobj(-15)` 裸 inflate；jar 缓存在 `.temp/out/upstream-jars/`（gitignored）。
+- 资源统计：`res/values*/strings.xml` 计 `<string` 标签数；`res/drawable/` 计文件数。

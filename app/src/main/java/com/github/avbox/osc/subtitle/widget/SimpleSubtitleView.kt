@@ -46,7 +46,7 @@ import com.github.avbox.osc.subtitle.SubtitleEngine
 import com.github.avbox.osc.subtitle.model.Subtitle
 import com.github.avbox.osc.util.MD5
 
-import com.github.avbox.osc.player.core.KernelPlayer
+import com.github.avbox.osc.player.core.PlaybackClock
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -187,7 +187,7 @@ class SimpleSubtitleView : TextView,
         subtitleEngine.destroy()
     }
 
-    override fun bindToMediaPlayer(mediaPlayer: KernelPlayer?) {
+    override fun bindToMediaPlayer(mediaPlayer: PlaybackClock?) {
         subtitleEngine.bindToMediaPlayer(mediaPlayer)
     }
 

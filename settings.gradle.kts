@@ -34,6 +34,13 @@ dependencyResolutionManagement {
 
 rootProject.name = "AVBox"
 include(":app")
+include(":core")
+include(":source")
+include(":ui")
+// 桌面端模块需要 Compose Multiplatform 插件，APK 的 CI 用 -PskipDesktop 跳过，避免多拉一套依赖
+if (!providers.gradleProperty("skipDesktop").isPresent) {
+    include(":desktop")
+}
 include(":quickjs")
 include(":pyramid")
 include(":libs:backdrop")

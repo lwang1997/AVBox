@@ -9,15 +9,10 @@ import java.io.File
 import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 import okhttp3.Cache
-import okhttp3.Dns
 import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 
 object VodImages {
-
-    @Volatile
-    @JvmStatic
-    var dnsProvider: (() -> Dns?)? = null
 
     private const val PIC_HTTP_CACHE_MB = 250L
     private const val DOUBAN_SMALL_POSTER = "/s_ratio_poster/"
@@ -44,7 +39,7 @@ object VodImages {
     }
 
     private fun picClient(): OkHttpClient = OkHttpClient.Builder()
-        .apply { dnsProvider?.invoke()?.let { dns(it) } }
+        .apply { ImageDns.provider?.invoke()?.let { dns(it) } }
         .proxySelector(com.github.avbox.osc.net.HttpClients.proxySelector())
         .proxyAuthenticator(com.github.avbox.osc.net.HttpClients.proxyAuthenticator())
         .cache(picCache()?.let { Cache(it, PIC_HTTP_CACHE_MB * 1024L * 1024L) })

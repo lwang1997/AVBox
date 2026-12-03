@@ -1,0 +1,300 @@
+package com.github.avbox.desktop
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.application
+import androidx.compose.ui.window.rememberWindowState
+import com.github.avbox.osc.api.ConfigFetcher
+import com.github.avbox.osc.api.ConfigParser
+import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.KVKeys
+import com.github.avbox.osc.util.LogSink
+import com.github.avbox.osc.util.PropertiesFileStore
+import com.google.gson.JsonParser
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.util.function.Supplier
+
+/**
+ * 桌面端日志后端：控制台输出 + 数据目录下的 avbox.log。
+ *
+ * 日志开关的跨重启持久化留到设置页落地时再做（当前跟随 debugBuild）。
+ */
+private class DesktopLogSink(private val dataDir: File) : LogSink {
+
+    override val debugBuild: Boolean = true
+
+    override fun write(level: Char, tag: String, message: String) {
+        val stream = if (level == 'E') System.err else System.out
+        stream.println(level.toString() + "/" + tag + ": " + message)
+        stream.flush()
+    }
+
+    override fun printThrowable(throwable: Throwable) {
+        throwable.printStackTrace()
+    }
+
+    override fun logDirectory(): File = File(dataDir, "log")
+}
+
+/** 桌面端数据目录：`~/.avbox`（与安装目录分离，便于升级不丢配置）。 */
+private fun appDataDir(): File = File(System.getProperty("user.home"), ".avbox")
+
+fun main() {
+    val dataDir = appDataDir()
+    dataDir.mkdirs()
+
+    AppLog.sink = DesktopLogSink(dataDir)
+    // 与上游桌面版同构的 kv.properties：可直接读到它们写下的 api_url / desktop_* / cache_*
+    KV.install(PropertiesFileStore(dataDir))
+    AppLog.i("echo-desktop boot dataDir=" + dataDir.absolutePath)
+
+    application {
+        Window(
+            onCloseRequest = ::exitApplication,
+            title = "AVBox Desktop · 配置加载",
+            state = rememberWindowState(width = 1000.dp, height = 700.dp),
+        ) {
+            MaterialTheme {
+                Surface(modifier = Modifier.fillMaxSize()) {
+                    ConfigScreen(dataDir)
+                }
+            }
+        }
+    }
+}
+
+/** 配置加载的三态。 */
+private sealed interface LoadState {
+    data object Idle : LoadState
+    data object Loading : LoadState
+    data class Ok(
+        val sites: List<SourceBean>,
+        val rawCount: Int,
+        val bytes: Int,
+        val millis: Long,
+        val resolvedUrl: String,
+    ) : LoadState
+    data class Failed(val message: String) : LoadState
+}
+
+/**
+ * 在 IO 线程完成「KV 取 api_url → configUrl 归一 → HTTP 拉取 → trimJsonObject → parseSites」。
+ *
+ * 这一串全部调用 `:core` 里与 Android 端同一份实现，因此桌面与手机解析结果应当逐字段一致。
+ */
+private suspend fun loadConfig(apiUrl: String): LoadState = withContext(Dispatchers.IO) {
+    val startedAt = System.currentTimeMillis()
+    try {
+        val resolved = ConfigParser.configUrl(apiUrl, Supplier { "" })
+        AppLog.i("echo-desktop fetch " + resolved.url)
+        val text = ConfigFetcher.fetchText(resolved.url)
+        val trimmed = ConfigParser.trimJsonObject(text)
+        val root = JsonParser.parseString(trimmed).asJsonObject
+        val rawCount = if (root.has("sites") && root.get("sites").isJsonArray) {
+            root.getAsJsonArray("sites").size()
+        } else {
+            0
+        }
+        val sites = ConfigParser.parseSites(root)
+        LoadState.Ok(
+            sites = sites,
+            rawCount = rawCount,
+            bytes = text.toByteArray(Charsets.UTF_8).size,
+            millis = System.currentTimeMillis() - startedAt,
+            resolvedUrl = resolved.url,
+        )
+    } catch (t: Throwable) {
+        AppLog.e("echo-desktop config load failed: " + t.message)
+        LoadState.Failed((t.message ?: t.javaClass.simpleName) + "（" + t.javaClass.simpleName + "）")
+    }
+}
+
+@Composable
+private fun ConfigScreen(dataDir: File) {
+    val scope = rememberCoroutineScope()
+    var apiUrl by remember { mutableStateOf(KV.get(KVKeys.API_URL, "")) }
+    var state by remember { mutableStateOf<LoadState>(LoadState.Idle) }
+
+    fun trigger() {
+        state = LoadState.Loading
+        scope.launch { state = loadConfig(apiUrl.trim()) }
+    }
+
+    Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("AVBox 桌面端 · 站点配置", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            "api_url 读自 " + File(dataDir, "kv.properties").absolutePath + "，解析全部走 :core 与 Android 端同一份 ConfigParser。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(
+                value = apiUrl,
+                onValueChange = { apiUrl = it },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                label = { Text("配置地址（api_url）") },
+                placeholder = { Text("http://host/sites.json") },
+            )
+            Button(onClick = ::trigger, enabled = apiUrl.isNotBlank() && state !is LoadState.Loading) {
+                Text(if (state is LoadState.Loading) "加载中…" else "加载配置")
+            }
+        }
+
+        StatusRow(state)
+
+        Card(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            shape = RoundedCornerShape(16.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+        ) {
+            when (val current = state) {
+                is LoadState.Ok -> SiteList(current.sites)
+                is LoadState.Failed -> CenteredHint("加载失败：" + current.message)
+                LoadState.Loading -> CenteredHint("正在拉取并解析配置…", showSpinner = true)
+                LoadState.Idle -> CenteredHint("点击「加载配置」开始")
+            }
+        }
+
+        Text(
+            "日志：" + AppLog.fileLogPath().ifEmpty { "（不可写）" },
+            style = MaterialTheme.typography.bodySmall,
+            fontFamily = FontFamily.Monospace,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun StatusRow(state: LoadState) {
+    val text = when (state) {
+        LoadState.Idle -> "未加载"
+        LoadState.Loading -> "请求中…"
+        is LoadState.Failed -> "失败"
+        is LoadState.Ok ->
+            "解析出 ${state.sites.size} 个站点（配置原始 ${state.rawCount} 条）· ${state.bytes} 字节 · ${state.millis} ms"
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (state is LoadState.Loading) CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = if (state is LoadState.Failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurface,
+        )
+        if (state is LoadState.Ok) {
+            Text(
+                state.resolvedUrl,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = FontFamily.Monospace,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SiteList(sites: List<SourceBean>) {
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text("名称", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            Text("key", modifier = Modifier.weight(1f), style = MaterialTheme.typography.labelMedium)
+            Text("type", modifier = Modifier.width(56.dp), style = MaterialTheme.typography.labelMedium)
+            Text("api", modifier = Modifier.weight(1.4f), style = MaterialTheme.typography.labelMedium)
+        }
+        HorizontalDivider()
+        LazyColumn(modifier = Modifier.fillMaxSize()) {
+            items(sites) { site ->
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        site.name ?: "",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodyMedium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        site.key ?: "",
+                        modifier = Modifier.weight(1f),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        site.type.toString(),
+                        modifier = Modifier.width(56.dp),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                    )
+                    Text(
+                        site.api ?: "",
+                        modifier = Modifier.weight(1.4f),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontFamily = FontFamily.Monospace,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CenteredHint(text: String, showSpinner: Boolean = false) {
+    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (showSpinner) CircularProgressIndicator(strokeWidth = 2.dp)
+            Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}

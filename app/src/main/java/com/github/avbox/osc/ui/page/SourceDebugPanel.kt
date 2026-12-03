@@ -396,9 +396,11 @@ fun SourceDebugPanel(
                                 " · " + result.engine + " · " +
                                 result.steps.sumOf { it.elapsedMs } + "ms",
                         )
-                        if (!result.error.isNullOrBlank()) {
+                        // T1：result 来自 :core，跨模块属性无法 smart cast，先取到局部变量
+                        val errorText = result.error
+                        if (!errorText.isNullOrBlank()) {
                             Text(
-                                text = result.error,
+                                text = errorText,
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.error,
                             )

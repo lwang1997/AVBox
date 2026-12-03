@@ -2,6 +2,12 @@ package com.github.avbox.osc.util
 
 import android.app.Activity
 
+/**
+ * 字幕 UI 侧的辅助入口。
+ *
+ * 与 UI 无关的设置项已移到 `:core` 的 [SubtitleSettings]（`:source` 的字幕引擎也要用），
+ * 这里保留"按屏幕尺寸算字号"这类依赖 `Activity` 的能力，并转发其余成员，调用点无需改动。
+ */
 object SubtitleHelper {
 
     @JvmStatic
@@ -32,32 +38,27 @@ object SubtitleHelper {
 
     @JvmStatic
     var timeDelay: Int
-        get() = KV.get(KVKeys.SUBTITLE_TIME_DELAY, 0)
+        get() = SubtitleSettings.timeDelay
         set(value) {
-            KV.put(KVKeys.SUBTITLE_TIME_DELAY, value)
+            SubtitleSettings.timeDelay = value
         }
 
     @JvmStatic
     var exoSubtitleScale: Int
-        get() = KV.get(KVKeys.SUBTITLE_EXO_SCALE, 100)
+        get() = SubtitleSettings.exoSubtitleScale
         set(value) {
-            KV.put(KVKeys.SUBTITLE_EXO_SCALE, value)
+            SubtitleSettings.exoSubtitleScale = value
         }
 
     @JvmStatic
     var exoSubtitlePosition: Float
-        get() = KV.get(KVKeys.SUBTITLE_EXO_POSITION, 0.0f)
+        get() = SubtitleSettings.exoSubtitlePosition
         set(value) {
-            KV.put(KVKeys.SUBTITLE_EXO_POSITION, value)
+            SubtitleSettings.exoSubtitlePosition = value
         }
 
     @JvmStatic
     fun reset() {
-        KV.delete(KVKeys.SUBTITLE_TEXT_SIZE)
-        KV.delete(KVKeys.SUBTITLE_TIME_DELAY)
-        KV.delete(KVKeys.SUBTITLE_TEXT_STYLE)
-        KV.delete(KVKeys.SUBTITLE_EXO_SCALE)
-        KV.delete(KVKeys.SUBTITLE_EXO_POSITION)
+        SubtitleSettings.reset()
     }
-
 }

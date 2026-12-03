@@ -4,7 +4,7 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import kotlinx.coroutines.flow.StateFlow
 
-abstract class KernelPlayer {
+abstract class KernelPlayer : PlaybackClock {
 
     interface Listener {
         fun onError()
@@ -62,8 +62,6 @@ abstract class KernelPlayer {
 
     open fun setTrack(track: TrackInfoBean?) {}
 
-    abstract val isPlaying: Boolean
-
     abstract val playState: PlayState
 
     abstract val stateFlow: StateFlow<PlayState>
@@ -71,8 +69,6 @@ abstract class KernelPlayer {
     abstract fun seekTo(time: Long)
 
     abstract fun release()
-
-    abstract val currentPosition: Long
 
     abstract val duration: Long
 

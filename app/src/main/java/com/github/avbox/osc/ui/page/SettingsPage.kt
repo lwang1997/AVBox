@@ -74,7 +74,7 @@ import com.github.avbox.osc.ui.components.SettingsRow
 import com.github.avbox.osc.ui.components.UpdateAvailableDialog
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import com.github.avbox.osc.util.AppLog
-import com.github.avbox.osc.util.DefaultConfig
+import com.github.avbox.osc.util.AndroidAppInfo
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.PendingRestart
 import com.github.avbox.osc.util.PermissionHelper
@@ -299,7 +299,7 @@ fun SettingsPage(
         vm.refreshCacheSizeIfStale()
     }
     val context = LocalContext.current
-    val versionName = remember { DefaultConfig.appVersionName(context) ?: "" }
+    val versionName = remember { AndroidAppInfo.versionName(context) ?: "" }
     var aboutSheet by remember { mutableStateOf(false) }
 
     val updateState by UpdateManager.state.collectAsStateWithLifecycle()

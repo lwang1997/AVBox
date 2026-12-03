@@ -15,6 +15,8 @@ import com.github.catvod.crawler.JsLoader
 import com.github.avbox.osc.BuildConfig
 import com.github.avbox.osc.boot.BootGuard
 import com.github.avbox.osc.data.AppDataManager
+import com.github.avbox.osc.data.AppGraph
+import com.github.avbox.osc.data.SubtitleCachePort
 import com.github.avbox.osc.download.DownloadManager
 import com.github.avbox.osc.follow.FollowReminderWorker
 import com.github.avbox.osc.io.FileUtils
@@ -22,6 +24,9 @@ import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.proxy.ProxyController
 import com.github.avbox.osc.server.ControlManager
 import com.github.avbox.osc.sync.AutoSync
+import com.github.avbox.osc.util.AndroidLogSink
+import com.github.avbox.osc.util.AndroidPlatformEnv
+import com.github.avbox.osc.ui.platform.AndroidUiContext
 import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.ActivityStack
 import com.github.avbox.osc.util.EpgUtil
@@ -29,10 +34,16 @@ import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.LanguageManager
+import com.github.avbox.osc.util.MmkvKeyValueStore
 import com.github.avbox.osc.util.PendingRestart
 import com.github.avbox.osc.util.Probe
 import com.github.avbox.osc.util.VodImages
 import com.whl.quickjs.android.QuickJSLoader
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 
 import me.jessyan.autosize.AutoSizeConfig
 import me.jessyan.autosize.unit.Subunits
@@ -40,7 +51,16 @@ import me.jessyan.autosize.unit.Subunits
 class App : Application() {
 
     override fun attachBaseContext(base: Context) {
-        Probe.step("kvInit") { KV.init(base) }
+        // T1：日志与 KV 的实现已移入 :core，平台后端在这里注入。
+        // 先装日志后端，之后每一步的日志都能进 logcat；此时 KV 尚未安装，
+        // AppLog 读开关会回落到 BuildConfig.DEBUG（与合并前一致）。
+        AppLog.sink = AndroidLogSink()
+        // T2：PlatformEnv（目录/版本/assets）与 MainThread 必须在共享层任何代码之前就位，
+        // 因为 :core 的 FileUtils / UserAgentPool / HttpClients 都从这里取平台能力。
+        AndroidPlatformEnv.install(base)
+        Probe.debug = BuildConfig.DEBUG
+        Probe.step("kvInit") { KV.install(MmkvKeyValueStore(base)) }
+        KV.onGet = Probe::countKvCall
         super.attachBaseContext(LanguageManager.wrap(base))
     }
 
@@ -60,6 +80,7 @@ class App : Application() {
         bootMark("installStrictMode")
         instance = this
         AppContextHolder.install(this)
+        AndroidUiContext.install(this)
         BootGuard.install()
         bootMark("bootGuard")
         initParams()
@@ -75,6 +96,8 @@ class App : Application() {
         bootMark("controlManager")
         Probe.trace("boot:appDataManager") { AppDataManager.init() }
         bootMark("appDataManager")
+        installSubtitleCachePort()
+        bootMark("subtitleCachePort")
         Probe.trace("boot:downloadManager") { DownloadManager.bootstrap() }
         bootMark("downloadManager")
         Probe.trace("boot:autoSize") {
@@ -96,6 +119,22 @@ class App : Application() {
         Probe.trace("boot:followReminder") { FollowReminderWorker.ensureScheduled(this) }
         installAutoSyncLifecycle()
         bootMark("onCreateDone")
+    }
+
+    /**
+     * T2：`:source` 的字幕引擎通过端口落库，不认识 Room。
+     * 这里把端口接到 `AppGraph.cacheRepository`（Room 实现），保持原有缓存行为。
+     */
+    private fun installSubtitleCachePort() {
+        SubtitleCachePort.saver = { key, path ->
+            CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+                try {
+                    AppGraph.cacheRepository.save(key, path)
+                } catch (e: Exception) {
+                    AppLog.e("SubtitleCache", e)
+                }
+            }
+        }
     }
 
     /** 前后台同步：ON_START 拉增量，ON_STOP 把本机改动推上去（进程被杀则无法保证） */

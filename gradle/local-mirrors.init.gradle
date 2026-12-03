@@ -1,0 +1,31 @@
+// 本机构建用的镜像配置：直连 dl.google.com / repo.maven.apache.org 会 TLS 握手失败
+// （本机表现为 `Could not download ... handshake`，能白等 20 分钟）。
+//
+// 用法（显式传入，不改动仓库内共享的 settings.gradle.kts / build.gradle.kts）：
+//   ./gradlew :desktop:packageAppImage --init-script gradle/local-mirrors.init.gradle
+//
+// 注意：必须重建**完整**仓库列表（含 4thline / jitpack）。
+// 只 clear 再补镜像是错的——取出的 existing 元素在 clear 后 add 不回去，
+// 会静默丢掉 cling（4thline.org/m2）与 XXPermissions（jitpack）的来源，
+// 表现为 `Could not find org.fourthline.cling:cling-core`。
+settingsEvaluated { settings ->
+    def pm = settings.pluginManagement.repositories
+    pm.clear()
+    pm.maven { url = 'https://maven.aliyun.com/repository/gradle-plugin' }
+    pm.gradlePluginPortal()
+    pm.google()
+    pm.mavenCentral()
+    pm.maven { url = 'https://jitpack.io' }
+    pm.maven { url = 'https://maven.aliyun.com/repository/public' }
+    pm.maven { url = 'https://maven.aliyun.com/repository/releases' }
+
+    def dr = settings.dependencyResolutionManagement.repositories
+    dr.clear()
+    dr.maven { url = 'https://maven.aliyun.com/repository/google' }
+    dr.maven { url = 'https://maven.aliyun.com/repository/public' }
+    dr.maven { url = 'https://maven.aliyun.com/repository/releases' }
+    dr.maven { url = 'http://4thline.org/m2'; allowInsecureProtocol = true }
+    dr.maven { url = 'https://jitpack.io' }
+    dr.google()
+    dr.mavenCentral()
+}

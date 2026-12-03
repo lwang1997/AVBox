@@ -230,6 +230,11 @@ dependencies {
     implementation(libs.media3.effect)
     implementation(project(":quickjs"))
     implementation(project(":pyramid"))
+    // T1：共享层。bean / data / api / util / proxy / player-core 已由 :core 单点维护，
+    // app 侧不再保留同名副本（否则 D8 报 duplicate class）。
+    implementation(project(":core"))
+    implementation(project(":source"))
+    implementation(project(":ui"))
 
     implementation(libs.xx.permissions)
     implementation(libs.jsoup)
