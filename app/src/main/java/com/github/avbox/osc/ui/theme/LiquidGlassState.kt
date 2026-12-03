@@ -8,10 +8,10 @@ import com.github.avbox.osc.util.KV
 
 object LiquidGlassState {
 
-    const val DEFAULT_BLUR_DP = 5f
-    const val DEFAULT_DISTORTION_DP = 30f
-    const val DEFAULT_TRANSLUCENCY = 0.5f
-    const val DEFAULT_DISPERSION = true
+    const val DEFAULT_BLUR_DP = GLASS_DEFAULT_BLUR_DP
+    const val DEFAULT_DISTORTION_DP = GLASS_DEFAULT_DISTORTION_DP
+    const val DEFAULT_TRANSLUCENCY = GLASS_DEFAULT_TRANSLUCENCY
+    const val DEFAULT_DISPERSION = GLASS_DEFAULT_DISPERSION
     val BLUR_RANGE: ClosedFloatingPointRange<Float> = 0f..40f
     val DISTORTION_RANGE: ClosedFloatingPointRange<Float> = 0f..30f
     val TRANSLUCENCY_RANGE: ClosedFloatingPointRange<Float> = 0f..1f
@@ -19,6 +19,9 @@ object LiquidGlassState {
     private var current by mutableStateOf(load())
 
     val config: LiquidGlassConfig get() = current
+
+    /** 当前参数命中的预设；手调过就不再等于任何一档，落回 [LiquidGlassPreset.CUSTOM]。 */
+    val preset: LiquidGlassPreset get() = LiquidGlassPreset.of(current)
 
     private fun load(): LiquidGlassConfig = LiquidGlassConfig(
         navbarEnabled = KV.get(KVKeys.LIQUID_GLASS_NAVBAR, true),
@@ -71,10 +74,16 @@ object LiquidGlassState {
             current = current.copy(dispersion = value)
         }
 
+    /** 套用某一档预设（一次写满四项参数 + 落 KV）；[LiquidGlassPreset.CUSTOM] 没有固定取值，直接忽略。 */
+    fun applyPreset(preset: LiquidGlassPreset) {
+        val params = preset.params ?: return
+        blurDp = params.blurDp
+        distortionDp = params.distortionDp
+        translucency = params.translucency
+        dispersion = params.dispersion
+    }
+
     fun restoreDefaults() {
-        blurDp = DEFAULT_BLUR_DP
-        distortionDp = DEFAULT_DISTORTION_DP
-        translucency = DEFAULT_TRANSLUCENCY
-        dispersion = DEFAULT_DISPERSION
+        applyPreset(LiquidGlassPreset.QUALITY)
     }
 }

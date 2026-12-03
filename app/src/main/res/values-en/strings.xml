@@ -435,6 +435,12 @@
     <string name="theme_app_effects">App Effects</string>
     <string name="theme_liquid_glass">Liquid Glass</string>
     <string name="theme_liquid_glass_hint">Liquid Glass requires Android 13 or later</string>
+    <string name="theme_glass_preset">Effect Preset</string>
+    <string name="theme_glass_preset_hint">On low-end devices pick Smooth: distortion and dispersion off, blur only — fewer dropped frames</string>
+    <string name="theme_glass_preset_quality">Quality</string>
+    <string name="theme_glass_preset_balanced">Balanced</string>
+    <string name="theme_glass_preset_smooth">Smooth</string>
+    <string name="theme_glass_preset_custom">Custom</string>
     <string name="theme_reset">Reset</string>
     <string name="theme_nav_bar">Bottom Navigation</string>
     <string name="theme_app_controls">App Controls</string>

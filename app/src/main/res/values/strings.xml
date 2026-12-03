@@ -435,6 +435,12 @@
     <string name="theme_app_effects">应用效果</string>
     <string name="theme_liquid_glass">液态玻璃效果</string>
     <string name="theme_liquid_glass_hint">Android 13 及以上支持液态玻璃</string>
+    <string name="theme_glass_preset">效果预设</string>
+    <string name="theme_glass_preset_hint">低性能设备选「流畅」：关闭扭曲与边缘色散，只保留模糊，可明显减少掉帧</string>
+    <string name="theme_glass_preset_quality">高质量</string>
+    <string name="theme_glass_preset_balanced">均衡</string>
+    <string name="theme_glass_preset_smooth">流畅</string>
+    <string name="theme_glass_preset_custom">自定义</string>
     <string name="theme_reset">重置</string>
     <string name="theme_nav_bar">底部导航</string>
     <string name="theme_app_controls">应用控件</string>

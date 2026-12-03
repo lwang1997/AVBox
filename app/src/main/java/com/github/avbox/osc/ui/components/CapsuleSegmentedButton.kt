@@ -85,8 +85,18 @@ fun <T> CapsuleSegmentedButton(
     pressMorph: Boolean = false,
     /** 选中态只换颜色、保持与未选中相同的形状（Connected 下避免变成药丸凸起）。 */
     stableShape: Boolean = false,
+    /**
+     * `selectedValue` 不在 [options] 里时允许"一个都不选中"。
+     * 默认 false（维持旧行为：落回第一段高亮）；只有"选项之外还有第三态"的场景才该打开。
+     */
+    allowUnselected: Boolean = false,
 ) {
-    val selectedIndex = options.indexOfFirst { it.value == selectedValue }.coerceAtLeast(0)
+    val matchedIndex = options.indexOfFirst { it.value == selectedValue }
+    val selectedIndex = when {
+        matchedIndex >= 0 -> matchedIndex
+        allowUnselected -> -1
+        else -> 0
+    }
 
     if (style == SegmentStyle.Track) {
         Surface(

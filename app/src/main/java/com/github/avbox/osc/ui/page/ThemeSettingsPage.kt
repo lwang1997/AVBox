@@ -63,6 +63,7 @@ import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.ThemeColorPickerSheet
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.theme.AppThemeState
+import com.github.avbox.osc.ui.theme.LiquidGlassPreset
 import com.github.avbox.osc.ui.theme.LiquidGlassState
 import com.github.avbox.osc.ui.theme.PaletteStyles
 import com.github.avbox.osc.ui.theme.PresetSeeds
@@ -201,6 +202,12 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                     }
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
+                    GlassPresetRow(
+                        current = LiquidGlassState.preset,
+                        onSelected = { LiquidGlassState.applyPreset(it) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
                         title = stringResource(R.string.theme_nav_bar),
                         checked = glassConfig.navbarEnabled,
@@ -304,6 +311,60 @@ private fun CustomThemeSwitchRow(checked: Boolean, onCheckedChange: (Boolean) ->
         )
         Spacer(Modifier.width(16.dp))
         SettingsSwitch(checked = checked, onCheckedChange = onCheckedChange)
+    }
+}
+
+@Composable
+private fun GlassPresetRow(
+    current: LiquidGlassPreset,
+    onSelected: (LiquidGlassPreset) -> Unit,
+) {
+    val qualityLabel = stringResource(R.string.theme_glass_preset_quality)
+    val balancedLabel = stringResource(R.string.theme_glass_preset_balanced)
+    val smoothLabel = stringResource(R.string.theme_glass_preset_smooth)
+    val customLabel = stringResource(R.string.theme_glass_preset_custom)
+    val options = remember(qualityLabel, balancedLabel, smoothLabel) {
+        listOf(
+            SegmentOption(qualityLabel, LiquidGlassPreset.QUALITY),
+            SegmentOption(balancedLabel, LiquidGlassPreset.BALANCED),
+            SegmentOption(smoothLabel, LiquidGlassPreset.SMOOTH),
+        )
+    }
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+    ) {
+        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = stringResource(R.string.theme_glass_preset),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.weight(1f),
+            )
+            // 手调过参数就不属于任何一档，此时三段全不选中，靠这枚标记说明原因。
+            if (current == LiquidGlassPreset.CUSTOM) {
+                Text(
+                    text = customLabel,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        Spacer(Modifier.height(10.dp))
+        CapsuleSegmentedButton(
+            options = options,
+            selectedValue = current,
+            onOptionSelected = onSelected,
+            modifier = Modifier.fillMaxWidth(),
+            allowUnselected = true,
+        )
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = stringResource(R.string.theme_glass_preset_hint),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
     }
 }
 
