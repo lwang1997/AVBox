@@ -473,7 +473,12 @@ export JAVA_HOME="/c/Users/15937/.jdks/jbr-21.0.8"
   `PlatformLifecycle` / `PlatformClipboard` / `PlatformGraphics` / `PlatformMetrics` / `PlatformText`）
   + `DanmuSource` / `DohOptions` 端口；`:app` 依赖 `:ui` 并在 `App.onCreate` 调 `AndroidUiContext.install(this)`。
 - 提交 `4ac8e9ae`：`:ui` 的 composeResources（1104×3 + 437 条字符串、146 个 vector），资源类包名
-  `com.github.avbox.ui.resources`。**此时还没有任何调用点改用 `Res.*`**，属于纯增量。
+  `com.github.avbox.ui.resources`。
+- 提交 `bbc505cd`：**主题层 8 个文件下沉到 `:ui`**（`AppThemeState` / `Theme` / `ThemeConfig` / `Color` /
+  `Type` / `LiquidGlassConfig` / `LiquidGlassPreset` / `LiquidGlassState`），新增 `PlatformTheme` 接缝；
+  app 只留 `ui/theme/AndroidThemeWindow.kt`（`Activity.enableTransparentEdgeToEdge()`，18 个 Activity 零改动）。
+  `ThemeConfig` 的 17 处 `R.string` 已换成 `Res.string` —— **证明 Compose Resources 在真机可用**：
+  主题设置页的 8 个种子色名与分组标题中文全部正常。
 - 真机换成了 `cd57e506`（Xiaomi MI 9 / cepheus，1080×2340，density 覆盖 401，SDK 33）：
   **可以用 `input tap/keyevent`**，无锁屏密码；`svc power stayon true` 已开。
   验证脚本里的 `adb shell screencap -p /sdcard/x.png` 需要 `MSYS_NO_PATHCONV=1`，否则 Git Bash 会把路径改成 `F:/...`。
@@ -483,6 +488,9 @@ export JAVA_HOME="/c/Users/15937/.jdks/jbr-21.0.8"
 1. **T4 剩余**：把要搬进 `:ui` 的 composable 文件里的 `R.string` / `R.drawable` 换成 `Res.string` / `Res.drawable`。
    85 处 `getString(R.string.x)` 与 10 处 `@StringRes` 参数在 Activity 里，**先不动**（跟着 T5 一起处理）。
    建议按目录分批：`theme` → `navbar` → `components` → `page`。
-2. **T3 玻璃接缝**：`PlatformGlass` + `PlatformExpressive`（连续圆角 / 加载指示器 / morph 按钮）。
-3. **T5a**：`ui/theme`（先搬 `ContinuousShapes` 之外的 8 个文件）→ `ui/navbar` → `ui/components`。
+2. **T3 玻璃接缝**：`PlatformGlass` + `PlatformExpressive`（连续圆角 `ContinuousSheet*` / 加载指示器 / morph 按钮）。
+   Android actual 继续用 `:libs:backdrop` + `capsule`（观感 1:1），jvm actual 用 Skia 模糊近似。
+   这是搬 `navbar` / `components` 的前置条件（`FloatingNavBar`、`GlassTopBar`、`PosterBackdrop`、
+   `HomeHeroBackdrop`、`HeroSpotlight`、`BottomSheet`、`OptionMenu`、`PlayerSheets` 都依赖它）。
+3. **T5a**：`ui/theme` 已搬完 8 个 → 接着 `ui/navbar`（5）→ `ui/components`（33）。
 4. T5b~T5d 与 T6 按原清单推进。
