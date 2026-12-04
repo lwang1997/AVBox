@@ -12,6 +12,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.widget.FrameLayout
 import com.github.avbox.osc.player.core.KernelPlayer
+import com.github.avbox.osc.player.core.KernelPlayerBase
 import com.github.avbox.osc.player.core.TrackInfoBean
 import com.github.avbox.osc.player.core.VideoCodecObserver
 import com.github.avbox.osc.player.host.EngineSurfaceRenderViewFactory
@@ -349,7 +350,7 @@ open class BasePlayerView @JvmOverloads constructor(
 
     private fun isInStartAbortState(): Boolean = kernelPlayer?.playState == PlayState.START_ABORT
 
-    private val kernelEventListener = object : KernelPlayer.Listener {
+    private val kernelEventListener = object : KernelPlayerBase.Listener {
 
         override fun onPrepared() {
             val player = kernelPlayer ?: return
@@ -368,14 +369,14 @@ open class BasePlayerView @JvmOverloads constructor(
 
         override fun onInfo(what: Int, extra: Int) {
             when (what) {
-                KernelPlayer.MEDIA_INFO_BUFFERING_START -> reportPlayState()
+                KernelPlayerBase.MEDIA_INFO_BUFFERING_START -> reportPlayState()
 
-                KernelPlayer.MEDIA_INFO_BUFFERING_END -> reportPlayState()
+                KernelPlayerBase.MEDIA_INFO_BUFFERING_END -> reportPlayState()
 
                 // 常亮由 reportPlayState() 统一驱动，不再在此单独置位
-                KernelPlayer.MEDIA_INFO_RENDERING_START -> reportPlayState()
+                KernelPlayerBase.MEDIA_INFO_RENDERING_START -> reportPlayState()
 
-                KernelPlayer.MEDIA_INFO_VIDEO_ROTATION_CHANGED ->
+                KernelPlayerBase.MEDIA_INFO_VIDEO_ROTATION_CHANGED ->
                     activeRenderView?.setVideoRotation(extra)
             }
         }
