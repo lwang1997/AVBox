@@ -77,6 +77,8 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.github.avbox.osc.ui.page.HeroScrollFadeDistance
+import com.github.avbox.osc.ui.page.heroScrollProgress
 import com.github.avbox.osc.ui.page.jumpToSearch
 import com.github.avbox.osc.ui.platform.GlassBackdrop
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop

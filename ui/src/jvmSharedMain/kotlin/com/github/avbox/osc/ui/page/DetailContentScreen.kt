@@ -1,0 +1,279 @@
+package com.github.avbox.osc.ui.page
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.github.avbox.osc.bean.VodInfo
+import com.github.avbox.osc.data.LineRule
+import com.github.avbox.osc.data.LineRules
+import com.github.avbox.osc.ui.DetailContentHost
+import com.github.avbox.osc.ui.DetailHero
+import com.github.avbox.osc.ui.DetailItemCard
+import com.github.avbox.osc.ui.DetailItemWidth
+import com.github.avbox.osc.ui.DetailLineManageSheet
+import com.github.avbox.osc.ui.EpisodeRow
+import com.github.avbox.osc.ui.SectionTitleIcon
+import com.github.avbox.osc.ui.TmdbCastSection
+import com.github.avbox.osc.ui.TmdbGenreSection
+import com.github.avbox.osc.ui.components.FollowReminderSheet
+import com.github.avbox.osc.ui.components.MediaBadgeRow
+import com.github.avbox.osc.ui.removeHtmlTag
+import com.github.avbox.osc.util.MediaBadges
+import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.detail_line
+import com.github.avbox.ui.resources.detail_line_manage
+import com.github.avbox.ui.resources.detail_line_video_count
+import com.github.avbox.ui.resources.detail_source
+import com.github.avbox.ui.resources.ic_detail_line
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+
+/** Hero 滚动渐隐参考距离（px 换算由调用方完成）。 */
+val HeroScrollFadeDistance = 300.dp
+
+/** LazyList 滚动进度 → Hero 渐隐比例（0~1）。 */
+fun heroScrollProgress(firstVisibleIndex: Int, firstVisibleOffset: Int, referencePx: Int): Float = when {
+    firstVisibleIndex > 0 -> 1f
+    firstVisibleIndex < 0 -> 0f
+    referencePx <= 0 -> 0f
+    else -> (firstVisibleOffset.toFloat() / referencePx).coerceIn(0f, 1f)
+}
+
+/**
+ * 详情页内容区（Hero + 剧集 + 线路 + TMDB 区块），手机与桌面共用。
+ *
+ * 平台职责由参数注入：宿主状态走 [DetailContentHost]（app 的 DetailViewModel 直接实现），
+ * 页面跳转（返回/搜索/音乐/投屏）走回调。
+ */
+@Composable
+fun DetailContentScreen(
+    host: DetailContentHost,
+    info: VodInfo,
+    displaySourceName: String,
+    listState: LazyListState,
+    onPosterPic: (String) -> Unit,
+    onSeed: (Int?) -> Unit,
+    onBack: () -> Unit,
+    onSearch: (String) -> Unit,
+    onMusic: () -> Unit,
+    onCast: () -> Unit,
+) {
+    val flags = info.seriesFlags.orEmpty()
+    val lineRules by host.lineRules.collectAsState()
+    val allFlagNames = remember(flags) { flags.mapNotNull { it.name }.filter { it.isNotEmpty() } }
+    val visibleFlagNames = remember(allFlagNames, lineRules) {
+        LineRules.orderedFlags(allFlagNames, lineRules)
+    }
+    var lineManageOpen by rememberSaveable { mutableStateOf(false) }
+    val currentFlag = info.playFlag
+    val episodes = info.seriesMap?.get(currentFlag).orEmpty()
+    val playIndex = info.playIndex
+    val collected by host.collected.collectAsState()
+    val followRecord by host.followRecord.collectAsState()
+    val followSuggestion by host.followSuggestion.collectAsState()
+    val description = remember(info.des) { removeHtmlTag(info.des) }
+    var followScheduleOpen by rememberSaveable { mutableStateOf(false) }
+    val saveFollowAndClose: (Set<Int>, Int, Boolean) -> Unit = { days, hour, enabled ->
+        host.saveFollow(days, hour, enabled)
+        followScheduleOpen = false
+        host.clearFollowScheduleSuggestion()
+    }
+
+    val heroRollPaused by host.rollPaused.collectAsState()
+
+    LazyColumn(
+        state = listState,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 32.dp),
+    ) {
+        item(key = "hero") {
+            DetailHero(
+                title = info.name ?: "TVBox",
+                altTitle = info.en,
+                picture = info.pic,
+                year = info.year,
+                area = info.area,
+                type = info.type,
+                note = info.note,
+                description = description,
+                collected = collected,
+                followed = followRecord != null,
+                onPosterPic = onPosterPic,
+                onSeed = onSeed,
+                onBack = onBack,
+                onSearch = { onSearch(info.name.orEmpty()) },
+                onPlay = { host.onPlayCapsuleRequested() },
+                onMusic = onMusic,
+                onCast = onCast,
+                onCollect = { host.toggleCollect() },
+                onDownload = { host.beginEpisodeDownloadSelect() },
+                onFollow = {
+                    host.requestFollowScheduleSuggestion()
+                    followScheduleOpen = true
+                },
+                vm = host,
+                rollPaused = heroRollPaused,
+            )
+        }
+
+        if (episodes.isNotEmpty()) {
+            item(key = "episodes") {
+                EpisodeRow(host, info, episodes, playIndex, currentFlag)
+            }
+        }
+
+        if (flags.isNotEmpty()) {
+            item(key = "flags") {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 16.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
+                    ) {
+                        SectionTitleIcon(painterResource(Res.drawable.ic_detail_line))
+                        Text(
+                            text = stringResource(Res.string.detail_line),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            modifier = Modifier.padding(start = 8.dp),
+                        )
+                        Spacer(Modifier.weight(1f))
+                        Text(
+                            text = stringResource(Res.string.detail_source, displaySourceName),
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier
+                                .padding(start = 12.dp)
+                                .widthIn(max = 180.dp),
+                        )
+                        TextButton(onClick = { lineManageOpen = true }) {
+                            Text(stringResource(Res.string.detail_line_manage))
+                        }
+                    }
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = 16.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        itemsIndexed(visibleFlagNames, key = { i, f -> "${i}_$f" }) { _, flag ->
+                            LineCard(
+                                name = LineRules.displayName(flag, lineRules),
+                                count = info.seriesMap?.get(flag)?.size ?: 0,
+                                selected = flag == currentFlag,
+                                onClick = { host.onFlagClick(flag) },
+                                onLongClick = { lineManageOpen = true },
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        item(key = "tmdb_info") {
+            TmdbCastSection(host, info.name, info.en, info.year)
+        }
+
+        item(key = "tmdb_genres") {
+            TmdbGenreSection(host, info.name, info.en, info.year)
+        }
+    }
+
+    if (followScheduleOpen) {
+        FollowReminderSheet(
+            initialDays = followRecord?.days?.takeIf { it.isNotEmpty() } ?: setOf(0),
+            initialHour = followRecord?.hour ?: 21,
+            initialEnabled = followRecord?.reminderEnabled ?: true,
+            autoDays = followSuggestion?.days,
+            showAutofillHint = followSuggestion?.fromTmdb == true,
+            onDismissRequest = {
+                followScheduleOpen = false
+                host.clearFollowScheduleSuggestion()
+            },
+            onSave = saveFollowAndClose,
+        )
+    }
+
+    if (lineManageOpen) {
+        DetailLineManageSheet(
+            flags = allFlagNames,
+            rules = lineRules,
+            onDismissRequest = { lineManageOpen = false },
+            onChange = { rules -> host.saveLineRules(rules) },
+            onRestore = {
+                host.restoreLineRules()
+                lineManageOpen = false
+            },
+        )
+    }
+}
+
+@Composable
+private fun LineCard(
+    name: String,
+    count: Int,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit,
+) {
+    DetailItemCard(
+        selected = selected,
+        onClick = onClick,
+        onLongClick = onLongClick,
+        modifier = Modifier.width(DetailItemWidth),
+    ) {
+        Text(
+            text = name,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = MaterialTheme.colorScheme.onSurface,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val badges = MediaBadges.detect(name)
+        if (badges.isNotEmpty()) {
+            MediaBadgeRow(
+                badges = badges,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        Text(
+            text = stringResource(Res.string.detail_line_video_count, count),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+    }
+}

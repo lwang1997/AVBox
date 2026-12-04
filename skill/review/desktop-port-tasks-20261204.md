@@ -780,3 +780,35 @@ sqlite-bundled-jvm`（桌面数据层用 KMP Room）、lifecycle 2.11.0。我们
 
 - 桌面继续观看行（需 Room 历史数据，上游用 KMP Room3 + sqlite-bundled，后续照此补）
 - 桌面源健康徽标（SiteHealthChecker 未接）、订阅源 tab
+
+## 十五、详情内容区下沉（DetailContentScreen，同日）
+
+### 下沉内容
+
+- `:ui/DetailContracts.kt` 扩展 `DetailContentHost`（继承 DetailEpisodesHost + DetailTmdbHost）：
+  collected / followRecord（DetailFollowUi 投影）/ followSuggestion / lineRules / rollPaused /
+  firstsourceKey + 内容区全部交互方法。VodFollow（Room 实体）不进共享层，投影成
+  DetailFollowUi(days/hour/reminderEnabled)。
+- `:ui/page/DetailContentScreen.kt`（新）：自 app DetailContent.kt（262 行）整体下沉——
+  Hero、选集行、线路胶囊行（LineCard）、TMDB 演员/类型区块、追更提醒弹层、线路管理弹层。
+  HeroScrollFadeDistance / heroScrollProgress 一并搬入（app DetailScreen 改 import）。
+- app `DetailContent.kt` 变薄壳（34 行）：collect vodUi + ApiConfig 源名 + Activity 分发
+  （back/search/music/cast）。app DetailViewModel 实现 DetailContentHost
+  （followRecord/followSuggestion 用 map+stateIn 投影，onPlayCapsuleRequested 委托
+  onPlayRequested(PlayCapsule)）。
+- 桌面 `DesktopDetailHost`（新）+ `DesktopDetailPage` 重写：数据 VodInfo.fromVideo（:core），
+  线路规则复用 :core LineRuleStore（KV）；选集点击→mpv 内置播放回调；收藏/追更/下载/TMDB
+  区块暂为空实现（UI 结构一致，区块自然隐藏）。
+
+### 验收
+
+- `:desktop:compileKotlin` / `:app:compileDebugKotlin` / `:core:jvmTest` `:ui:jvmTest`
+  `:app:assembleDebug` 全绿；产物 `--selftest ffzy` exit=0；GUI 冒烟 0 异常；
+  真机安装 + 进详情页 0 FATAL。dist 重打 178MB。
+
+### 遗留
+
+- 桌面 DetailScreen 壳（海报背景/顶栏渐隐/全屏过渡/播放容器）未下沉——播放容器是 Android
+  View 体系，桌面用 mpv --wid 独立页，属合理平台差异
+- 桌面 TMDB 区块需要接 :source TmdbApi（TmdbCastSection/TmdbGenreSection 当前空实现）
+- 桌面收藏/追更/继续观看：照原作者 room3-runtime-jvm 方案补 KMP Room 数据层

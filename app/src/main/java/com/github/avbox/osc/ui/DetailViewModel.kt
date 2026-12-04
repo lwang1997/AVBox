@@ -67,7 +67,7 @@ private const val PICTURE_FETCH_TIMEOUT_MS = 10_000L
 
 private const val DETAIL_URI_HOST = "detail"
 
-class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, DetailTmdbHost {
+class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, DetailTmdbHost, DetailContentHost {
 
     override val tmdbPosterStyleCode: StateFlow<Int> = TmdbImages.configEpoch
         .map { KV.get(KVKeys.TMDB_POSTER_STYLE, 0) }
@@ -87,7 +87,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     private val _vodUi = MutableStateFlow<VodUiSnapshot?>(null)
     override val vodUi: StateFlow<VodUiSnapshot?> = _vodUi.asStateFlow()
     private val _lineRules = MutableStateFlow<Map<String, LineRule>>(emptyMap())
-    val lineRules: StateFlow<Map<String, LineRule>> = _lineRules.asStateFlow()
+    override val lineRules: StateFlow<Map<String, LineRule>> = _lineRules.asStateFlow()
     private val _fullScreen = MutableStateFlow(false)
     val fullScreen = _fullScreen.asStateFlow()
     /** 无 TMDB 选集的展示样式：true=单列全宽，false=紧凑宫格。持久化到 KV。 */
@@ -108,9 +108,19 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
 
     private var pictureRequestToken = 0
     private val _collected = MutableStateFlow(false)
-    val collected = _collected.asStateFlow()
+    override val collected = _collected.asStateFlow()
     private val _follow = MutableStateFlow<VodFollow?>(null)
     val follow = _follow.asStateFlow()
+
+    /** DetailContentHost 契约面：VodFollow（Room 实体）→ 共享展示投影。 */
+    override val followRecord: StateFlow<DetailFollowUi?> = _follow
+        .map { f ->
+            f?.let { DetailFollowUi(FollowDays.decode(it.updateDays), it.updateHour, it.reminderEnabled) }
+        }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    override val rollPaused: StateFlow<Boolean>
+        get() = fullScreen
 
     /** 打开追更设置时由 TMDB 播出日推导的预填建议。 */
     data class FollowScheduleSuggestion(val days: Set<Int>, val fromTmdb: Boolean)
@@ -118,6 +128,9 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     private val _followScheduleSuggestion = MutableStateFlow<FollowScheduleSuggestion?>(null)
     val followScheduleSuggestion = _followScheduleSuggestion.asStateFlow()
 
+    override val followSuggestion: StateFlow<DetailFollowSuggestionUi?> = _followScheduleSuggestion
+        .map { s -> s?.let { DetailFollowSuggestionUi(it.days, it.fromTmdb) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val _tmdbDetail = MutableStateFlow<TmdbDetail?>(null)
     override val tmdbDetail = _tmdbDetail.asStateFlow()
     private val _tmdbLogoPath = MutableStateFlow<String?>(null)
@@ -157,7 +170,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     }
 
     /** 追更弹窗打开时调用：用 TMDB 下一集/最近一集的播出日预填更新日。 */
-    fun requestFollowScheduleSuggestion() {
+    override fun requestFollowScheduleSuggestion() {
         val info = vodInfo ?: return
         _followScheduleSuggestion.value = null
         viewModelScope.launch(Dispatchers.IO) {
@@ -185,7 +198,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         }
     }
 
-    fun clearFollowScheduleSuggestion() {
+    override fun clearFollowScheduleSuggestion() {
         _followScheduleSuggestion.value = null
     }
 
@@ -356,7 +369,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     var vodInfo: VodInfo? = null; private set
     var vodId = ""; private set
     var sourceKey = ""; private set
-    var firstsourceKey = ""; private set
+    override var firstsourceKey = ""; private set
 
     private var manualLineSwitchPending = false
 
@@ -585,6 +598,10 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         )
     }
 
+    override fun onPlayCapsuleRequested() {
+        onPlayRequested(DetailPlaybackEntry.PlayCapsule)
+    }
+
     internal fun onPlayRequested(entry: DetailPlaybackEntry) {
         val list = vodInfo?.seriesMap?.get(vodInfo?.playFlag)
         if (list.isNullOrEmpty()) {
@@ -712,7 +729,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         sendCommand(PlaybackCommand.SetEpisodeSheetOpen(false))
     }
 
-    fun beginEpisodeDownloadSelect() {
+    override fun beginEpisodeDownloadSelect() {
         val info = vodInfo ?: return
         showEpisodeSheet()
         startEpisodeSelect(info.playIndex.coerceAtLeast(0))
@@ -1153,7 +1170,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     }
 
     /** 保存当前 sourceKey 的线路规则；若隐藏了当前线路，自动回退到可见线路。 */
-    fun saveLineRules(rules: Map<String, LineRule>) {
+    override fun saveLineRules(rules: Map<String, LineRule>) {
         val info = vodInfo ?: return
         LineRuleStore.save(info.sourceKey, rules)
         _lineRules.value = rules
@@ -1164,13 +1181,13 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         }
     }
 
-    fun restoreLineRules() {
+    override fun restoreLineRules() {
         val info = vodInfo ?: return
         LineRuleStore.clear(info.sourceKey)
         _lineRules.value = emptyMap()
     }
 
-    fun onFlagClick(flagName: String) {
+    override fun onFlagClick(flagName: String) {
         val info = vodInfo ?: return
         if (info.playFlag == flagName) return
         val oldList = info.seriesMap?.get(info.playFlag)
@@ -1203,7 +1220,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         KV.put(KVKeys.DETAIL_EPISODE_LIST_WIDE, next)
     }
 
-    fun toggleCollect() {
+    override fun toggleCollect() {
         val info = vodInfo ?: return
         val key = sourceKey
         if (_collected.value) {
@@ -1228,7 +1245,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         _collected.value = !_collected.value
     }
 
-    fun saveFollow(days: Set<Int>, hour: Int, reminderEnabled: Boolean) {
+    override fun saveFollow(days: Set<Int>, hour: Int, reminderEnabled: Boolean) {
         val info = vodInfo ?: return
         val key = sourceKey
         val vid = vodId
