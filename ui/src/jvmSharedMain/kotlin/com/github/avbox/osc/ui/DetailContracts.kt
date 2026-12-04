@@ -45,6 +45,18 @@ interface DetailTmdbHost {
     val tmdbDetail: StateFlow<TmdbDetail?>
     val tmdbPerson: StateFlow<TmdbPersonState?>
 
+    // DetailHero 需要的 TMDB 海报/高清图状态与方法
+    val tmdbLogoPath: StateFlow<String?>
+    val tmdbHeroImages: StateFlow<TmdbImagesState?>
+    val tmdbHeroBackdrops: StateFlow<TmdbImagesState?>
+    val tmdbPosterPath: StateFlow<TmdbPosterPathState?>
+    val tmdbPosterStyleCode: StateFlow<Int>
+
     fun ensureTmdbDetail(name: String?, altName: String?, year: Int)
     fun ensureTmdbPerson(id: Int)
+    fun ensureTmdbLogo(title: String?, altTitle: String?, year: Int)
+    fun clearTmdbLogo()
+    fun ensureTmdbHeroImages(title: String?, altTitle: String?, year: Int)
+    fun ensureTmdbHeroBackdrops(title: String?, altTitle: String?, year: Int)
+    fun ensureTmdbPosterPath(title: String?, altTitle: String?, year: Int)
 }

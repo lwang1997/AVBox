@@ -11,3 +11,9 @@ actual fun ImageRequest.Builder.platformCrossfade(enabled: Boolean): ImageReques
 
 actual fun platformTextStyleNoFontPadding(): PlatformTextStyle? =
     PlatformTextStyle(includeFontPadding = false)
+
+actual fun platformPreloadImage(url: String) {
+    val context = AndroidUiContext.app() ?: return
+    val request = coil3.request.ImageRequest.Builder(context).data(url).build()
+    coil3.SingletonImageLoader.get(context).enqueue(request)
+}

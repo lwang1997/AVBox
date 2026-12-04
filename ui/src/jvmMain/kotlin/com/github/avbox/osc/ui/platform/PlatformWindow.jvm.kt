@@ -21,4 +21,7 @@ actual fun screenHeightDp(): Int {
 @Composable
 actual fun screenOrientationLandscape(): Boolean = screenWidthDp() > screenHeightDp()
 
+@Composable
+actual fun smallestScreenWidthDp(): Int = minOf(screenWidthDp(), screenHeightDp())
+
 actual fun playerSheetEndMaxWidth(): Float = 560f

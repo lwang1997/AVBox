@@ -21,15 +21,11 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -64,24 +60,14 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import androidx.lifecycle.repeatOnLifecycle
 import coil3.Image
-import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
-import coil3.compose.LocalPlatformContext
-import coil3.request.ImageRequest
-import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.player.PLAYER_PRESS_SCALE
 import com.github.avbox.osc.ui.player.playerPressEffect
 import com.github.avbox.osc.ui.components.HeroImageSizes
@@ -89,7 +75,6 @@ import com.github.avbox.osc.ui.components.ImagePalette
 import com.github.avbox.osc.ui.components.LocalTopBarGlassBackdrop
 import com.github.avbox.osc.ui.components.MediaBadgeRow
 import com.github.avbox.osc.ui.components.PosterSize
-import com.github.avbox.osc.ui.components.PressMorphButtonShapes
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.components.VodPoster
 import com.github.avbox.osc.ui.components.glassTopBarSurface
@@ -111,6 +96,14 @@ import kotlinx.coroutines.withContext
 import com.github.avbox.osc.ui.platform.GlassBackdrop
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
+import com.github.avbox.osc.ui.platform.screenWidthDp
+import com.github.avbox.osc.ui.platform.screenHeightDp
+import com.github.avbox.osc.ui.platform.smallestScreenWidthDp
+import com.github.avbox.osc.ui.platform.PlatformStartedEffect
+import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
+import com.github.avbox.osc.ui.platform.PlatformMorphButton
+import com.github.avbox.osc.ui.platform.statusBarInsetsIgnoringVisibility
+import com.github.avbox.osc.ui.platform.platformPreloadImage
 import com.github.avbox.osc.ui.theme.ContinuousCapsule
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.painterResource
@@ -124,7 +117,7 @@ private const val HeroCircleAlpha = 0.6f
 private const val HERO_IMAGE_HEIGHT_RATIO = 0.50f
 
 /** 顶部图高度（详情页小窗播放器与 Hero 图共用同一公式，保证窗口对齐）。 */
-internal fun heroImageHeight(screenHeightDp: Int): Dp =
+public fun heroImageHeight(screenHeightDp: Int): Dp =
     (screenHeightDp * HERO_IMAGE_HEIGHT_RATIO).dp.coerceIn(HeroImageMinHeight, HeroImageMaxHeight)
 
 private const val HERO_ROLL_INTERVAL_MS = 5000L
@@ -196,8 +189,8 @@ private val MetaSeparator = " · "
 private val TypeSeparators = Regex("[,，、/|;；]+")
 
 @Composable
-internal fun DetailTopScrim(modifier: Modifier = Modifier, alpha: Float = 1f) {
-    val statusTop = with(LocalDensity.current) { WindowInsets.statusBarsIgnoringVisibility.getTop(this).toDp() }
+public fun DetailTopScrim(modifier: Modifier = Modifier, alpha: Float = 1f) {
+    val statusTop = with(LocalDensity.current) { statusBarInsetsIgnoringVisibility().getTop(this).toDp() }
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -212,7 +205,7 @@ internal fun DetailTopScrim(modifier: Modifier = Modifier, alpha: Float = 1f) {
 }
 
 @Composable
-internal fun DetailHero(
+public fun DetailHero(
     title: String,
     altTitle: String?,
     picture: String?,
@@ -233,7 +226,7 @@ internal fun DetailHero(
     onCollect: () -> Unit,
     onDownload: () -> Unit,
     onFollow: () -> Unit,
-    vm: DetailViewModel,
+    vm: DetailTmdbHost,
     rollPaused: Boolean = false,
     modifier: Modifier = Modifier,
 ) {
@@ -261,19 +254,19 @@ internal fun DetailHero(
         MediaBadges.detect(title, altTitle, note)
     }
     var descriptionExpanded by rememberSaveable(title) { mutableStateOf(false) }
-    val configuration = LocalConfiguration.current
-    val imageHeight = heroImageHeight(configuration.screenHeightDp)
+    val screenHeight = screenHeightDp()
+    val imageHeight = heroImageHeight(screenHeight)
     val flat = flatHeroLayout(
-        configuration.smallestScreenWidthDp,
-        configuration.screenWidthDp,
-        configuration.screenHeightDp,
+        smallestScreenWidthDp(),
+        screenWidthDp(),
+        screenHeight,
     )
     val captionColor = if (flat) Color.White else heroCaptionColor()
     if (flat) {
         Box(
             modifier = modifier
                 .fillMaxWidth()
-                .heightIn(min = configuration.screenHeightDp.dp)
+                .heightIn(min = screenHeight.dp)
                 .clipToBounds(),
         ) {
             DetailHeroTopActions(
@@ -432,7 +425,7 @@ private fun DetailHeroTopActions(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+            .windowInsetsPadding(statusBarInsetsIgnoringVisibility())
             .padding(horizontal = 16.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -473,7 +466,7 @@ private fun DetailHeroTopActions(
                         if (collected) Res.drawable.ic_tab_collect_filled else Res.drawable.ic_tab_collect
                     ),
                     contentDescription = stringResource(
-                        if (collected) R.string.detail_uncollect else R.string.detail_collect,
+                        if (collected) Res.string.detail_uncollect else Res.string.detail_collect,
                     ),
                     tint = if (collected) {
                         MaterialTheme.colorScheme.primary
@@ -500,7 +493,6 @@ private fun DetailHeroTopActions(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun DetailHeroInfoBlock(
     ratingText: String?,
@@ -544,14 +536,13 @@ private fun DetailHeroInfoBlock(
             )
         }
         val playInteraction = remember { MutableInteractionSource() }
-        Button(
+        PlatformMorphButton(
             onClick = onPlay,
             modifier = Modifier
                 .padding(top = HeroActionSpacing)
                 .widthIn(min = HeroPlayCapsuleMinWidth)
                 .height(HeroPlayCapsuleHeight)
                 .pressScale(playInteraction, PLAYER_PRESS_SCALE),
-            shapes = PressMorphButtonShapes,
             contentPadding = PaddingValues(horizontal = HeroPlayCapsuleHorizontalPadding),
             interactionSource = playInteraction,
         ) {
@@ -580,7 +571,7 @@ private fun DetailHeroInfoBlock(
 }
 
 @Composable
-internal fun DetailActionRow(
+public fun DetailActionRow(
     followed: Boolean,
     onMusic: () -> Unit,
     onCast: () -> Unit,
@@ -637,7 +628,7 @@ private fun HeroCircleButton(
 }
 
 @Composable
-private fun DetailHeroTitle(vm: DetailViewModel, title: String, altTitle: String?, year: Int,
+private fun DetailHeroTitle(vm: DetailTmdbHost, title: String, altTitle: String?, year: Int,
                             widthFraction: Float, color: Color) {
     val epoch by TmdbImages.configEpoch.collectAsState()
     val logoEnabled = remember(epoch) { TmdbImages.isLogoEnabled() }
@@ -765,8 +756,8 @@ private fun heroCaptionColor(): Color =
     }
 
 @Composable
-internal fun DetailHeroPoster(
-    vm: DetailViewModel,
+public fun DetailHeroPoster(
+    vm: DetailTmdbHost,
     title: String,
     altTitle: String?,
     picture: String?,
@@ -779,8 +770,7 @@ internal fun DetailHeroPoster(
     val epoch by TmdbImages.configEpoch.collectAsState()
     val posterStyleCode by vm.tmdbPosterStyleCode.collectAsState()
     val style = remember(posterStyleCode) { TmdbPosterStyle.of(posterStyleCode) }
-    val configuration = LocalConfiguration.current
-    val wide = configuration.screenWidthDp > configuration.screenHeightDp
+    val wide = screenWidthDp() > screenHeightDp()
     val sizes = rememberHeroImageSizes()
     val tmdbActive = TmdbImages.isActive()
     val source = heroImageSource(style, wide, tmdbActive)
@@ -839,22 +829,15 @@ internal fun DetailHeroPoster(
     }
     var index by remember(title, urls) { mutableIntStateOf(seedIndex) }
     if (style == TmdbPosterStyle.Roll && urls.size > 1 && !paused) {
-        val lifecycleOwner = LocalLifecycleOwner.current
-        LaunchedEffect(lifecycleOwner, urls) {
-            lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-                while (true) {
-                    delay(HERO_ROLL_INTERVAL_MS)
-                    index = (index + 1) % urls.size
-                }
+        PlatformStartedEffect(key = urls) {
+            while (true) {
+                delay(HERO_ROLL_INTERVAL_MS)
+                index = (index + 1) % urls.size
             }
         }
     }
-    val context = LocalPlatformContext.current
     LaunchedEffect(index, urls) {
-        if (urls.size > 1) {
-            val request = ImageRequest.Builder(context).data(urls[(index + 1) % urls.size]).build()
-            SingletonImageLoader.get(context).enqueue(request)
-        }
+        if (urls.size > 1) platformPreloadImage(urls[(index + 1) % urls.size])
     }
     LaunchedEffect(urls) { onBackdropPic(urls[seedIndex]) }
     var seedSent by remember(title, urls) { mutableStateOf(false) }
@@ -885,14 +868,14 @@ internal fun DetailHeroPoster(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun DetailHeroPosterLoading(modifier: Modifier = Modifier) {
     Box(
         modifier = modifier.fillMaxSize(),
         contentAlignment = Alignment.Center,
     ) {
-        ContainedLoadingIndicator(Modifier.size(64.dp))
+        PlatformLoadingIndicator(Modifier.size(64.dp))
     }
 }
 

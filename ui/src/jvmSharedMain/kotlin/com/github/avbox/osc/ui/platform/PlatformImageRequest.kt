@@ -13,3 +13,6 @@ import coil3.request.ImageRequest
 expect fun ImageRequest.Builder.platformCrossfade(enabled: Boolean): ImageRequest.Builder
 
 expect fun platformTextStyleNoFontPadding(): PlatformTextStyle?
+
+/** 后台预热下一张图（轮播用）。Android 走 Coil3 单例 ImageLoader，桌面可空实现。 */
+expect fun platformPreloadImage(url: String)

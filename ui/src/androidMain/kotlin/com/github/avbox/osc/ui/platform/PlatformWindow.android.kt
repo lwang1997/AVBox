@@ -14,4 +14,7 @@ actual fun screenHeightDp(): Int = LocalConfiguration.current.screenHeightDp
 actual fun screenOrientationLandscape(): Boolean =
     LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
 
+@Composable
+actual fun smallestScreenWidthDp(): Int = LocalConfiguration.current.smallestScreenWidthDp
+
 actual fun playerSheetEndMaxWidth(): Float = 420f

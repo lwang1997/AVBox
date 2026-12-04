@@ -69,7 +69,7 @@ private const val DETAIL_URI_HOST = "detail"
 
 class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, DetailTmdbHost {
 
-    val tmdbPosterStyleCode: StateFlow<Int> = TmdbImages.configEpoch
+    override val tmdbPosterStyleCode: StateFlow<Int> = TmdbImages.configEpoch
         .map { KV.get(KVKeys.TMDB_POSTER_STYLE, 0) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, KV.get(KVKeys.TMDB_POSTER_STYLE, 0))
 
@@ -121,17 +121,17 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     private val _tmdbDetail = MutableStateFlow<TmdbDetail?>(null)
     override val tmdbDetail = _tmdbDetail.asStateFlow()
     private val _tmdbLogoPath = MutableStateFlow<String?>(null)
-    val tmdbLogoPath = _tmdbLogoPath.asStateFlow()
+    override val tmdbLogoPath = _tmdbLogoPath.asStateFlow()
     private val _tmdbEpisodeMeta = MutableStateFlow<List<TmdbEpisode>?>(null)
     override val tmdbEpisodeMeta = _tmdbEpisodeMeta.asStateFlow()
     private val _tmdbHeroImages = MutableStateFlow<TmdbImagesState?>(null)
-    val tmdbHeroImages = _tmdbHeroImages.asStateFlow()
+    override val tmdbHeroImages = _tmdbHeroImages.asStateFlow()
     private val _tmdbHeroBackdrops = MutableStateFlow<TmdbImagesState?>(null)
-    val tmdbHeroBackdrops = _tmdbHeroBackdrops.asStateFlow()
+    override val tmdbHeroBackdrops = _tmdbHeroBackdrops.asStateFlow()
     private val _tmdbPerson = MutableStateFlow<TmdbPersonState?>(null)
     override val tmdbPerson = _tmdbPerson.asStateFlow()
     private val _tmdbPosterPath = MutableStateFlow<TmdbPosterPathState?>(null)
-    val tmdbPosterPath = _tmdbPosterPath.asStateFlow()
+    override val tmdbPosterPath = _tmdbPosterPath.asStateFlow()
 
     override fun seasonHintFor(name: String?, flag: String?): Int? =
         TmdbApi.parseSeasonHint(name) ?: TmdbApi.parseSeasonHint(flag)
@@ -189,12 +189,12 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         _followScheduleSuggestion.value = null
     }
 
-    fun clearTmdbLogo() {
+    override fun clearTmdbLogo() {
         _tmdbLogoPath.value = null
         tmdbLogoKey = null
     }
 
-    fun ensureTmdbLogo(title: String?, altTitle: String?, year: Int) {
+    override fun ensureTmdbLogo(title: String?, altTitle: String?, year: Int) {
         if (title.isNullOrBlank() || !TmdbImages.isLogoEnabled()) {
             clearTmdbLogo()
             return
@@ -242,7 +242,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         }
     }
 
-    fun ensureTmdbHeroImages(title: String?, altTitle: String?, year: Int) {
+    override fun ensureTmdbHeroImages(title: String?, altTitle: String?, year: Int) {
         ensureTmdbImages(
             title, altTitle, year, _tmdbHeroImages,
             cached = { name, y, alt -> TmdbPoster.cachedImages(name, y, alt) },
@@ -250,7 +250,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         )
     }
 
-    fun ensureTmdbHeroBackdrops(title: String?, altTitle: String?, year: Int) {
+    override fun ensureTmdbHeroBackdrops(title: String?, altTitle: String?, year: Int) {
         ensureTmdbImages(
             title, altTitle, year, _tmdbHeroBackdrops,
             cached = { name, y, alt -> TmdbPoster.cachedBackdrops(name, y, alt) },
@@ -306,7 +306,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
 
 
 
-    fun ensureTmdbPosterPath(title: String?, altTitle: String?, year: Int) {
+    override fun ensureTmdbPosterPath(title: String?, altTitle: String?, year: Int) {
         val key = listOf(title, altTitle, year, TmdbImages.configEpoch.value)
         if (title.isNullOrBlank() || !TmdbImages.isActive()) {
             _tmdbPosterPath.value = TmdbPosterPathState(key, "")
