@@ -39,11 +39,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.ui.components.VodPoster
@@ -55,11 +52,11 @@ import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-internal const val PROGRESS_ENTER_DURATION_MS = 600
+const val PROGRESS_ENTER_DURATION_MS = 600
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun HistoryRow(
+fun HistoryRow(
     item: VodInfo,
     totalEpisodes: Int?,
     playedPercent: Int?,
@@ -176,7 +173,7 @@ internal fun HistoryRow(
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
                             text = stringResource(
-                                R.string.history_episode_progress,
+                                Res.string.history_episode_progress,
                                 (item.playIndex + 1).coerceIn(1, eps),
                                 eps,
                             ),
@@ -260,7 +257,7 @@ private fun historyTimeAgo(atMs: Long, nowMs: Long): String {
 // i18n: keep —— 匹配源数据(片名/备注)里的"第N集/期",不能翻
 private val EpisodeTotalRegex = Regex("(\\d+)\\s*[集期]")
 
-internal fun parseEpisodeTotal(note: String?): Int? {
+fun parseEpisodeTotal(note: String?): Int? {
     val total = note?.let { EpisodeTotalRegex.find(it)?.groupValues?.get(1)?.toIntOrNull() } ?: return null
     return total.takeIf { it in 2..1000 }
 }
