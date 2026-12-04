@@ -15,12 +15,6 @@ import com.github.avbox.ui.resources.*
 
 private const val PRELOAD_TOAST_REFRESH_DELAY_MS = 1000L
 
-data class PlayerTipState(
-    val msg: String = "",
-    val loading: Boolean = false,
-    val err: Boolean = false,
-)
-
 internal class PlayContainerOverlays(private val host: PlayContainer) {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)

@@ -32,12 +32,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.components.SettingsIconBadge
 import com.github.avbox.osc.ui.components.clearFocusOnDrag
 import com.github.avbox.osc.ui.page.ManageActionIcon
@@ -48,7 +46,7 @@ import org.jetbrains.compose.resources.stringResource
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
-internal fun SearchIdleContent(
+fun SearchIdleContent(
     history: List<String>,
     hotSearch: List<String>,
     suggest: List<String>,

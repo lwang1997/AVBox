@@ -34,15 +34,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.TmdbPosterCache
 import com.github.avbox.osc.util.SearchSettingsState
+import com.github.avbox.osc.ui.platform.hideImeNow
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
@@ -110,7 +108,7 @@ fun SearchScreen(vm: SearchViewModel = rememberSearchViewModel()) {
         val t = text.trim()
         if (t.isEmpty()) return
         query = t
-        hideIme(activity)
+        hideImeNow()
         selectedSource = null
         vm.search(t)
     }

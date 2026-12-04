@@ -12,8 +12,6 @@ import java.io.File
 import java.nio.charset.Charset
 import kotlin.math.roundToLong
 
-data class LyricLine(val timeMs: Long, val text: String)
-
 private enum class LrcFormat { LRC, SRT, ASS }
 
 object MusicLrc {

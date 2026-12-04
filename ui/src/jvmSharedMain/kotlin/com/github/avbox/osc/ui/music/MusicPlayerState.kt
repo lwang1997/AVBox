@@ -8,7 +8,6 @@ import com.github.avbox.ui.resources.*
 import com.github.avbox.osc.player.state.CastSheetState
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.ui.player.PlayerTipState
-import com.github.avbox.osc.R
 import org.jetbrains.compose.resources.StringResource
 
 enum class MusicPlayMode(val labelRes: StringResource) {

@@ -73,8 +73,6 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -83,8 +81,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.github.avbox.osc.R
-import com.github.avbox.osc.ui.player.CastSheet
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.ui.components.ImagePalette
 import com.github.avbox.osc.ui.components.LocalTopBarGlassBackdrop
@@ -111,6 +107,7 @@ import org.jetbrains.compose.resources.DrawableResource
 fun MusicPlayerScreen(
     state: MusicPlayerState,
     onBack: () -> Unit,
+    castContent: (@Composable (com.github.avbox.osc.player.state.CastSheetState) -> Unit)? = null,
     onTogglePlay: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -279,15 +276,17 @@ fun MusicPlayerScreen(
             }
         }
 
-        MusicCastOverlay(state)
+        MusicCastOverlay(state, castContent)
     }
 }
 
 @Composable
-private fun MusicCastOverlay(state: MusicPlayerState) {
-    state.castSheet?.let { sheet ->
-        CastSheet(sheet) { state.dismissCastSheet() }
-    }
+private fun MusicCastOverlay(
+    state: MusicPlayerState,
+    castContent: (@Composable (com.github.avbox.osc.player.state.CastSheetState) -> Unit)?,
+) {
+    val sheet = state.castSheet ?: return
+    castContent?.invoke(sheet)
 }
 
 @Composable
@@ -370,7 +369,7 @@ private fun MusicBottomActions(
                 )
                 BottomActionItem(
                     iconRes = if (collected) Res.drawable.ic_tab_collect_filled else Res.drawable.ic_tab_collect,
-                    label = stringResource(if (collected) R.string.detail_uncollect else R.string.common_collect),
+                    label = stringResource(if (collected) Res.string.detail_uncollect else Res.string.common_collect),
                     active = collected,
                     activeColor = MaterialTheme.colorScheme.tertiary,
                     onActiveColor = MaterialTheme.colorScheme.onTertiary,
@@ -742,7 +741,7 @@ private fun MusicControls(
                     painter = painterResource(
                         if (playing) Res.drawable.player_ic_pause else Res.drawable.player_ic_play,
                     ),
-                    contentDescription = stringResource(if (playing) R.string.common_pause else R.string.common_play),
+                    contentDescription = stringResource(if (playing) Res.string.common_pause else Res.string.common_play),
                     tint = MaterialTheme.colorScheme.onPrimary,
                     modifier = Modifier.size(40.dp),
                 )

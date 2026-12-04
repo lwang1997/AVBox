@@ -2,7 +2,6 @@
 
 package com.github.avbox.osc.ui
 
-import android.view.inputmethod.InputMethodManager
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -35,7 +34,7 @@ import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
+import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -56,15 +55,12 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.util.SearchSettingsState
 import com.github.avbox.osc.ui.components.ClearFocusOnImeDismiss
@@ -82,36 +78,6 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalFoundationApi::class)
-@Composable
-internal fun HistoryChip(
-    word: String,
-    onClick: () -> Unit,
-    onLongClick: () -> Unit,
-) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = Color.Transparent,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-    ) {
-        Text(
-            text = word,
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier
-                .combinedClickable(onClick = onClick, onLongClick = onLongClick)
-                .padding(horizontal = 12.dp, vertical = 6.dp),
-        )
-    }
-}
-
-internal fun hideIme(activity: android.app.Activity?) {
-    if (activity == null) return
-    val view = activity.window?.currentFocus ?: return
-    val imm = activity.getSystemService(InputMethodManager::class.java)
-    imm?.hideSoftInputFromWindow(view.windowToken, 0)
-}
 
 @Composable
 internal fun LayoutSwitchAction(
@@ -321,7 +287,7 @@ internal fun RailResults(
                 }
                 if (running) {
                     item(key = "rail_progress") {
-                        LinearWavyProgressIndicator(
+                        PlatformLoadingIndicator(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(vertical = 8.dp),
@@ -361,7 +327,7 @@ internal fun RailResults(
                     ) {
                         Text(
                             text = stringResource(
-                                if (result.loadingMore) R.string.common_loading_more else R.string.common_load_more,
+                                if (result.loadingMore) Res.string.common_loading_more else Res.string.common_load_more,
                             ) + if (selectedSource == null) " · " + result.sourceName else "",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

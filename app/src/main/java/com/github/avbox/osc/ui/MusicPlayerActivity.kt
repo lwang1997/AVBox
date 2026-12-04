@@ -30,6 +30,7 @@ import com.github.avbox.osc.player.PlaybackSession
 import com.github.avbox.osc.player.PlaybackViewBridge
 import com.github.avbox.osc.player.engine.MediaSources
 import com.github.avbox.osc.player.state.CastSheetState
+import com.github.avbox.osc.ui.player.CastSheet
 import com.github.avbox.osc.player.usecase.WebParseUseCase
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.ui.music.MusicLrc
@@ -126,6 +127,7 @@ class MusicPlayerActivity : BaseActivity(), PlaybackPage {
                     MusicPlayerScreen(
                         state = ui,
                         onBack = { finish() },
+                        castContent = { sheet -> CastSheet(sheet) { ui.dismissCastSheet() } },
                         onTogglePlay = { togglePlay() },
                         onPrevious = { host.playPrevious() },
                         onNext = { host.playNext(false) },
