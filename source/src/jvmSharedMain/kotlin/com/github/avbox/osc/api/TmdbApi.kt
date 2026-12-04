@@ -11,7 +11,7 @@ import com.github.avbox.osc.bean.TmdbSeason
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.TmdbImages
-import com.github.avbox.osc.util.LanguageManager
+import com.github.avbox.osc.util.LocalePort
 import com.github.avbox.osc.util.net.Http
 import com.github.avbox.osc.util.net.HttpException
 import com.github.avbox.osc.util.net.HttpRequest
@@ -557,7 +557,7 @@ object TmdbApi {
     }
 
     private fun searchLanguage(): String {
-        val locale = LanguageManager.resolve()
+        val locale = LocalePort.current()
         if (!locale.language.equals(CHINESE_LANGUAGE, ignoreCase = true)) return LANGUAGE_EN
         return if (locale.country.uppercase(Locale.ROOT) in TRADITIONAL_REGIONS) {
             LANGUAGE_ZH_TRADITIONAL

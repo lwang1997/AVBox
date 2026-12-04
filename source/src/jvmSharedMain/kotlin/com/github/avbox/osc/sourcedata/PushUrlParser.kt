@@ -1,6 +1,6 @@
 package com.github.avbox.osc.sourcedata
 
-import android.text.TextUtils
+import com.github.avbox.shared.core.TextUtils
 
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.util.HeaderGuard

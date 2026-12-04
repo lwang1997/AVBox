@@ -375,39 +375,9 @@ class SourceDebugger {
             return n
         }
 
-        /** 与 SpiderDebug.SENSITIVE 同口径（大小写不敏感子串）。 */
-        private val SENSITIVE = arrayOf(
-            "token", "cookie", "authorization", "headers", "password",
-            "secret", "oauth", "x-client-id", "x-device-id", "sign=",
-        )
-
-        private val KV_PATTERN = Regex(
-            "(?i)(\"(?:token|cookie|authorization|headers|password|secret|oauth|x-client-id|x-device-id|sign)\"\\s*:\\s*)" +
-                "(\"(?:[^\"\\\\]|\\\\.)*\"|[^,}\\s]+)",
-        )
-        private val EQ_PATTERN = Regex(
-            "(?i)\\b(token|cookie|authorization|password|secret|oauth|x-client-id|x-device-id|sign)=([^&\\s\"']+)",
-        )
-        private val BEARER_PATTERN = Regex("(?i)(Bearer\\s+)[A-Za-z0-9._~+/=-]+")
-
-        /** 导出/展示前二次脱敏：key=value 与 JSON 字段值统一打码，纯敏感行整行打码。 */
+        /** 导出/展示前二次脱敏：实现已下沉到 :source 的 SourceRedactor，这里保留入口兼容。 */
         @JvmStatic
-        fun redact(text: String): String {
-            var out = KV_PATTERN.replace(text) { m ->
-                val original = m.groupValues[2]
-                m.groupValues[1] + if (original.startsWith("\"")) "\"***\"" else "***"
-            }
-            out = EQ_PATTERN.replace(out) { m -> m.groupValues[1] + "=***" }
-            out = BEARER_PATTERN.replace(out) { m -> m.groupValues[1] + "***" }
-            return out.lines().joinToString("\n") { line ->
-                val lower = line.lowercase(java.util.Locale.ROOT)
-                if (SENSITIVE.any { lower.contains(it) } && !lower.contains("***")) {
-                    "*** 已隐藏敏感行 ***"
-                } else {
-                    line
-                }
-            }
-        }
+        fun redact(text: String): String = SourceRedactor.redact(text)
 
         /** 报告文本（导出用），全部字段已脱敏。 */
         @JvmStatic

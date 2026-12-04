@@ -38,6 +38,7 @@ import com.github.avbox.osc.util.EpgUtil
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.LocalePort
 import com.github.avbox.osc.util.LanguageManager
 import com.github.avbox.osc.util.MmkvKeyValueStore
 import com.github.avbox.osc.util.PendingRestart
@@ -67,6 +68,7 @@ class App : Application() {
         Probe.debug = BuildConfig.DEBUG
         Probe.step("kvInit") { KV.install(MmkvKeyValueStore(base)) }
         KV.onGet = Probe::countKvCall
+        LocalePort.install { LanguageManager.resolve() }
         super.attachBaseContext(LanguageManager.wrap(base))
     }
 

@@ -84,7 +84,7 @@ object SourceHealthReport {
             appendSection("正常", rows, HealthOutcome.OK)
             append("\n[说明]\n本次结果已按权威采样写入站点健康状态，首页与换源列表的站点标识会同步更新。\n")
         }
-        return SourceDebugger.redact(text)
+        return SourceRedactor.redact(text)
     }
 
     fun failuresText(rows: List<HealthProbeResult>): String {
@@ -98,7 +98,7 @@ object SourceHealthReport {
                 if (row.detail.isNotBlank()) append(" · ").append(row.detail)
                 append('\n')
             }
-        }.let { SourceDebugger.redact(it) }
+        }.let { SourceRedactor.redact(it) }
     }
 
     private fun StringBuilder.appendSection(title: String, rows: List<HealthProbeResult>, outcome: HealthOutcome) {

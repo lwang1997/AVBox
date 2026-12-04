@@ -50,6 +50,7 @@ kotlin {
                 implementation(libs.jsoup)
                 implementation(libs.commons.io)
                 implementation(libs.juniversalchardet)
+                api(libs.nanohttpd)
             }
         }
 
