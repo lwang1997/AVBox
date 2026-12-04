@@ -156,14 +156,14 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
     } ?: MaterialTheme.colorScheme
 
     LaunchedEffect(pageState) {
-        if (pageState is DetailViewModel.PageState.Loading) {
+        if (pageState is DetailPageState.Loading) {
             backdropPic = ""
             backdropSeed = null
         }
     }
 
     LaunchedEffect(pageState) {
-        if (pageState is DetailViewModel.PageState.Ready) {
+        if (pageState is DetailPageState.Ready) {
             withFrameNanos { }
             withFrameNanos { }
             activity.preheatWebView()
@@ -319,13 +319,13 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
             ) {
                 if ((!fullBox && !pipActive) || exitingFullscreen) {
                     when (val state = pageState) {
-                        is DetailViewModel.PageState.Loading -> {
+                        is DetailPageState.Loading -> {
                             Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                                 ContainedLoadingIndicator(Modifier.size(64.dp))
                             }
                         }
 
-                        is DetailViewModel.PageState.Empty -> {
+                        is DetailPageState.Empty -> {
                             LoadStateBox(
                                 state = LoadState.Empty,
                                 emptyText = state.msg ?: stringResource(Res.string.detail_empty_source),
@@ -335,7 +335,7 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
                             )
                         }
 
-                        is DetailViewModel.PageState.Ready -> {
+                        is DetailPageState.Ready -> {
                             CompositionLocalProvider(LocalTopBarGlassBackdrop provides pageBackdrop) {
                                 DetailContent(
                                     activity = activity,

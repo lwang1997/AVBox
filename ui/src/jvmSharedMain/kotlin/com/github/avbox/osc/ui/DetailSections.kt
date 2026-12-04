@@ -1,5 +1,7 @@
 package com.github.avbox.osc.ui
 
+import com.github.avbox.osc.ui.platform.htmlToPlainText
+
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -29,7 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun SectionTitleIcon(painter: Painter) {
+fun SectionTitleIcon(painter: Painter) {
     Icon(
         painter = painter,
         contentDescription = null,
@@ -39,7 +41,7 @@ internal fun SectionTitleIcon(painter: Painter) {
 }
 
 @Composable
-internal fun SectionTitleIcon(imageVector: ImageVector) {
+fun SectionTitleIcon(imageVector: ImageVector) {
     Icon(
         imageVector = imageVector,
         contentDescription = null,
@@ -48,14 +50,14 @@ internal fun SectionTitleIcon(imageVector: ImageVector) {
     )
 }
 
-internal const val DetailCardAlpha = 0.5f
+const val DetailCardAlpha = 0.5f
 
 @Composable
-internal fun detailCardColor(): Color =
+fun detailCardColor(): Color =
     MaterialTheme.colorScheme.surfaceContainerLowest.copy(alpha = DetailCardAlpha)
 
 @Composable
-internal fun detailChipColors() = FilterChipDefaults.filterChipColors(
+fun detailChipColors() = FilterChipDefaults.filterChipColors(
     containerColor = detailCardColor(),
     selectedContainerColor = detailCardColor(),
     labelColor = MaterialTheme.colorScheme.onSurface,
@@ -63,22 +65,22 @@ internal fun detailChipColors() = FilterChipDefaults.filterChipColors(
 )
 
 @Composable
-internal fun detailChipBorder(selected: Boolean) = if (selected) {
+fun detailChipBorder(selected: Boolean) = if (selected) {
     BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary)
 } else {
     BorderStroke(0.dp, Color.Transparent)
 }
 
-internal val DetailItemHeight = 70.dp
-internal val DetailItemMinWidth = 160.dp
-internal val DetailItemWidth = 160.dp
+val DetailItemHeight = 70.dp
+val DetailItemMinWidth = 160.dp
+val DetailItemWidth = 160.dp
 
 private const val DetailGlassGlossAlpha = 0.06f
 private const val DetailGlassHighlightTopAlpha = 0.35f
 private const val DetailGlassHighlightBottomAlpha = 0.06f
 
 @Composable
-internal fun Modifier.detailGlass(shape: Shape): Modifier = this
+fun Modifier.detailGlass(shape: Shape): Modifier = this
     .clip(shape)
     .background(detailCardColor())
     .background(
@@ -100,7 +102,7 @@ internal fun Modifier.detailGlass(shape: Shape): Modifier = this
 
 @Composable
 @OptIn(ExperimentalFoundationApi::class)
-internal fun DetailItemCard(
+fun DetailItemCard(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -137,9 +139,9 @@ internal fun DetailItemCard(
 private val CR_LINK_REGEX = Regex("\\[a=cr:(?:\\{.*?\\}|\\[.*?\\])/](.*?)\\[/a]")
 private val WHITESPACE_REGEX = Regex("\\s")
 
-internal fun removeHtmlTag(info: String?): String {
+fun removeHtmlTag(info: String?): String {
     if (info.isNullOrEmpty()) return ""
     var text = info.replace(CR_LINK_REGEX, "$1")
-    text = android.text.Html.fromHtml(text, android.text.Html.FROM_HTML_MODE_LEGACY).toString()
+    text = htmlToPlainText(text)
     return text.replace(WHITESPACE_REGEX, "")
 }

@@ -18,14 +18,12 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.MaterialShapes
+import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
+import com.github.avbox.osc.ui.platform.platformCookieShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -37,13 +35,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.TmdbCastMember
 import com.github.avbox.osc.bean.TmdbDetail
 import com.github.avbox.osc.bean.TmdbPerson
@@ -64,13 +59,13 @@ private val CastSheetLoadingSize = 40.dp
 private const val CastSheetHeightFraction = 0.6f
 
 @Composable
-internal fun TmdbCastSection(vm: DetailViewModel, name: String?, altName: String?, year: Int) {
+fun TmdbCastSection(vm: DetailTmdbHost, name: String?, altName: String?, year: Int) {
     val detail = rememberTmdbDetail(vm, name, altName, year) ?: return
     if (detail.cast.isNotEmpty()) TmdbCastBlock(vm, detail.cast)
 }
 
 @Composable
-internal fun TmdbGenreSection(vm: DetailViewModel, name: String?, altName: String?, year: Int) {
+fun TmdbGenreSection(vm: DetailTmdbHost, name: String?, altName: String?, year: Int) {
     val detail = rememberTmdbDetail(vm, name, altName, year) ?: return
     if (detail.genres.isEmpty()) return
     Column(
@@ -117,7 +112,7 @@ private fun TmdbGenreChip(label: String) {
 }
 
 @Composable
-internal fun rememberTmdbDetail(vm: DetailViewModel, name: String?, altName: String?, year: Int): TmdbDetail? {
+fun rememberTmdbDetail(vm: DetailTmdbHost, name: String?, altName: String?, year: Int): TmdbDetail? {
     if (name.isNullOrBlank()) return null
     val epoch by TmdbImages.configEpoch.collectAsState()
     LaunchedEffect(vm, name, altName, year, epoch) {
@@ -128,7 +123,7 @@ internal fun rememberTmdbDetail(vm: DetailViewModel, name: String?, altName: Str
 }
 
 @Composable
-private fun TmdbCastBlock(vm: DetailViewModel, cast: List<TmdbCastMember>) {
+private fun TmdbCastBlock(vm: DetailTmdbHost, cast: List<TmdbCastMember>) {
     var selected by remember { mutableStateOf<TmdbCastMember?>(null) }
     Column(
         modifier = Modifier
@@ -163,7 +158,6 @@ private fun TmdbCastBlock(vm: DetailViewModel, cast: List<TmdbCastMember>) {
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun TmdbCastItem(member: TmdbCastMember, onClick: () -> Unit) {
     Column(
@@ -176,7 +170,7 @@ private fun TmdbCastItem(member: TmdbCastMember, onClick: () -> Unit) {
             contentScale = ContentScale.Crop,
             modifier = Modifier
                 .size(CastAvatarSize)
-                .clip(MaterialShapes.Cookie12Sided.toShape())
+                .clip(platformCookieShape())
                 .clickable(onClick = onClick)
                 .background(detailCardColor()),
         )
@@ -201,7 +195,7 @@ private sealed interface CastPersonState {
 }
 
 @Composable
-private fun rememberCastPerson(vm: DetailViewModel, id: Int): CastPersonState {
+private fun rememberCastPerson(vm: DetailTmdbHost, id: Int): CastPersonState {
     if (id <= 0) return CastPersonState.Ready(null)
     val epoch by TmdbImages.configEpoch.collectAsState()
     LaunchedEffect(vm, id, epoch) {
@@ -216,9 +210,9 @@ private fun rememberCastPerson(vm: DetailViewModel, id: Int): CastPersonState {
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun TmdbCastSheet(vm: DetailViewModel, member: TmdbCastMember, onDismiss: () -> Unit) {
+private fun TmdbCastSheet(vm: DetailTmdbHost, member: TmdbCastMember, onDismiss: () -> Unit) {
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
         isScrollable = false,
@@ -240,7 +234,7 @@ private fun TmdbCastSheet(vm: DetailViewModel, member: TmdbCastMember, onDismiss
                     contentScale = ContentScale.Crop,
                     modifier = Modifier
                         .size(CastSheetAvatarSize)
-                        .clip(MaterialShapes.Cookie12Sided.toShape())
+                        .clip(platformCookieShape())
                         .background(detailCardColor()),
                 )
                 Spacer(Modifier.width(16.dp))
@@ -272,7 +266,7 @@ private fun TmdbCastSheet(vm: DetailViewModel, member: TmdbCastMember, onDismiss
                         .padding(top = 16.dp),
                     contentAlignment = Alignment.Center,
                 ) {
-                    ContainedLoadingIndicator(Modifier.size(CastSheetLoadingSize))
+                    PlatformLoadingIndicator(Modifier.size(CastSheetLoadingSize))
                 }
             } else {
                 val biography = person?.biography.orEmpty()

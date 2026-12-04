@@ -1,8 +1,8 @@
 package com.github.avbox.osc.ui
 
-internal class DetailNavStack {
+class DetailNavStack {
 
-    internal data class Target(
+    data class Target(
         val vodId: String,
         val sourceKey: String,
         val title: String,

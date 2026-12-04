@@ -67,7 +67,7 @@ private const val PICTURE_FETCH_TIMEOUT_MS = 10_000L
 
 private const val DETAIL_URI_HOST = "detail"
 
-class DetailViewModel : ViewModel(), TmdbPosterCache {
+class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, DetailTmdbHost {
 
     val tmdbPosterStyleCode: StateFlow<Int> = TmdbImages.configEpoch
         .map { KV.get(KVKeys.TMDB_POSTER_STYLE, 0) }
@@ -81,26 +81,18 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         return LanguageManager.localized(context).getString(resId, *args)
     }
 
-    sealed interface PageState {
-        data object Loading : PageState
-        data class Empty(val msg: String? = null) : PageState
-        data object Ready : PageState
-    }
-
-    private val _pageState = MutableStateFlow<PageState>(PageState.Loading)
+    private val _pageState = MutableStateFlow<DetailPageState>(DetailPageState.Loading)
     val pageState = _pageState.asStateFlow()
 
-    data class VodUiSnapshot(val rev: Int, val info: VodInfo)
-
     private val _vodUi = MutableStateFlow<VodUiSnapshot?>(null)
-    val vodUi: StateFlow<VodUiSnapshot?> = _vodUi.asStateFlow()
+    override val vodUi: StateFlow<VodUiSnapshot?> = _vodUi.asStateFlow()
     private val _lineRules = MutableStateFlow<Map<String, LineRule>>(emptyMap())
     val lineRules: StateFlow<Map<String, LineRule>> = _lineRules.asStateFlow()
     private val _fullScreen = MutableStateFlow(false)
     val fullScreen = _fullScreen.asStateFlow()
     /** 无 TMDB 选集的展示样式：true=单列全宽，false=紧凑宫格。持久化到 KV。 */
     private val _episodeListWide = MutableStateFlow(KV.get(KVKeys.DETAIL_EPISODE_LIST_WIDE, false))
-    val episodeListWide: StateFlow<Boolean> = _episodeListWide.asStateFlow()
+    override val episodeListWide: StateFlow<Boolean> = _episodeListWide.asStateFlow()
     private val _rotating = MutableStateFlow(false)
     val rotating: StateFlow<Boolean> = _rotating.asStateFlow()
     private val _enteringFullscreen = MutableStateFlow(false)
@@ -127,24 +119,24 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     val followScheduleSuggestion = _followScheduleSuggestion.asStateFlow()
 
     private val _tmdbDetail = MutableStateFlow<TmdbDetail?>(null)
-    val tmdbDetail = _tmdbDetail.asStateFlow()
+    override val tmdbDetail = _tmdbDetail.asStateFlow()
     private val _tmdbLogoPath = MutableStateFlow<String?>(null)
     val tmdbLogoPath = _tmdbLogoPath.asStateFlow()
     private val _tmdbEpisodeMeta = MutableStateFlow<List<TmdbEpisode>?>(null)
-    val tmdbEpisodeMeta = _tmdbEpisodeMeta.asStateFlow()
+    override val tmdbEpisodeMeta = _tmdbEpisodeMeta.asStateFlow()
     private val _tmdbHeroImages = MutableStateFlow<TmdbImagesState?>(null)
     val tmdbHeroImages = _tmdbHeroImages.asStateFlow()
     private val _tmdbHeroBackdrops = MutableStateFlow<TmdbImagesState?>(null)
     val tmdbHeroBackdrops = _tmdbHeroBackdrops.asStateFlow()
     private val _tmdbPerson = MutableStateFlow<TmdbPersonState?>(null)
-    val tmdbPerson = _tmdbPerson.asStateFlow()
+    override val tmdbPerson = _tmdbPerson.asStateFlow()
     private val _tmdbPosterPath = MutableStateFlow<TmdbPosterPathState?>(null)
     val tmdbPosterPath = _tmdbPosterPath.asStateFlow()
 
-    fun seasonHintFor(name: String?, flag: String?): Int? =
+    override fun seasonHintFor(name: String?, flag: String?): Int? =
         TmdbApi.parseSeasonHint(name) ?: TmdbApi.parseSeasonHint(flag)
 
-    fun ensureTmdbDetail(name: String?, altName: String?, year: Int) {
+    override fun ensureTmdbDetail(name: String?, altName: String?, year: Int) {
         if (name.isNullOrBlank()) {
             _tmdbDetail.value = null
             tmdbDetailKey = null
@@ -221,7 +213,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         }
     }
 
-    fun ensureTmdbEpisodeMeta(
+    override fun ensureTmdbEpisodeMeta(
         name: String?,
         altName: String?,
         year: Int,
@@ -290,7 +282,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         }
     }
 
-    fun ensureTmdbPerson(id: Int) {
+    override fun ensureTmdbPerson(id: Int) {
         if (id <= 0) {
             _tmdbPerson.value = null
             return
@@ -311,11 +303,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         }
     }
 
-    data class TmdbImagesState(val key: List<Any?>, val paths: List<String>?)
 
-    data class TmdbPersonState(val id: Int, val epoch: Int, val person: TmdbPerson?, val loading: Boolean)
 
-    data class TmdbPosterPathState(val key: List<Any?>, val path: String?)
 
     fun ensureTmdbPosterPath(title: String?, altTitle: String?, year: Int) {
         val key = listOf(title, altTitle, year, TmdbImages.configEpoch.value)
@@ -340,15 +329,15 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private var tmdbLogoKey: List<Any?>? = null
     private var tmdbEpisodeMetaKey: List<Any?>? = null
     private val _qualityOptions = MutableStateFlow<List<String>>(emptyList())
-    val qualityOptions = _qualityOptions.asStateFlow()
+    override val qualityOptions = _qualityOptions.asStateFlow()
     private val _qualitySelected = MutableStateFlow(0)
-    val qualitySelected = _qualitySelected.asStateFlow()
+    override val qualitySelected = _qualitySelected.asStateFlow()
     private val _episodeSheet = MutableStateFlow(false)
-    val episodeSheet = _episodeSheet.asStateFlow()
+    override val episodeSheet = _episodeSheet.asStateFlow()
     private val _episodeSelectMode = MutableStateFlow(false)
-    val episodeSelectMode = _episodeSelectMode.asStateFlow()
+    override val episodeSelectMode = _episodeSelectMode.asStateFlow()
     private val _selectedEpisodes = MutableStateFlow<Set<Int>>(emptySet())
-    val selectedEpisodes = _selectedEpisodes.asStateFlow()
+    override val selectedEpisodes = _selectedEpisodes.asStateFlow()
     private val _toastEvent = MutableSharedFlow<String>(
         extraBufferCapacity = 1,
         onBufferOverflow = BufferOverflow.DROP_OLDEST,
@@ -533,7 +522,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         _qualityOptions.value = emptyList()
         _qualitySelected.value = 0
         _episodeSheet.value = false
-        _pageState.value = PageState.Loading
+        _pageState.value = DetailPageState.Loading
         fallbackEpisode = null
         fallbackEpisodeIndex = -1
         usedSourceKeys.clear()
@@ -713,12 +702,12 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         return pending
     }
 
-    fun showEpisodeSheet() {
+    override fun showEpisodeSheet() {
         _episodeSheet.value = true
         sendCommand(PlaybackCommand.SetEpisodeSheetOpen(true))
     }
 
-    fun dismissEpisodeSheet() {
+    override fun dismissEpisodeSheet() {
         _episodeSheet.value = false
         sendCommand(PlaybackCommand.SetEpisodeSheetOpen(false))
     }
@@ -729,23 +718,23 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         startEpisodeSelect(info.playIndex.coerceAtLeast(0))
     }
 
-    fun startEpisodeSelect(index: Int) {
+    override fun startEpisodeSelect(index: Int) {
         _episodeSelectMode.value = true
         _selectedEpisodes.value = setOf(index)
     }
 
-    fun toggleEpisodeSelect(index: Int) {
+    override fun toggleEpisodeSelect(index: Int) {
         val current = _selectedEpisodes.value
         _selectedEpisodes.value = if (current.contains(index)) current - index else current + index
     }
 
-    fun selectAllEpisodes() {
+    override fun selectAllEpisodes() {
         val info = vodInfo ?: return
         val list = info.seriesMap?.get(info.playFlag).orEmpty()
         _selectedEpisodes.value = list.indices.toSet()
     }
 
-    fun exitEpisodeSelect() {
+    override fun exitEpisodeSelect() {
         _episodeSelectMode.value = false
         _selectedEpisodes.value = emptySet()
     }
@@ -786,7 +775,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
             onDetailUnavailable()
             return
         }
-        _pageState.value = PageState.Loading
+        _pageState.value = DetailPageState.Loading
         sourceViewModel.getDetail(sourceKey, vodId, false, requestToken)
     }
 
@@ -906,7 +895,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                 publishVodInfo(info)
                 vodName = detailVideo.name ?: vodName
                 if (!playingList.isNullOrEmpty()) switchSnapshot = null
-                _pageState.value = PageState.Ready
+                _pageState.value = DetailPageState.Ready
                 bumpRevision()
                 if (playingList.isNullOrEmpty()) {
                     if (retryDetailOnce("no-line")) return@launch
@@ -989,7 +978,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
                 str(R.string.detail_switch_failed_reason, reason)
             },
         )
-        _pageState.value = PageState.Ready
+        _pageState.value = DetailPageState.Ready
         bumpRevision()
         applyPlaybackEntry(DetailPlaybackEntry.SwitchRollback, resumable = snapshot.wasPlaying)
         return true
@@ -998,7 +987,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
     private fun enterEmpty(msg: String? = null) {
         sendCommand(PlaybackCommand.ClearSourceSwitchTip)
         AppLog.i("echo-detail-empty-state msg=$msg key=$sourceKey id=$vodId")
-        _pageState.value = PageState.Empty(msg)
+        _pageState.value = DetailPageState.Empty(msg)
     }
 
     fun startFallbackAfterLinesExhausted(): Boolean = startFallbackIfNeeded(auto = true, fromLinesExhausted = true)
@@ -1058,7 +1047,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         val keep = fallbackKeepCurrentDetail
         resetEngineState(keepChips = true)
         if (!keep && rollbackManualSwitch()) return
-        if (!keep && _pageState.value != PageState.Ready) {
+        if (!keep && _pageState.value != DetailPageState.Ready) {
             enterEmpty()
         }
     }
@@ -1145,7 +1134,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
 
     private fun candidateKey(key: String, id: String): String = "$key|$id"
 
-    fun onEpisodeClick(position: Int) {
+    override fun onEpisodeClick(position: Int) {
         val info = vodInfo ?: return
         val list = info.seriesMap?.get(info.playFlag) ?: return
         if (position < 0 || position >= list.size) return
@@ -1200,7 +1189,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         commitVodInfo(info.copy(playFlag = flagName, playIndex = newIndex))
     }
 
-    fun toggleReverse() {
+    override fun toggleReverse() {
         val info = vodInfo ?: return
         val list = info.seriesMap?.get(info.playFlag) ?: return
         if (list.size <= 1) return
@@ -1208,7 +1197,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         commitVodInfo(info.copy(reverseSort = !info.reverseSort, playIndex = (list.size - 1) - info.playIndex))
     }
 
-    fun toggleEpisodeListStyle() {
+    override fun toggleEpisodeListStyle() {
         val next = !_episodeListWide.value
         _episodeListWide.value = next
         KV.put(KVKeys.DETAIL_EPISODE_LIST_WIDE, next)
@@ -1292,7 +1281,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache {
         _qualitySelected.value = 0
     }
 
-    fun switchQuality(position: Int) {
+    override fun switchQuality(position: Int) {
         sendCommand(PlaybackCommand.SelectQuality(position))
     }
 

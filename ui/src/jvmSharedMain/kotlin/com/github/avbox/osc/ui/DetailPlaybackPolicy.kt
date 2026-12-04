@@ -1,6 +1,6 @@
 package com.github.avbox.osc.ui
 
-internal enum class DetailPlaybackEntry {
+enum class DetailPlaybackEntry {
     PlayCapsule,
     Episode,
     Line,
@@ -10,13 +10,13 @@ internal enum class DetailPlaybackEntry {
     MusicReturn,
 }
 
-internal data class DetailPlaybackPlan(
+data class DetailPlaybackPlan(
     val startPlayback: Boolean,
     val enterFullScreen: Boolean,
     val stopPlayback: Boolean,
 )
 
-internal object DetailPlaybackPolicy {
+object DetailPlaybackPolicy {
 
     fun plan(entry: DetailPlaybackEntry, resumable: Boolean = false): DetailPlaybackPlan = when (entry) {
         DetailPlaybackEntry.PlayCapsule,

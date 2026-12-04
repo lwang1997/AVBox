@@ -18,7 +18,7 @@ data class DetailPlaybackFacts(
 )
 
 /** 详情页返回键的落点：只看导航层级，不看播放器控件是否可见。 */
-internal sealed interface DetailBackAction {
+sealed interface DetailBackAction {
 
     data object CancelEntry : DetailBackAction
 
@@ -31,7 +31,7 @@ internal sealed interface DetailBackAction {
     data object PageBack : DetailBackAction
 }
 
-internal object DetailBackDecision {
+object DetailBackDecision {
 
     fun decide(
         entering: Boolean,
@@ -47,12 +47,12 @@ internal object DetailBackDecision {
     }
 }
 
-internal object DetailPlaybackCommands {
+object DetailPlaybackCommands {
 
     fun exitFullScreenState(facts: DetailPlaybackFacts): Pair<Boolean, Boolean> = false to facts.landscape
 }
 
-internal object DetailFullScreenFrame {
+object DetailFullScreenFrame {
 
     fun fullBox(rotating: Boolean, fullScreen: Boolean, landscapeNow: Boolean): Boolean =
         if (rotating) landscapeNow else fullScreen
@@ -61,13 +61,13 @@ internal object DetailFullScreenFrame {
         if (rotating) !landscapeNow else fullScreen
 }
 
-internal data class DetailFullScreenSlideState(
+data class DetailFullScreenSlideState(
     val fullScreen: Boolean = false,
     val entering: Boolean = false,
     val exiting: Boolean = false,
 )
 
-internal object DetailFullScreenSlide {
+object DetailFullScreenSlide {
 
     fun enter(state: DetailFullScreenSlideState): DetailFullScreenSlideState? =
         if (state.fullScreen || state.entering) null

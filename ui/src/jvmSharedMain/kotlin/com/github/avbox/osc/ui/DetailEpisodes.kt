@@ -20,7 +20,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
-import androidx.compose.foundation.layout.navigationBarsIgnoringVisibility
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -55,8 +54,6 @@ import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -64,11 +61,11 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import coil3.compose.AsyncImage
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.TmdbEpisode
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeMatcher
 import com.github.avbox.osc.util.EpisodeTitleCleaner
+import com.github.avbox.osc.ui.platform.navigationBarInsetsIgnoringVisibility
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.ui.components.LocalSheetDismiss
 import com.github.avbox.osc.ui.theme.filterChipColors
@@ -116,8 +113,8 @@ private fun rememberConfineEpisodeScroll(scrollState: ScrollState): NestedScroll
 }
 
 @Composable
-internal fun EpisodeRow(
-    vm: DetailViewModel,
+fun EpisodeRow(
+    vm: DetailEpisodesHost,
     info: VodInfo,
     episodes: List<VodInfo.VodSeries>,
     playIndex: Int,
@@ -171,7 +168,7 @@ internal fun EpisodeRow(
                 } else {
                     Res.drawable.ic_episode_reverse
                 },
-                text = stringResource(if (info.reverseSort) R.string.detail_order_asc else R.string.detail_order_desc),
+                text = stringResource(if (info.reverseSort) Res.string.detail_order_asc else Res.string.detail_order_desc),
                 onClick = { vm.toggleReverse() },
             )
             if (!hasThumbnails) {
@@ -182,7 +179,7 @@ internal fun EpisodeRow(
                     } else {
                         Res.drawable.ic_layout_vertical
                     },
-                    text = stringResource(if (episodeListWide) R.string.detail_episode_style_grid else R.string.detail_episode_style_wide),
+                    text = stringResource(if (episodeListWide) Res.string.detail_episode_style_grid else Res.string.detail_episode_style_wide),
                     onClick = { vm.toggleEpisodeListStyle() },
                 )
             }
@@ -423,7 +420,7 @@ private fun WideEpisodeRow(
 
 @Composable
 private fun rememberEpisodeMeta(
-    vm: DetailViewModel,
+    vm: DetailEpisodesHost,
     name: String?,
     altName: String?,
     year: Int,
@@ -577,8 +574,8 @@ private fun PillAction(iconRes: DrawableResource, text: String, onClick: () -> U
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-internal fun EpisodeSheet(
-    vm: DetailViewModel,
+fun EpisodeSheet(
+    vm: DetailEpisodesHost,
     slideFromEnd: Boolean,
     showQuality: Boolean,
     onDownloadSelected: (List<Int>) -> Unit = {},
@@ -693,7 +690,7 @@ internal fun EpisodeSheet(
                 contentPadding = PaddingValues(
                     start = 16.dp,
                     end = 16.dp,
-                    bottom = WindowInsets.navigationBarsIgnoringVisibility.asPaddingValues().calculateBottomPadding() + 16.dp,
+                    bottom = navigationBarInsetsIgnoringVisibility().asPaddingValues().calculateBottomPadding() + 16.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -724,8 +721,7 @@ internal fun EpisodeSheet(
                                 modifier = Modifier.fillMaxWidth(),
                             )
                         },
-                        contentPadding = PaddingValues(horizontal = 6.dp),
-                        shape = RoundedCornerShape(12.dp),
+                                                shape = RoundedCornerShape(12.dp),
                         colors = MaterialTheme.colorScheme.filterChipColors(),
                     )
                 }

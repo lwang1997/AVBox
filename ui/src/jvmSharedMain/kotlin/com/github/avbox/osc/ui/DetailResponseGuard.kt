@@ -1,6 +1,6 @@
 package com.github.avbox.osc.ui
 
-internal object DetailResponseGuard {
+object DetailResponseGuard {
 
     fun isCurrent(requestToken: Int, responseToken: Int?): Boolean =
         responseToken != null && responseToken == requestToken
