@@ -334,6 +334,10 @@ Android 13+ 的「系统设置 → 应用 → 语言」需要 `res/xml/locales_c
 12. **繁体结构 = 基础层 + 地区差异层**:`values-b+zh+Hant` 是脚本限定(繁体基础层,用词取台湾),`values-zh-rHK` 只放港台用词差异(未覆盖条目自动回落基础层;匹配优先级:地区 > 脚本 > 默认)⇒ 新增港台差异只改差异层,不要把地区词写进基础层。
 13. **繁体文案不能靠 `Trans` 字表生成**:字表只解决字形,不解决用词(網絡 / 網路、快取 / 緩存、執行緒 / 線程、佇列 / 隊列、導覽 / 導航…)⇒ 必须人工按台湾 / 香港用词撰写;`i18n_align.py` 的 `S2T-SUSPECT` 只能提示"含可转换字形"(漏转),简繁同形字会假阳性,仍需人工核对。
 14. **`localeFilters` 的值是 aapt2 的 `-c` 语法,不是 BCP-47**:AGP 原样透传给 `aapt2 -c` ⇒ 脚本限定必须写 `b+zh+Hant`(写 `zh-Hant` 直接构建失败 `invalid config 'zh-Hant' for -c option`);且它是**保留白名单** —— 漏列 `b+zh+Hant` 会让 `values-b+zh+Hant` 被剥离,**繁體(台灣/香港)档大面积回落简体**;体积收益只是 KB 级(APK 大头是 .so / Python / QuickJS),别把它当瘦身手段。
+15. **CMP（Compose Resources）必须显式加 `values-zh` 简体层（2026-12-04 实测）**:CMP 1.13 `components-resources` 的 `filterByLocale` 有回退缺陷——环境为 `zh` + **空 script**（Android `LocaleList.getDefault()` 的 zh-CN 不带 script）+ region CN 时，「带 zh 语言限定」的项优先于无 locale 默认项，且 script/region 都不中后会**整组返回带语言项**（不回落默认）⇒ 简体设备命中
+   `values-b+zh+Hant` 显示繁体。R.string（Android 解析器）无此问题，所以「页面下沉改用 `Res.string` 后」才爆发。修法:`ui/src/commonMain/composeResources/values-zh/strings.xml` 与
+   `values/` 完全同步（简体），让 zh 设备在 withDefaultScript 分支即命中。同步规则：改
+   `values/strings.xml` 后必须复制到 `values-zh/`（两者恒等价，可用 `cmp` 校验）。桌面端同一份资源同样受益。
 
 ## 附录 A:实施清单(按文件,2026-09-21 统计)
 
