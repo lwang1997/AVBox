@@ -740,3 +740,43 @@ gradle 运行与**打包产物 exe** 都通过（exe 里 dll 放 AVBox.exe 同�
 2. SettingsPage 壳 / RecordsPage / ConfigManagePage
 3. DetailScreen（DetailActivity 935 + DetailViewModel 1489，最大件）
 4. 桌面 tab 扩容：Records/Following/Settings 需要桌面数据层（Room/VM 等价物）先行
+
+## 十四、首页下沉（HomeScreen，同日）
+
+**对照依据**：用户提供的原作者桌面包 `AVBox_1.4.0_win-x64`——桌面带 `room3-runtime-jvm +
+sqlite-bundled-jvm`（桌面数据层用 KMP Room）、lifecycle 2.11.0。我们的差距在页面内容层。
+
+### 下沉内容
+
+- `:ui/page/HomeScreen.kt`（新，~640 行）：自 app HomePage.kt（774 行）整体下沉——
+  AppTopBarScaffold 顶栏（源胶囊 + 搜索/搜索设置按钮）、hero 轮播、继续观看行、
+  分类胶囊、推荐/分区横滑、纵向网格分支（内联 HomeGridHost 的映射）、
+  源切换底部弹层（订阅源/健康徽标）、搜索设置弹层、VodCard 菜单。
+  契约：`HomeScreenState` / `HomeScreenActions` / `HomeSubscribeOption` +
+  `HOME_HERO_VIDEO_COUNT = 5`。
+- app `HomePage.kt` 变薄壳：collect HomeViewModel flows 组装契约；Activity 跳转、
+  Toast、`dispatchVodCardClick` 留在本文件。
+- 桌面 `DesktopBrowsePage` 改用 HomeScreen：控制器新增 `pageLoading`、推荐位
+  （`recState/recVideos`，取 `my0` 或首个分类）、`homeSorts/homePartitions`
+  （排除推荐位避免 hero 与分区重复）、公开 `retryPartition`；搜索/换配置就地弹窗；
+  分区「全部」进 PartitionPage（返回 + HomeGridLayout）。
+
+### 平台差异处理（下沉时逐一替换）
+
+- `ContextCompat.getDrawable(R.drawable.ic_launcher_foreground)` → `painterResource(Res.drawable.ic_launcher_foreground)` + DrawScope scale（:ui 资源已有同名 vector）
+- `ContainedLoadingIndicator`（Expressive）→ `PlatformLoadingIndicator` 接缝
+- `LocalConfiguration.screenHeightDp` → `screenHeightDp()` 接缝（PlatformWindow）
+- `Toast`（订阅源被禁提示）→ `PlatformToast.show`
+- Activity 跳转（Search/ConfigManage/PartitionList）→ `HomeScreenActions` 回调
+- `WithTmdbPosterLookup(cache)` 替代 `ProvideTmdbPosterLookup(vm)`（桌面可传 null 直通）
+
+### 验收
+
+- `:desktop:compileKotlin` / `:app:compileDebugKotlin` / `:core:jvmTest` `:ui:jvmTest`
+  `:app:assembleDebug` 全绿；产物 `--selftest ffzy` exit=0；GUI 冒烟 0 异常；
+  真机启动 + tab 切换 0 FATAL。dist 重打 178MB。
+
+### 遗留
+
+- 桌面继续观看行（需 Room 历史数据，上游用 KMP Room3 + sqlite-bundled，后续照此补）
+- 桌面源健康徽标（SiteHealthChecker 未接）、订阅源 tab

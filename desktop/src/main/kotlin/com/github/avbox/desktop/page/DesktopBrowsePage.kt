@@ -12,9 +12,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.DropdownMenu
-import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -30,7 +27,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.desktop.data.DesktopSourceClient
@@ -38,21 +34,20 @@ import com.github.avbox.desktop.data.DesktopSourceClient.Outcome
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.bean.SourceBean
-import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.ui.page.HomeGridActions
 import com.github.avbox.osc.ui.page.HomeGridLayout
 import com.github.avbox.osc.ui.page.HomeGridState
+import com.github.avbox.osc.ui.page.HomeScreen
+import com.github.avbox.osc.ui.page.HomeScreenActions
+import com.github.avbox.osc.ui.page.HomeScreenState
 import com.github.avbox.osc.ui.page.Partition
 import com.github.avbox.osc.ui.page.PartitionState
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
 /**
- * 桌面端「浏览」页：真实的站点分类 + 网格，直接复用 `:ui` 的 [HomeGridLayout]。
- *
- * 手机侧 HomeGridLayout 的数据由 app 的 HomeViewModel 组装；桌面端没有 ViewModel 层，
- * 用 [DesktopBrowseController] 这个轻量状态持有者完成同样的「契约组装」工作，
- * 这样共享 UI 一行都不用改。
+ * 桌面端「首页」：与手机端同一个 `:ui` [HomeScreen]（hero 轮播 + 分类 + 分区横滑，
+ * 窄窗口自动切网格版式），数据由 [DesktopBrowseController] 组装成契约。
  */
 @Composable
 fun DesktopBrowsePage(
@@ -64,10 +59,22 @@ fun DesktopBrowsePage(
     val controller = remember(repo, client) { DesktopBrowseController(repo, client, scope) }
     var detailTarget by remember { mutableStateOf<DetailTarget?>(null) }
     var playerTarget by remember { mutableStateOf<PlayerLaunch?>(null) }
+    var searchOpen by remember { mutableStateOf(false) }
+    var configOpen by remember { mutableStateOf(false) }
+    var partitionTarget by remember { mutableStateOf<MovieSort.SortData?>(null) }
 
     LaunchedEffect(repo, client) {
         if (!repo.loaded) repo.load(useCache = true)
         controller.ensureSource()
+    }
+
+    fun openDetail(id: String?, sourceKey: String?, title: String?) {
+        val source = sourceKey?.let { key -> controller.sources.firstOrNull { it.key == key } }
+            ?: controller.source
+            ?: return
+        if (!id.isNullOrEmpty()) {
+            detailTarget = DetailTarget(source, id, title.orEmpty())
+        }
     }
 
     val player = playerTarget
@@ -97,55 +104,72 @@ fun DesktopBrowsePage(
         return
     }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        BrowseTopBar(
+    val partition = partitionTarget
+    if (partition != null) {
+        PartitionPage(
             controller = controller,
-            onOpenSearch = { keyword -> controller.search(keyword) },
+            sort = partition,
+            onBack = { partitionTarget = null },
+            onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name) },
         )
-        HorizontalDivider()
-        val error = controller.error
-        if (error != null) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                Text(
-                    error,
-                    modifier = Modifier.weight(1f),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.error,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                TextButton(onClick = { controller.clearError() }) { Text("知道了") }
-            }
-        }
-        val pullState = rememberPullToRefreshState()
-        Box(modifier = Modifier.fillMaxSize()) {
-            HomeGridLayout(
-                state = controller.gridState,
-                actions = controller.actions,
-                topPadding = 0.dp,
-                contentPadding = contentPadding,
-                pullState = pullState,
-                onCardClick = { video ->
-                    val source = controller.source
-                    val id = video.id
-                    if (source != null && !id.isNullOrEmpty()) {
-                        detailTarget = DetailTarget(source, id, video.name.orEmpty())
-                    }
-                },
-                onCardLongClick = {},
-                onOpenContinue = { _: VodInfo -> },
-            )
-            if (controller.sortLoading) {
-                CircularProgressIndicator(
-                    modifier = Modifier.align(Alignment.TopEnd).padding(16.dp).size(20.dp),
-                    strokeWidth = 2.dp,
-                )
-            }
-        }
+        return
+    }
+
+    HomeScreen(
+        state = HomeScreenState(
+            pageLoading = controller.pageLoading,
+            sources = controller.sources,
+            currentSource = controller.source,
+            recState = controller.recState,
+            recVideos = controller.recVideos,
+            partitions = controller.homePartitions,
+            sorts = controller.homeSorts,
+            activeSortId = controller.activeSortId,
+            sortLoadFailed = controller.sortLoadFailed,
+        ),
+        actions = HomeScreenActions(
+            onRefresh = { controller.refresh() },
+            onRetrySort = { controller.refresh() },
+            onSelectSort = controller::selectSort,
+            onApplyFilter = controller::applyFilter,
+            onLoadMorePartition = controller::loadMore,
+            onRetryPartition = controller::retryPartition,
+            onSwitchSource = controller::selectSource,
+            onOpenSearch = { searchOpen = true },
+            onSearchSimilar = { controller.search(it) },
+            onOpenConfigManage = { configOpen = true },
+            onOpenPartition = { sort ->
+                controller.selectSort(sort.id.orEmpty())
+                partitionTarget = sort
+            },
+            onOpenDetail = { id, sourceKey, title, _ -> openDetail(id, sourceKey, title) },
+            onOpenContinue = { vod -> openDetail(vod.id, vod.sourceKey, vod.name) },
+            onCardClick = { video ->
+                openDetail(video.id, video.sourceKey, video.name)
+            },
+        ),
+        contentPadding = contentPadding,
+    )
+
+    if (searchOpen) {
+        SearchDialog(
+            onDismiss = { searchOpen = false },
+            onSearch = { keyword ->
+                searchOpen = false
+                controller.search(keyword)
+            },
+        )
+    }
+
+    if (configOpen) {
+        ConfigUrlDialog(
+            current = controller.apiUrl,
+            onDismiss = { configOpen = false },
+            onConfirm = { url ->
+                configOpen = false
+                controller.switchConfig(url)
+            },
+        )
     }
 }
 
@@ -159,60 +183,87 @@ private data class PlayerLaunch(
     val index: Int,
 )
 
+/** 单源搜索对话框（桌面没有独立搜索页，就地弹窗）。 */
 @Composable
-private fun BrowseTopBar(controller: DesktopBrowseController, onOpenSearch: (String) -> Unit) {
-    var sourceMenu by remember { mutableStateOf(false) }
-    var configOpen by remember { mutableStateOf(false) }
+private fun SearchDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
     var keyword by remember { mutableStateOf("") }
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-    ) {
-        Box {
-            OutlinedButton(onClick = { sourceMenu = true }) {
-                Text(
-                    controller.source?.let { it.name?.ifEmpty { it.key } ?: it.key } ?: "选择站点",
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("搜索当前站点") },
+        text = {
+            OutlinedTextField(
+                value = keyword,
+                onValueChange = { keyword = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                label = { Text("关键词") },
+            )
+        },
+        confirmButton = {
+            Button(onClick = { onSearch(keyword.trim()) }, enabled = keyword.isNotBlank()) {
+                Text("搜索")
             }
-            DropdownMenu(expanded = sourceMenu, onDismissRequest = { sourceMenu = false }) {
-                controller.sources.forEach { site ->
-                    DropdownMenuItem(
-                        text = { Text((site.name ?: site.key).orEmpty()) },
-                        onClick = {
-                            sourceMenu = false
-                            controller.selectSource(site)
-                        },
-                    )
-                }
-            }
-        }
-        OutlinedTextField(
-            value = keyword,
-            onValueChange = { keyword = it },
-            modifier = Modifier.weight(1f),
-            singleLine = true,
-            label = { Text("搜索当前站点") },
-        )
-        Button(
-            onClick = { onOpenSearch(keyword.trim()) },
-            enabled = keyword.isNotBlank() && controller.source != null,
-        ) { Text("搜索") }
-        OutlinedButton(onClick = { controller.refresh() }) { Text("刷新分类") }
-        OutlinedButton(onClick = { configOpen = true }) { Text("配置") }
-    }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
+}
 
-    if (configOpen) {
-        ConfigUrlDialog(
-            current = controller.apiUrl,
-            onDismiss = { configOpen = false },
-            onConfirm = { url ->
-                configOpen = false
-                controller.switchConfig(url)
-            },
-        )
+/** 分区全量页：顶部返回 + 网格（筛选/翻页与首页同一套控制器逻辑）。 */
+@Composable
+private fun PartitionPage(
+    controller: DesktopBrowseController,
+    sort: MovieSort.SortData,
+    onBack: () -> Unit,
+    onCardClick: (Movie.Video) -> Unit,
+) {
+    LaunchedEffect(sort.id) { controller.selectSort(sort.id.orEmpty()) }
+    val pullState = rememberPullToRefreshState()
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            OutlinedButton(onClick = onBack) { Text("← 返回") }
+            Text(
+                sort.name ?: "",
+                style = MaterialTheme.typography.titleMedium,
+            )
+        }
+        val p = controller.partitions.firstOrNull { it.sort.id == sort.id }
+        if (p == null) {
+            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator(strokeWidth = 2.dp)
+            }
+        } else {
+            HomeGridLayout(
+                state = HomeGridState(
+                    continueWatching = emptyList(),
+                    playedPercents = emptyMap(),
+                    episodeTotals = emptyMap(),
+                    sorts = listOf(sort),
+                    partitions = listOf(p),
+                    sourceKey = controller.source,
+                    sortLoadFailed = false,
+                    activeSortId = sort.id,
+                ),
+                actions = HomeGridActions(
+                    onSelectSort = {},
+                    onRefresh = { controller.retryPartition(p) },
+                    onApplyFilter = { pp, selection -> controller.applyFilter(pp, selection) },
+                    onRetrySort = {},
+                    onRetryPartition = { controller.retryPartition(it) },
+                    onLoadMore = { controller.loadMore(it) },
+                ),
+                topPadding = 0.dp,
+                contentPadding = PaddingValues(0.dp),
+                pullState = pullState,
+                onCardClick = onCardClick,
+                onCardLongClick = {},
+                onOpenRecords = {},
+                onOpenContinue = {},
+            )
+        }
     }
 }
 
@@ -248,10 +299,10 @@ private fun ConfigUrlDialog(current: String, onDismiss: () -> Unit, onConfirm: (
 }
 
 /**
- * 把「源 + 分类 + 分页」映射成 HomeGridLayout 需要的契约状态。
+ * 把「源 + 分类 + 分页」映射成 :ui 首页契约需要的展示状态。
  *
- * 之所以不直接用 ViewModel：桌面端没有 lifecycle-viewmodel 依赖，
- * 而 HomeGridLayout 只认 [HomeGridState] / [HomeGridActions]，这里做同样的组装即可。
+ * 之所以不直接用 ViewModel：桌面端没有 ViewModel 层，
+ * HomeScreen 只认 [HomeScreenState] / [HomeScreenActions]，这里做同样的组装即可。
  */
 class DesktopBrowseController(
     private val repo: DesktopConfigRepository,
@@ -280,43 +331,44 @@ class DesktopBrowseController(
     var sortLoading: Boolean by mutableStateOf(false)
         private set
 
+    var pageLoading: Boolean by mutableStateOf(true)
+        private set
+
     var error: String? by mutableStateOf(null)
         private set
 
+    // --- 推荐位（hero） --------------------------------------------------
+
+    var recState: PartitionState by mutableStateOf(PartitionState.Idle)
+        private set
+
+    var recVideos: List<Movie.Video> by mutableStateOf(emptyList())
+        private set
+
+    var recSortId: String? by mutableStateOf(null)
+        private set
+
+    /** 首页分类胶囊 / 分区列表（排除推荐位分类，避免 hero 与分区重复）。 */
+    val homeSorts: List<MovieSort.SortData>
+        get() = sorts.filter { it.id != recSortId }
+
+    val homePartitions: List<Partition>
+        get() = partitions.filter { it.sort.id != recSortId }
+
     private var loadingKeys: MutableSet<String> = mutableSetOf()
 
-    val gridState: HomeGridState
-        get() = HomeGridState(
-            continueWatching = emptyList(),
-            playedPercents = emptyMap(),
-            episodeTotals = emptyMap(),
-            sorts = sorts,
-            partitions = partitions,
-            sourceKey = source,
-            sortLoadFailed = sortLoadFailed,
-            activeSortId = activeSortId,
-        )
-
-    val actions: HomeGridActions = HomeGridActions(
-        onSelectSort = { id -> selectSort(id) },
-        onRefresh = { refresh() },
-        onApplyFilter = { partition, selection -> applyFilter(partition, selection) },
-        onRetrySort = { refresh() },
-        onRetryPartition = { partition -> loadPartition(partition, Partition.FIRST_PAGE, replace = true) },
-        onLoadMore = { partition -> loadMore(partition) },
-    )
+    val apiUrl: String get() = repo.apiUrl
 
     fun clearError() {
         error = null
     }
-
-    val apiUrl: String get() = repo.apiUrl
 
     /** 换配置地址：写 KV → 强制拉取 → 回到首页源。 */
     fun switchConfig(url: String) {
         if (url.isEmpty()) return
         scope.launch {
             sortLoading = true
+            pageLoading = true
             error = null
             repo.switchTo(url)
             val result = repo.loadFrom(url, useCache = false)
@@ -366,30 +418,41 @@ class DesktopBrowseController(
                 is Outcome.Ok -> {
                     val list = outcome.value.classes?.sortList.orEmpty().toList()
                     if (list.isEmpty()) {
-                        // 少数源只下发推荐位、没有分类：造一个「推荐」分类把首页内容挂上去
+                        // 少数源只下发推荐位、没有分类：整份内容挂到推荐位（hero + 推荐区）
                         val rec = outcome.value.list?.videoList.orEmpty()
                         if (rec.isEmpty()) {
                             sortLoadFailed = true
+                            recState = PartitionState.Idle
+                            recVideos = emptyList()
+                            recSortId = null
                         } else {
-                            val only = MovieSort.SortData("", "推荐")
-                            sorts = listOf(only)
-                            partitions = listOf(
-                                Partition(only, PartitionState.Ready, rec, Partition.FIRST_PAGE + 1, 1),
-                            )
-                            activeSortId = ""
+                            sorts = emptyList()
+                            partitions = emptyList()
+                            activeSortId = null
+                            recSortId = null
+                            recState = PartitionState.Ready
+                            recVideos = rec
                         }
                     } else {
-                        sorts = list
-                        partitions = list.map { Partition(it, PartitionState.Idle, emptyList(), Partition.FIRST_PAGE, 0) }
-                        selectSort(list.first().id.orEmpty())
+                        val recSort = list.firstOrNull { it.id == "my0" } ?: list.firstOrNull()
+                        recSortId = recSort?.id
+                        loadRec(recSort)
+                        sorts = list.filter { it.id != recSort?.id }
+                        partitions = sorts.map {
+                            Partition(it, PartitionState.Idle, emptyList(), Partition.FIRST_PAGE, 0)
+                        }
+                        activeSortId = sorts.firstOrNull()?.id
+                        selectSort(sorts.firstOrNull()?.id.orEmpty())
                     }
                 }
                 is Outcome.Err -> {
                     sortLoadFailed = true
+                    recState = PartitionState.Error
                     error = current.key + "：" + outcome.message
                 }
             }
             sortLoading = false
+            pageLoading = false
         }
     }
 
@@ -407,10 +470,42 @@ class DesktopBrowseController(
         loadPartition(partition, partition.nextPage, replace = false)
     }
 
+    fun retryPartition(partition: Partition) {
+        loadPartition(partition, Partition.FIRST_PAGE, replace = true)
+    }
+
     fun applyFilter(partition: Partition, selection: Map<String, String>) {
         partition.sort.filterSelect.clear()
         partition.sort.filterSelect.putAll(selection)
         loadPartition(partition, Partition.FIRST_PAGE, replace = true)
+    }
+
+    private fun loadRec(sort: MovieSort.SortData?) {
+        val current = source
+        if (current == null || sort == null) {
+            recState = PartitionState.Idle
+            recVideos = emptyList()
+            return
+        }
+        recState = PartitionState.Loading
+        scope.launch {
+            when (val outcome = client.category(
+                source = current,
+                sortId = sort.id.orEmpty(),
+                page = 1,
+                filterSelect = HashMap(sort.filterSelect),
+            )) {
+                is Outcome.Ok -> {
+                    val videos = outcome.value?.movie?.videoList.orEmpty()
+                    recState = if (videos.isEmpty()) PartitionState.Empty else PartitionState.Ready
+                    recVideos = videos
+                }
+                is Outcome.Err -> {
+                    recState = PartitionState.Error
+                    recVideos = emptyList()
+                }
+            }
+        }
     }
 
     private fun loadPartition(partition: Partition, page: Int, replace: Boolean) {
