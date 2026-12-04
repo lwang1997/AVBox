@@ -1,6 +1,6 @@
 package com.github.avbox.osc.player.controller
 
-internal object ProgressTickDelay {
+object ProgressTickDelay {
 
     const val MIN_MS = 200L
 

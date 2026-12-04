@@ -12,7 +12,7 @@ class PlaybackSession(vod: VodInfo, sourceKey: String?, userPickedLine: Boolean)
 
     fun vod(): VodInfo = vod
 
-    internal fun adoptVod(value: VodInfo) {
+    fun adoptVod(value: VodInfo) {
         vod = value
     }
 

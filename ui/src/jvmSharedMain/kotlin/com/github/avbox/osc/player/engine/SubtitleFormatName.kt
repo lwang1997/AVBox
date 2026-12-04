@@ -2,7 +2,7 @@ package com.github.avbox.osc.player.engine
 
 import java.util.Locale
 
-internal fun subtitleFormatName(mimeType: String?): String {
+fun subtitleFormatName(mimeType: String?): String {
     val value = mimeType?.trim()?.lowercase(Locale.US) ?: return ""
     if (value.isEmpty()) return ""
     return when {
