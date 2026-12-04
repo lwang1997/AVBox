@@ -32,6 +32,7 @@ import com.github.avbox.osc.util.AndroidPlatformEnv
 import com.github.avbox.osc.ui.platform.AndroidUiContext
 import com.github.avbox.osc.ui.platform.DanmuSource
 import com.github.avbox.osc.ui.platform.PlatformApp
+import com.github.avbox.osc.ui.platform.PlatformBuildInfo
 import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.ActivityStack
 import com.github.avbox.osc.util.EpgUtil
@@ -89,6 +90,7 @@ class App : Application() {
         instance = this
         AppContextHolder.install(this)
         AndroidUiContext.install(this)
+        PlatformBuildInfo.proxyCoreVersion = ProxyController.CORE_VERSION
         installUiPorts()
         BootGuard.install()
         bootMark("bootGuard")

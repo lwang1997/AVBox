@@ -13,42 +13,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class ProxyUiState(
-    val enabled: Boolean = false,
-    val domesticDirect: Boolean = true,
-    val state: ProxyState = ProxyState.Disabled,
-    val profiles: List<ProxyProfile> = emptyList(),
-    val activeProfileId: String? = null,
-    val groups: List<ProxyGroup> = emptyList(),
-    val selectedGroup: String? = null,
-    val selectedNode: String? = null,
-    val directDomains: List<String> = emptyList(),
-    val directIps: List<String> = emptyList(),
-    val busy: Boolean = false,
-    val error: String? = null,
-    val webViewSupported: Boolean = true,
-    val coreAvailable: Boolean = true,
-    val message: String? = null,
-) {
-    val currentGroup: ProxyGroup?
-        get() = groups.firstOrNull { it.name == selectedGroup }
-            ?: groups.firstOrNull { it.selectable }
-            ?: groups.firstOrNull()
-
-    val currentProfile: ProxyProfile?
-        get() = profiles.firstOrNull { it.id == activeProfileId }
-}
-
-/**
- * 全量测速结果：group 标明结果属于哪个分组，切分组/换订阅后旧结果自动失效。
- * results 是 node -> 延迟（null = 失败），按完成顺序逐个填充。
- */
-data class ProxyDelayState(
-    val group: String? = null,
-    val testing: Boolean = false,
-    val results: Map<String, Int?> = emptyMap(),
-)
-
+// ProxyUiState / ProxyDelayState 已下沉到 :ui 的 ProxySettingsContract（同包），VM 直接引用。
 class ProxySettingsViewModel : ViewModel() {
 
     private val _ui = MutableStateFlow(ProxyUiState())

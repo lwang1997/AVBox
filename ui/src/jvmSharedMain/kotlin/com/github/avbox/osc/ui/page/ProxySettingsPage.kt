@@ -1,13 +1,6 @@
-@file:OptIn(
-    androidx.compose.material3.ExperimentalMaterial3Api::class,
-    androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class,
-)
 
 package com.github.avbox.osc.ui.page
 
-import android.widget.Toast
-import androidx.annotation.DrawableRes
-import androidx.annotation.StringRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +23,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -38,7 +30,6 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -49,19 +40,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.github.avbox.osc.R
-import com.github.avbox.osc.proxy.ProxyController
 import com.github.avbox.osc.proxy.ProxyProfile
 import com.github.avbox.osc.proxy.ProxyState
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
@@ -77,6 +61,9 @@ import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.theme.SuccessGreen
 import com.github.avbox.osc.ui.theme.cardContainer
+import com.github.avbox.osc.ui.platform.PlatformToast
+import com.github.avbox.osc.ui.platform.PlatformBuildInfo
+import com.github.avbox.osc.ui.platform.platformCookieShape
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -90,12 +77,12 @@ private val SheetFieldShape = RoundedCornerShape(20.dp)
 
 @Composable
 fun ProxySettingsScreen(
+    ui: ProxyUiState,
+    delay: ProxyDelayState,
+    actions: ProxySettingsActions,
     onNavigateBack: () -> Unit,
-    vm: ProxySettingsViewModel = viewModel(),
+    onLoadProfileContent: suspend (String) -> String,
 ) {
-    val ui by vm.ui.collectAsStateWithLifecycle()
-    val delay by vm.delayState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
     var showAdd by remember { mutableStateOf(false) }
     var actionsProfile by remember { mutableStateOf<ProxyProfile?>(null) }
     var editTarget by remember { mutableStateOf<ProxyProfile?>(null) }
@@ -110,9 +97,13 @@ fun ProxySettingsScreen(
 
     LaunchedEffect(ui.message) {
         val message = ui.message ?: return@LaunchedEffect
-        Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-        vm.clearMessage()
+        PlatformToast.show(message)
+        actions.onClearMessage()
     }
+
+    // 非 Composable 的 onConfirm 回调里要用到的文案，提前在此解析。
+    val importingText = stringResource(Res.string.proxy_importing)
+    val profileSavedText = stringResource(Res.string.proxy_profile_saved)
 
     val group = ui.currentGroup
     val node = ui.selectedNode?.takeUnless { it.isBlank() } ?: group?.now
@@ -165,7 +156,7 @@ fun ProxySettingsScreen(
         ) {
             Spacer(Modifier.height(topPad + 8.dp))
 
-            ProxyStatusCard(ui = ui, onToggle = vm::setEnabled, onRetry = vm::retry)
+            ProxyStatusCard(ui = ui, onToggle = actions.onSetEnabled, onRetry = actions.onRetry)
 
             Spacer(Modifier.height(12.dp))
 
@@ -174,12 +165,12 @@ fun ProxySettingsScreen(
                     SettingsSwitchRow(
                         title = stringResource(Res.string.proxy_domestic_title),
                         subtitle = stringResource(
-                            if (ui.domesticDirect) R.string.proxy_domestic_subtitle
-                            else R.string.proxy_domestic_subtitle_off,
+                            if (ui.domesticDirect) Res.string.proxy_domestic_subtitle
+                            else Res.string.proxy_domestic_subtitle_off,
                         ),
                         checked = ui.domesticDirect,
                         leadingIconRes = Res.drawable.ic_settings_doh,
-                        onCheckedChange = vm::setDomesticDirect,
+                        onCheckedChange = actions.onSetDomesticDirect,
                     )
                 }
             }
@@ -260,7 +251,7 @@ fun ProxySettingsScreen(
                         iconRes = Res.drawable.ic_settings_source_health,
                         enabled = running && !group?.nodes.isNullOrEmpty(),
                         onClick = {
-                            if (!delay.testing) vm.testAllDelays(group?.name)
+                            if (!delay.testing) actions.onTestAllDelays(group?.name)
                         },
                     )
                 }
@@ -324,7 +315,7 @@ fun ProxySettingsScreen(
                     SettingsRow(
                         title = stringResource(Res.string.proxy_core_title),
                         subtitle = if (ui.coreAvailable) null else stringResource(Res.string.proxy_state_core_missing),
-                        valueText = stringResource(Res.string.proxy_core_value, ProxyController.CORE_VERSION),
+                        valueText = stringResource(Res.string.proxy_core_value, PlatformBuildInfo.proxyCoreVersion),
                         iconRes = Res.drawable.ic_settings_api,
                     )
                 }
@@ -339,7 +330,7 @@ fun ProxySettingsScreen(
                     SettingsRow(
                         title = stringResource(Res.string.proxy_export_diag),
                         iconRes = Res.drawable.ic_export,
-                        onClick = { vm.exportDiagnostics() },
+                        onClick = { actions.onExportDiagnostics() },
                     )
                 }
             }
@@ -356,8 +347,8 @@ fun ProxySettingsScreen(
             onNameChange = { addName = it },
             onDismiss = { showAdd = false },
             onConfirm = {
-                vm.import(addName, addInput)
-                Toast.makeText(context, R.string.proxy_importing, Toast.LENGTH_SHORT).show()
+                actions.onImport(addName, addInput)
+                PlatformToast.show(importingText)
             },
         )
     }
@@ -367,12 +358,12 @@ fun ProxySettingsScreen(
             profile = profile,
             active = profile.id == ui.activeProfileId,
             onDismiss = { actionsProfile = null },
-            onSelect = { vm.setActiveProfile(profile.id) },
+            onSelect = { actions.onSelectProfile(profile.id) },
             onEdit = {
                 actionsProfile = null
                 editTarget = profile
             },
-            onRefresh = { vm.refreshProfile(profile.id) },
+            onRefresh = { actions.onRefreshProfile(profile.id) },
             onDelete = {
                 actionsProfile = null
                 deleteTarget = profile
@@ -383,15 +374,11 @@ fun ProxySettingsScreen(
     editTarget?.let { profile ->
         EditProfileSheet(
             profile = profile,
-            loadContent = vm::profileContent,
+            loadContent = { id -> onLoadProfileContent(id) },
             onDismiss = { editTarget = null },
             onConfirm = { name, input, contentChanged ->
-                vm.updateProfile(profile.id, name, input)
-                Toast.makeText(
-                    context,
-                    if (contentChanged) R.string.proxy_importing else R.string.proxy_profile_saved,
-                    Toast.LENGTH_SHORT,
-                ).show()
+                actions.onUpdateProfile(profile.id, name, input)
+                PlatformToast.show(if (contentChanged) importingText else profileSavedText)
             },
         )
     }
@@ -402,7 +389,7 @@ fun ProxySettingsScreen(
             message = stringResource(Res.string.proxy_delete_message, profile.name),
             onDismiss = { deleteTarget = null },
             onConfirm = {
-                vm.deleteProfile(profile.id)
+                actions.onDeleteProfile(profile.id)
                 deleteTarget = null
             },
         )
@@ -416,7 +403,7 @@ fun ProxySettingsScreen(
             emptyText = stringResource(Res.string.proxy_group_empty),
             searchable = false,
             onDismiss = { showGroups = false },
-            onSelect = { name -> vm.selectGroup(name) },
+            onSelect = { name -> actions.onSelectGroup(name) },
         )
     }
 
@@ -424,7 +411,7 @@ fun ProxySettingsScreen(
         // 打开节点列表就自动开始全量测速（已有结果或正在测时不重复触发）。
         LaunchedEffect(group?.name, running) {
             if (running && group != null && !delay.testing && delay.group != group.name) {
-                vm.testAllDelays(group.name)
+                actions.onTestAllDelays(group.name)
             }
         }
         ProxyPickerSheet(
@@ -436,7 +423,7 @@ fun ProxySettingsScreen(
             delays = delayResults,
             testing = delay.testing,
             onDismiss = { showNodes = false },
-            onSelect = { name -> group?.let { vm.selectNode(it.name, name) } },
+            onSelect = { name -> group?.let { actions.onSelectNode(it.name, name) } },
         )
     }
 
@@ -449,8 +436,8 @@ fun ProxySettingsScreen(
             hintText = stringResource(Res.string.proxy_direct_hint),
             invalidText = stringResource(Res.string.proxy_direct_invalid),
             deleteDesc = stringResource(Res.string.proxy_direct_delete_title),
-            onAdd = { vm.addDirectDomain(it) },
-            onRemove = { vm.removeDirectDomain(it) },
+            onAdd = { actions.onAddDirectDomain(it) },
+            onRemove = { actions.onRemoveDirectDomain(it) },
             onDismiss = { showDomainManage = false },
         )
     }
@@ -464,14 +451,14 @@ fun ProxySettingsScreen(
             hintText = stringResource(Res.string.proxy_ip_hint),
             invalidText = stringResource(Res.string.proxy_ip_invalid),
             deleteDesc = stringResource(Res.string.proxy_ip_delete_title),
-            onAdd = { vm.addDirectIp(it) },
-            onRemove = { vm.removeDirectIp(it) },
+            onAdd = { actions.onAddDirectIp(it) },
+            onRemove = { actions.onRemoveDirectIp(it) },
             onDismiss = { showIpManage = false },
         )
     }
 
     if (showLog) {
-        val log = remember(showLog) { vm.logTail() }
+        val log = remember(showLog) { actions.onGetLogTail() }
         ProxyLogSheet(log = log, onDismiss = { showLog = false })
     }
 }
@@ -619,7 +606,7 @@ private fun ProxyBadge(
     Box(
         modifier = Modifier
             .size(size)
-            .clip(MaterialShapes.Cookie7Sided.toShape())
+            .clip(platformCookieShape())
             .background(container),
         contentAlignment = Alignment.Center,
     ) {
@@ -1057,10 +1044,10 @@ private fun EditProfileSheet(
         url = input,
         name = name,
         urlLabel = stringResource(
-            if (fromUrl) R.string.proxy_add_url else R.string.proxy_edit_content,
+            if (fromUrl) Res.string.proxy_add_url else Res.string.proxy_edit_content,
         ),
         hint = stringResource(
-            if (fromUrl) R.string.proxy_edit_hint_url else R.string.proxy_edit_hint_content,
+            if (fromUrl) Res.string.proxy_edit_hint_url else Res.string.proxy_edit_hint_content,
         ),
         confirmLabel = stringResource(Res.string.common_save),
         confirmEnabled = !loading && input.isNotBlank(),
@@ -1158,7 +1145,6 @@ private fun DirectManageSheet(
     onDismiss: () -> Unit,
 ) {
     var input by remember { mutableStateOf("") }
-    val context = LocalContext.current
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
         title = title,
@@ -1194,7 +1180,7 @@ private fun DirectManageSheet(
                         if (onAdd(input)) {
                             input = ""
                         } else {
-                            Toast.makeText(context, invalidText, Toast.LENGTH_SHORT).show()
+                            PlatformToast.show(invalidText)
                         }
                     },
                     enabled = input.isNotBlank(),
@@ -1312,7 +1298,7 @@ private fun profileSubtitle(profile: ProxyProfile): String {
     if (info != null && info.hasTraffic) {
         parts.add(
             stringResource(
-                R.string.proxy_traffic,
+                Res.string.proxy_traffic,
                 formatBytes(info.used),
                 formatBytes(info.total),
             ),
