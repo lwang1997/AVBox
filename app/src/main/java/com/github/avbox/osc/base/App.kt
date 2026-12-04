@@ -41,6 +41,7 @@ import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.LocalePort
 import com.github.avbox.osc.util.LanguageManager
+import com.github.avbox.osc.util.LanguageState
 import com.github.avbox.osc.util.MmkvKeyValueStore
 import com.github.avbox.osc.util.PendingRestart
 import com.github.avbox.osc.util.Probe
@@ -70,6 +71,13 @@ class App : Application() {
         Probe.step("kvInit") { KV.install(MmkvKeyValueStore(base)) }
         KV.onGet = Probe::countKvCall
         LocalePort.install { LanguageManager.resolve() }
+        // 「跟随系统」档的 locale 从基础 Context 的 Configuration 取（稳定），
+        // 不用 Locale.getDefault()——它会被 WebView 初始化等在运行中改写（i18n 坑 16）。
+        LanguageState.systemLocaleSource = {
+            val config = base.resources.configuration
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) config.locales.get(0)
+            else @Suppress("DEPRECATION") config.locale
+        }
         super.attachBaseContext(LanguageManager.wrap(base))
     }
 
