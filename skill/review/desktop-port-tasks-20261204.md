@@ -584,7 +584,7 @@ export JAVA_HOME="/c/Users/15937/.jdks/jbr-21.0.8"
 | `data/DesktopConfigRepository` | KV `api_url` → `ConfigParser.configUrl` → `ConfigFetcher.fetchText` → `parseSites`；内存 + 磁盘缓存（`~/.avbox/config_cache.json` + `.url` 戳）；`sites()/find()/homeSource()/searchableSites()/switchTo()` |
 | `data/DesktopSourceClient` | `type=1/4` 的 `sorts / category / search / detail`，逐参数对齐 app 的 Sort/List/Search/DetailLoader；返回 `Outcome.Ok/Err` 不抛异常 |
 | `data/DesktopSelfTest` | 无 GUI 自检 `--selftest [源key]`：配置 → 分类 → 列表 → 详情 → 搜索，打 stdout + 退出码 |
-| `page/DesktopBrowsePage` | 直接复用 `:ui` 的 `HomeGridLayout`；`DesktopBrowseController` 组装 `HomeGridState`/`HomeGridActions`（桌面端无 ViewModel，用状态持有者替代）；源下拉、搜索框、刷新、错误条 |
+| `page/DesktopBrowsePage` | 直接复用 `:ui` 的 `HomeGridLayout`；`DesktopBrowseController` 组装 `HomeGridState`/`HomeGridActions`（桌面端无 ViewModel，用状态持有者替代）；源下拉、搜索框、刷新分类、**换配置地址对话框**、错误条 |
 | `page/DesktopDetailPage` | 海报/元数据/简介 + 线路 chips + 剧集 chips + 播放地址（复制 / 用系统浏览器打开） |
 
 ### 复用而非复制
@@ -617,6 +617,18 @@ app 侧改为委托调用，**行为不变**，桌面端零复制复用同一份
 [selftest]   ffzy 详情「…」线路 2 条，首条剧集 1 集
 [selftest]   ffzy 搜索「…」→ 1 条
 [selftest] 通过 1/1 个源
+[selftest] exit=0
+```
+
+同一份自检在**打包产物**上同样通过（`desktop/build/compose/binaries/main/app/AVBox/AVBox.exe --selftest ffzy`），
+说明 appImage 里的 jar / 运行时是完整的：
+
+```
+[selftest] 站点 69 个，首页源=4KAV，耗时 14 ms
+[selftest] - ffzy 分类 4 个: 电影片, 连续剧, 综艺片, 动漫片
+[selftest]   ffzy 分类「电影片」第 1 页 50 条 / 共 893 页
+[selftest]   ffzy 详情「疯了！我女友是女性主义者」线路 2 条，首条剧集 1 集
+[selftest]   ffzy 搜索「疯了！我女友是女性主义者」→ 1 条
 [selftest] exit=0
 ```
 

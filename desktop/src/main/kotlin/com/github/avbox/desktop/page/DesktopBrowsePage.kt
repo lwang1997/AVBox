@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
@@ -136,6 +137,7 @@ private data class DetailTarget(val source: SourceBean, val videoId: String, val
 @Composable
 private fun BrowseTopBar(controller: DesktopBrowseController, onOpenSearch: (String) -> Unit) {
     var sourceMenu by remember { mutableStateOf(false) }
+    var configOpen by remember { mutableStateOf(false) }
     var keyword by remember { mutableStateOf("") }
     Row(
         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -174,7 +176,50 @@ private fun BrowseTopBar(controller: DesktopBrowseController, onOpenSearch: (Str
             enabled = keyword.isNotBlank() && controller.source != null,
         ) { Text("搜索") }
         OutlinedButton(onClick = { controller.refresh() }) { Text("刷新分类") }
+        OutlinedButton(onClick = { configOpen = true }) { Text("配置") }
     }
+
+    if (configOpen) {
+        ConfigUrlDialog(
+            current = controller.apiUrl,
+            onDismiss = { configOpen = false },
+            onConfirm = { url ->
+                configOpen = false
+                controller.switchConfig(url)
+            },
+        )
+    }
+}
+
+/** 换配置地址：写入 KV 的 `api_url` 后重新拉取站点并刷新首页。 */
+@Composable
+private fun ConfigUrlDialog(current: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var text by remember { mutableStateOf(current) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("站点配置地址") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    "写入 kv.properties 的 api_url，随后重新拉取站点列表。",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                OutlinedTextField(
+                    value = text,
+                    onValueChange = { text = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    label = { Text("api_url") },
+                    placeholder = { Text("http://host/sites.json") },
+                )
+            }
+        },
+        confirmButton = {
+            Button(onClick = { onConfirm(text.trim()) }, enabled = text.isNotBlank()) { Text("保存并加载") }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
+    )
 }
 
 /**
@@ -238,6 +283,33 @@ class DesktopBrowseController(
 
     fun clearError() {
         error = null
+    }
+
+    val apiUrl: String get() = repo.apiUrl
+
+    /** 换配置地址：写 KV → 强制拉取 → 回到首页源。 */
+    fun switchConfig(url: String) {
+        if (url.isEmpty()) return
+        scope.launch {
+            sortLoading = true
+            error = null
+            repo.switchTo(url)
+            val result = repo.loadFrom(url, useCache = false)
+            sortLoading = false
+            result.fold(
+                onSuccess = { loaded ->
+                    sources = loaded
+                    source = repo.homeSource()
+                    sorts = emptyList()
+                    partitions = emptyList()
+                    activeSortId = null
+                    sortLoadFailed = false
+                    loadingKeys.clear()
+                    refresh()
+                },
+                onFailure = { error = "配置加载失败：" + it.message },
+            )
+        }
     }
 
     fun ensureSource() {
