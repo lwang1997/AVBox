@@ -20,6 +20,7 @@ import com.github.avbox.osc.data.AppGraph
 import com.github.avbox.osc.data.SubtitleCachePort
 import com.github.avbox.osc.data.WatchProgressCache
 import com.github.avbox.osc.download.DownloadManager
+import com.github.avbox.osc.download.DownloadSettings
 import com.github.avbox.osc.follow.FollowReminderWorker
 import com.github.avbox.osc.io.FileUtils
 import com.github.avbox.osc.net.HttpClients
@@ -137,6 +138,8 @@ class App : Application() {
     private fun installUiPorts() {
         PlatformApp.restart = { restartApp(this) }
         DanmuSource.lineApiUrl = { DanmakuApi.lineApiUrl() }
+        // 关掉「仅 Wi-Fi」后立刻放行队列里等网络的任务（下载队列是 Android 侧实现）。
+        DownloadSettings.onWifiOnlyDisabled = { DownloadManager.retryPending() }
     }
 
     /**

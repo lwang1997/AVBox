@@ -16,19 +16,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.download.DownloadSettings
-import com.github.avbox.osc.download.ExternalDownloader
-import com.github.avbox.osc.player.BasePlayerView
-import com.github.avbox.osc.player.PlaybackService
-import com.github.avbox.osc.player.controller.PlayerTextFormat
 import com.github.avbox.osc.player.effect.anime4k.Anime4kMode
 import com.github.avbox.osc.player.effect.anime4k.Anime4kTier
 import com.github.avbox.osc.player.state.PlaybackSettingsState
-import com.github.avbox.osc.player.thirdparty.PlayerCatalog
 import com.github.avbox.osc.ui.components.AVBoxAlertDialog
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.LocalSheetDismiss
@@ -41,8 +33,9 @@ import com.github.avbox.osc.ui.components.SettingsSliderRow
 import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.settings.UiSettingsState
-import kotlin.math.roundToInt
 import com.github.avbox.ui.resources.*
+import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 private const val DecodeHard = "硬解码" // i18n: keep
@@ -59,9 +52,21 @@ private fun autoWidthLabel(width: Int): String = when (width) {
 }
 
 @Composable
-fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
+private fun scaleLabel(scale: Int): String = when (scale) {
+    PlayerScreenScale.RATIO_16_9 -> "16:9"
+    PlayerScreenScale.RATIO_4_3 -> "4:3"
+    PlayerScreenScale.MATCH_PARENT -> stringResource(Res.string.player_scale_fill)
+    PlayerScreenScale.ORIGINAL -> stringResource(Res.string.player_scale_origin)
+    PlayerScreenScale.CENTER_CROP -> stringResource(Res.string.player_scale_crop)
+    else -> stringResource(Res.string.common_default)
+}
+
+@Composable
+fun PlaySettingsScreen(
+    onNavigateBack: () -> Unit,
+    platform: PlaySettingsPlatform = PlaySettingsPlatform(),
+) {
     val config = PlaybackSettingsState.config
-    val context = LocalContext.current
     var showPrewarmWarning by remember { mutableStateOf(false) }
     var sliderPreloadDuration by remember(config.preloadDuration) { mutableStateOf(config.preloadDuration) }
     var sliderCacheSize by remember(config.exoCacheSizeMb) { mutableStateOf(config.exoCacheSizeMb) }
@@ -88,15 +93,19 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
         ) {
             Spacer(Modifier.height(topPad + 8.dp))
 
-            val playerTypes = PlayerCatalog.all().sortedDescending()
-            val currentPlayType = if (playerTypes.contains(config.playType)) config.playType else 2
+            val playerTypes = platform.kernelTypes.sortedDescending()
+            val currentPlayType = if (playerTypes.contains(config.playType)) {
+                config.playType
+            } else {
+                PlaySettingsPlatform.DEFAULT_KERNEL
+            }
             SettingsGroup(title = stringResource(Res.string.settings_group_play_picture)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsOptionMenuRow(
                         title = stringResource(Res.string.settings_play_kernel),
                         leadingIconRes = Res.drawable.ic_play_kernel,
-                        valueText = PlayerCatalog.name(currentPlayType),
-                        options = playerTypes.map { PlayerCatalog.name(it) },
+                        valueText = platform.kernelName(currentPlayType),
+                        options = playerTypes.map { platform.kernelName(it) },
                         selectedIndex = playerTypes.indexOf(currentPlayType).coerceAtLeast(0),
                         onSelect = { idx -> PlaybackSettingsState.playType = playerTypes[idx] },
                     )
@@ -105,7 +114,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                     SettingsOptionMenuRow(
                         title = stringResource(Res.string.settings_play_render),
                         leadingIconRes = Res.drawable.ic_play_render,
-                        valueText = PlayerTextFormat.renderName(config.playRender),
+                        valueText = renderName(config.playRender),
                         options = listOf("SurfaceView", "TextureView"),
                         selectedIndex = 1 - config.playRender,
                         onSelect = { idx ->
@@ -116,21 +125,14 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
-                    val scales = listOf(
-                        BasePlayerView.SCREEN_SCALE_DEFAULT to stringResource(Res.string.common_default),
-                        BasePlayerView.SCREEN_SCALE_16_9 to "16:9",
-                        BasePlayerView.SCREEN_SCALE_4_3 to "4:3",
-                        BasePlayerView.SCREEN_SCALE_MATCH_PARENT to stringResource(Res.string.player_scale_fill),
-                        BasePlayerView.SCREEN_SCALE_ORIGINAL to stringResource(Res.string.player_scale_origin),
-                        BasePlayerView.SCREEN_SCALE_CENTER_CROP to stringResource(Res.string.player_scale_crop),
-                    )
+                    val scaleLabels = PlayerScreenScale.all.map { scaleLabel(it) }
                     SettingsOptionMenuRow(
                         title = stringResource(Res.string.settings_play_scale),
                         leadingIconRes = Res.drawable.ic_play_scale,
-                        valueText = PlayerTextFormat.scaleName(config.playScale),
-                        options = scales.map { it.second },
-                        selectedIndex = scales.indexOfFirst { it.first == config.playScale },
-                        onSelect = { idx -> PlaybackSettingsState.playScale = scales[idx].first },
+                        valueText = scaleLabels[PlayerScreenScale.all.indexOf(config.playScale).coerceAtLeast(0)],
+                        options = scaleLabels,
+                        selectedIndex = PlayerScreenScale.all.indexOf(config.playScale).coerceAtLeast(0),
+                        onSelect = { idx -> PlaybackSettingsState.playScale = PlayerScreenScale.all[idx] },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
@@ -147,7 +149,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                             DecodeHard -> decodeLabels[0]
                             else -> codec
                         },
-                        enabled = currentPlayType == 2,
+                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL,
                         options = decodeLabels,
                         selectedIndex = if (codec == DecodeSoft) 1 else 0,
                         onSelect = { idx -> PlaybackSettingsState.exoDecode = if (idx == 1) DecodeSoft else DecodeHard },
@@ -161,7 +163,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         title = stringResource(Res.string.settings_play_anime4k),
                         leadingIconRes = Res.drawable.ic_play_anime4k,
                         valueText = labels[selected],
-                        enabled = currentPlayType == 2,
+                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL,
                         options = labels,
                         selectedIndex = selected,
                         onSelect = { idx -> PlaybackSettingsState.anime4kTier = tiers[idx].name },
@@ -175,7 +177,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         title = stringResource(Res.string.settings_play_anime4k_mode),
                         leadingIconRes = Res.drawable.ic_play_anime4k,
                         valueText = labels[selected],
-                        enabled = currentPlayType == 2,
+                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL,
                         options = labels,
                         selectedIndex = selected,
                         onSelect = { idx -> PlaybackSettingsState.anime4kMode = modes[idx].name },
@@ -186,7 +188,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         title = stringResource(Res.string.settings_play_anime4k_auto),
                         leadingIconRes = Res.drawable.ic_brightness_auto,
                         checked = config.anime4kAuto,
-                        enabled = currentPlayType == 2,
+                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL,
                         onCheckedChange = { PlaybackSettingsState.anime4kAuto = it },
                     )
                 }
@@ -198,7 +200,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         title = stringResource(Res.string.settings_play_anime4k_auto_threshold),
                         leadingIconRes = Res.drawable.ic_cache_size,
                         valueText = autoWidthLabel(config.anime4kAutoMaxWidth),
-                        enabled = currentPlayType == 2 && config.anime4kAuto,
+                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL && config.anime4kAuto,
                         options = Anime4kAutoWidths.map { autoWidthLabel(it) },
                         selectedIndex = widthIndex,
                         onSelect = { idx -> PlaybackSettingsState.anime4kAutoMaxWidth = Anime4kAutoWidths[idx] },
@@ -220,7 +222,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                                 showPrewarmWarning = true
                             } else {
                                 PlaybackSettingsState.kernelPrewarm = false
-                                PlaybackService.onPrewarmPreferenceChanged(context, false)
+                                platform.onKernelPrewarmChanged(false)
                             }
                         },
                     )
@@ -337,7 +339,11 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         title = stringResource(Res.string.preload_cache_size),
                         leadingIconRes = Res.drawable.ic_cache_size,
                         value = sliderCacheSize.toFloat(),
-                        valueText = if (sliderCacheSize >= 1024) "%.1fGB".format(sliderCacheSize / 1024f) else "${sliderCacheSize}MB",
+                        valueText = if (sliderCacheSize >= 1024) {
+                            "%.1fGB".format(sliderCacheSize / 1024f)
+                        } else {
+                            "${sliderCacheSize}MB"
+                        },
                         valueRange = 128f..4096f,
                         steps = 30,
                         onValueChange = { sliderCacheSize = ((it - 128) / 128).roundToInt() * 128 + 128 },
@@ -352,7 +358,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
 
-            val idmInstalled = remember { ExternalDownloader.installedTargets(context).isNotEmpty() }
+            val idmInstalled = platform.externalDownloaderInstalled
             var downloadConcurrency by remember { mutableStateOf(DownloadSettings.concurrency) }
             var downloadMethod by remember { mutableStateOf(DownloadSettings.method) }
             var downloadWifiOnly by remember { mutableStateOf(DownloadSettings.wifiOnly) }
@@ -393,13 +399,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                     SettingsOptionMenuRow(
                         title = stringResource(Res.string.settings_download_method),
                         leadingIconRes = Res.drawable.ic_download,
-                        valueText = stringResource(
-                            when (shownMethod) {
-                                DownloadSettings.METHOD_BUILTIN -> R.string.download_method_builtin
-                                DownloadSettings.METHOD_IDM -> R.string.download_method_idm
-                                else -> R.string.download_method_ask
-                            },
-                        ),
+                        valueText = stringResource(downloadMethodLabelRes(shownMethod)),
                         options = buildList {
                             add(stringResource(Res.string.download_method_ask))
                             add(stringResource(Res.string.download_method_builtin))
@@ -456,7 +456,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 TextButton(onClick = {
                     dismissThen {
                         PlaybackSettingsState.kernelPrewarm = true
-                        PlaybackService.onPrewarmPreferenceChanged(context, true)
+                        platform.onKernelPrewarmChanged(true)
                         showPrewarmWarning = false
                     }
                 }) {
@@ -465,4 +465,12 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
             },
         )
     }
+}
+
+private fun renderName(renderType: Int): String = if (renderType == 1) "SurfaceView" else "TextureView"
+
+private fun downloadMethodLabelRes(method: Int): StringResource = when (method) {
+    DownloadSettings.METHOD_BUILTIN -> Res.string.download_method_builtin
+    DownloadSettings.METHOD_IDM -> Res.string.download_method_idm
+    else -> Res.string.download_method_ask
 }

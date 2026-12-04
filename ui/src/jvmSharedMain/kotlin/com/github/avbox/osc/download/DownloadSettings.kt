@@ -9,6 +9,12 @@ object DownloadSettings {
     const val METHOD_BUILTIN = 1
     const val METHOD_IDM = 2
 
+    /**
+     * 关掉「仅 Wi-Fi」时要立刻放行队列里等网络的任务。
+     * 下载队列是平台侧实现（Android 有前台服务），这里只留一个钩子。
+     */
+    var onWifiOnlyDisabled: () -> Unit = {}
+
     var concurrency: Int
         get() = KV.get(KVKeys.DOWNLOAD_CONCURRENCY, 2).coerceIn(1, 3)
         set(value) {
@@ -19,8 +25,7 @@ object DownloadSettings {
         get() = KV.get(KVKeys.DOWNLOAD_WIFI_ONLY, false)
         set(value) {
             KV.put(KVKeys.DOWNLOAD_WIFI_ONLY, value)
-            // 关掉“仅 Wi-Fi”时，队列里可能正躺着一批等网络的任务，立即放行。
-            if (!value) DownloadManager.retryPending()
+            if (!value) onWifiOnlyDisabled()
         }
 
     var method: Int
