@@ -34,7 +34,7 @@ fun DesktopDetailPage(
     videoId: String,
     fallbackTitle: String,
     onBack: () -> Unit,
-    onPlay: (url: String, label: String, episodes: List<Pair<String, String>>, index: Int) -> Unit = { _, _, _, _ -> },
+    onPlay: (url: String, label: String, episodes: List<Pair<String, String>>, index: Int, playFlag: String?) -> Unit = { _, _, _, _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     val host = remember(source.key, videoId) { DesktopDetailHost(source, videoId, scope) }
@@ -62,6 +62,7 @@ fun DesktopDetailPage(
                 fallbackTitle + "·" + label,
                 episodes.map { (it.name ?: "") to (it.url ?: "") },
                 index,
+                host.info?.playFlag,
             )
         }
     }

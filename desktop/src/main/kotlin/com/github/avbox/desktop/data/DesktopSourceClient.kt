@@ -6,9 +6,14 @@ import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.sourcedata.SourceJsonParser
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.DefaultConfig
 import com.github.avbox.osc.util.net.Http
 import com.google.gson.Gson
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
 import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import com.google.gson.JsonPrimitive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Base64
@@ -147,6 +152,161 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
 
     // ------------------------------------------------------------------
 
+    /** 播放解析结果：真实直链 + mpv 需要带的请求头。 */
+    data class PlayResult(
+        val url: String,
+        val headers: Map<String, String> = emptyMap(),
+        val isHls: Boolean = false,
+    )
+
+    /**
+     * 解析某集的真实播放地址（对齐手机侧 `PlayLoader` 的 getPlay / playFromApi 规则）。
+     *
+     * type=4：GET `<api>?play=<episode url>&flag=<flag>&extend=<extend>`，响应 JSON
+     *   `{parse, url, header, playUrl, jx}` —— 站点接口负责把分享页/防盗链地址换直链；
+     * type=1：没有 play 接口，episode.url 是视频直链（isVideoFormat 才能播）。
+     *
+     * 返回 Err 的常见情形：需要网页嗅探（parse=1）、playUrl 二级解析、proxy:// 播放。
+     */
+    suspend fun play(
+        source: SourceBean,
+        episodeUrl: String,
+        playFlag: String?,
+    ): Outcome<PlayResult> = withContext(Dispatchers.IO) {
+        if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
+        if (episodeUrl.isBlank()) return@withContext Outcome.Err("播放地址为空")
+        try {
+            if (source.type == 4) {
+                val extend = SourceJsonParser.extendParam(source)
+                val body = Http.get(api(source)) {
+                    headers(source.header.orEmpty())
+                    params("play", episodeUrl)
+                    params("flag", playFlag.orEmpty())
+                    if (extend.isNotEmpty()) params("extend", extend)
+                }
+                normalizePlayResult(source, body, playFlag)
+            } else {
+                if (DefaultConfig.isVideoFormat(episodeUrl)) {
+                    Outcome.Ok(PlayResult(episodeUrl, mergedHeaders(source, emptyMap())))
+                } else {
+                    Outcome.Err("该地址需要网页嗅探播放（" + episodeUrl.take(80) + "…）")
+                }
+            }
+        } catch (t: Throwable) {
+            AppLog.e("desktop play failed " + source.key + " flag=" + playFlag + ": " + t.message)
+            Outcome.Err(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    /** 把站点 play 接口的 JSON 解析成 [PlayResult]（规则对齐 `PlayLoader.normalizePlayerResult`）。 */
+    private fun normalizePlayResult(
+        source: SourceBean,
+        body: String,
+        playFlag: String?,
+    ): Outcome<PlayResult> {
+        val obj = JsonParser.parseString(body).asJsonObjectOrNull()
+            ?: return Outcome.Err("play 接口响应不是 JSON（" + body.take(60) + "…）")
+        val playUrl = obj.str("playUrl")
+        val rawUrl = obj.str("url").orEmpty()
+        val headers = obj.headerMap() ?: emptyMap()
+
+        if (rawUrl.isEmpty() && playUrl.isNullOrBlank()) {
+            return Outcome.Err("play 接口未返回播放地址")
+        }
+        if (!playUrl.isNullOrBlank()) {
+            // playUrl 是二级解析/网页跳转，桌面端不内置嗅探引擎
+            return Outcome.Err("该集需要二级网页解析（playUrl），桌面端暂不支持")
+        }
+        var parse = obj.optInt("parse", -1)
+        var url = rawUrl
+
+        if (url.startsWith("[") && url.endsWith("]")) {
+            val array = JsonParser.parseString(url).asJsonArrayOrNull()
+                ?: return Outcome.Err("play url 数组解析失败")
+            // 桌面端播首段（多段视频暂不支持）
+            url = array.firstNotNullOfOrNull { it.takeIf { e -> e.isJsonPrimitive }?.asString }
+                ?: return Outcome.Err("play url 数组为空")
+            parse = 0
+        }
+        when {
+            url.startsWith("video://") -> {
+                url = url.removePrefix("video://")
+                parse = 1
+            }
+            url.startsWith("proxy://") -> {
+                return Outcome.Err("该源走 proxy 播放，桌面端暂不支持")
+            }
+        }
+        if (parse == 1) {
+            return Outcome.Err("该集需要网页嗅探播放（" + url.take(80) + "…）")
+        }
+        if (parse < 0 && DefaultConfig.isVideoFormat(url)) parse = 0
+        if (parse != 0) {
+            return Outcome.Err("该集需要嗅探解析（parse=" + parse + "）")
+        }
+        val isHls = url.contains(".m3u8", ignoreCase = true)
+        return Outcome.Ok(PlayResult(url, mergedHeaders(source, headers), isHls))
+    }
+
+    /** 播放头（result.header）与站点 header 合并，站点配置兜底；key 忽略大小写去重（重复 UA 会被服务器拒）。 */
+    private fun mergedHeaders(source: SourceBean, playHeaders: Map<String, String>): Map<String, String> {
+        val merged = LinkedHashMap<String, String>()
+        fun putUnique(key: String, value: String) {
+            if (key.isBlank()) return
+            val existing = merged.keys.firstOrNull { it.equals(key, ignoreCase = true) }
+            if (existing == null) merged[key] = value
+        }
+        playHeaders.forEach { (key, value) -> putUnique(key, value) }
+        source.header.orEmpty().forEach { (key, value) -> putUnique(key, value) }
+        // mpv 需要一个 UA 兜底（部分站点校验 Referer/UA）
+        putUnique("User-Agent", DEFAULT_UA)
+        return merged
+    }
+
+    private fun JsonObject.str(name: String): String? {
+        val element = get(name) ?: return null
+        return (element as? JsonPrimitive)?.takeIf { it.isString || it.isNumber }?.asString
+    }
+
+    private fun JsonObject.optInt(name: String, fallback: Int): Int {
+        val element = get(name) as? JsonPrimitive ?: return fallback
+        return element.asString.toDoubleOrNull()?.toInt() ?: fallback
+    }
+
+    /** header 可能写成 `header` 或 `headers`，且结构为对象或 JSON 字符串。 */
+    private fun JsonObject.headerMap(): Map<String, String>? {
+        for (name in listOf("header", "headers")) {
+            val element = get(name) ?: continue
+            val normalized: JsonObject = when {
+                element.isJsonObject -> element.asJsonObject
+                element.isJsonPrimitive -> runCatching {
+                    JsonParser.parseString(element.asString).asJsonObject
+                }.getOrNull() ?: continue
+                else -> continue
+            }
+            val map = LinkedHashMap<String, String>()
+            normalized.entrySet().forEach { (key, value) ->
+                if (value.isJsonPrimitive) map[key] = value.asString
+            }
+            if (map.isNotEmpty()) return map
+        }
+        return null
+    }
+
+    private fun JsonElement.asJsonObjectOrNull(): JsonObject? = asJsonObjectOrNullSafe()
+
+    private fun JsonElement.asJsonObjectOrNullSafe(): JsonObject? = try {
+        asJsonObject
+    } catch (t: Throwable) {
+        null
+    }
+
+    private fun JsonElement.asJsonArrayOrNull(): JsonArray? = try {
+        asJsonArray
+    } catch (t: Throwable) {
+        null
+    }
+
     private fun api(source: SourceBean): String =
         requireNotNull(source.api?.takeIf { it.isNotEmpty() }) { "源 " + source.key + " 未配置 api" }
 
@@ -159,5 +319,10 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
         val obj = JsonObject()
         map.forEach { (k, v) -> obj.addProperty(k, v) }
         return gson.toJson(obj)
+    }
+
+    companion object {
+        private const val DEFAULT_UA =
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
     }
 }

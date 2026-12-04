@@ -93,6 +93,9 @@ fun DesktopBrowsePage(
     val player = playerTarget
     if (player != null) {
         DesktopPlayerPage(
+            client = player.client,
+            source = player.source,
+            playFlag = player.playFlag,
             url = player.url,
             title = player.title,
             episodes = player.episodes,
@@ -110,8 +113,8 @@ fun DesktopBrowsePage(
             videoId = target.videoId,
             fallbackTitle = target.title,
             onBack = { detailTarget = null },
-            onPlay = { url, label, episodes, index ->
-                playerTarget = PlayerLaunch(url, label, episodes, index)
+            onPlay = { url, label, episodes, index, playFlag ->
+                playerTarget = PlayerLaunch(url, label, episodes, index, client, target.source, playFlag)
             },
         )
         return
@@ -191,12 +194,15 @@ private const val HOME_CONTINUE_SHOW_COUNT = 5
 
 internal data class DetailTarget(val source: SourceBean, val videoId: String, val title: String)
 
-/** 详情页点剧集后启动内置播放的参数（url/标题/整季剧集列表/当前集下标）。 */
+/** 详情页点剧集后启动内置播放的参数（url/标题/整季剧集列表/当前集下标/站点上下文）。 */
 internal data class PlayerLaunch(
     val url: String,
     val title: String,
     val episodes: List<Pair<String, String>>,
     val index: Int,
+    val client: DesktopSourceClient,
+    val source: SourceBean,
+    val playFlag: String?,
 )
 
 /** 单源搜索对话框（桌面没有独立搜索页，就地弹窗）。 */

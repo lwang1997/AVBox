@@ -55,6 +55,9 @@ fun DesktopRecordsPage(
     val player = playerTarget
     if (player != null) {
         DesktopPlayerPage(
+            client = player.client,
+            source = player.source,
+            playFlag = player.playFlag,
             url = player.url,
             title = player.title,
             episodes = player.episodes,
@@ -72,8 +75,8 @@ fun DesktopRecordsPage(
             videoId = detail.videoId,
             fallbackTitle = detail.title,
             onBack = { detailTarget = null },
-            onPlay = { url, label, episodes, index ->
-                playerTarget = PlayerLaunch(url, label, episodes, index)
+            onPlay = { url, label, episodes, index, playFlag ->
+                playerTarget = PlayerLaunch(url, label, episodes, index, client, detail.source, playFlag)
             },
         )
         return
