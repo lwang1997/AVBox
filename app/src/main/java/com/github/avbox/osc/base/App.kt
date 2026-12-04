@@ -17,6 +17,7 @@ import com.github.avbox.osc.boot.BootGuard
 import com.github.avbox.osc.data.AppDataManager
 import com.github.avbox.osc.data.AppGraph
 import com.github.avbox.osc.data.SubtitleCachePort
+import com.github.avbox.osc.data.WatchProgressCache
 import com.github.avbox.osc.download.DownloadManager
 import com.github.avbox.osc.follow.FollowReminderWorker
 import com.github.avbox.osc.io.FileUtils
@@ -98,6 +99,8 @@ class App : Application() {
         bootMark("appDataManager")
         installSubtitleCachePort()
         bootMark("subtitleCachePort")
+        installWatchProgressCachePort()
+        bootMark("watchProgressCachePort")
         Probe.trace("boot:downloadManager") { DownloadManager.bootstrap() }
         bootMark("downloadManager")
         Probe.trace("boot:autoSize") {
@@ -125,6 +128,11 @@ class App : Application() {
      * T2：`:source` 的字幕引擎通过端口落库，不认识 Room。
      * 这里把端口接到 `AppGraph.cacheRepository`（Room 实现），保持原有缓存行为。
      */
+    /** 观看进度缓存后端（Room）；桌面端没有 Room，默认走 :core 的空实现。 */
+    private fun installWatchProgressCachePort() {
+        WatchProgressCache.port = AppGraph.cacheRepository
+    }
+
     private fun installSubtitleCachePort() {
         SubtitleCachePort.saver = { key, path ->
             CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {

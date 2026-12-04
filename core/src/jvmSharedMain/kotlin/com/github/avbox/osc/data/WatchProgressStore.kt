@@ -19,7 +19,7 @@ object WatchProgressStore {
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, WRITER_THREAD_NAME) }
     }
 
-    private val cache: CacheRepository by lazy { AppGraph.cacheRepository }
+    private val cache: WatchProgressCachePort by lazy { WatchProgressCache.port }
 
     private val indexLock = Any()
 

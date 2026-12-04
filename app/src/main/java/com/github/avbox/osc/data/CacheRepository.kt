@@ -8,15 +8,15 @@ import java.io.ObjectOutputStream
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-interface CacheRepository {
+interface CacheRepository : WatchProgressCachePort {
 
-    suspend fun get(key: String?): Any?
+    override suspend fun get(key: String?): Any?
 
-    suspend fun save(key: String, body: Any?)
+    override suspend fun save(key: String, body: Any?)
 
-    suspend fun delete(key: String?, body: Any?)
+    override suspend fun delete(key: String?, body: Any?)
 
-    suspend fun clearAllProgress(): List<String>
+    override suspend fun clearAllProgress(): List<String>
 }
 
 internal class RoomCacheRepository(
