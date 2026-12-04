@@ -14,7 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 
-internal class PlayerPressState {
+class PlayerPressState {
 
     var pressed by mutableStateOf(false)
         private set
@@ -28,12 +28,12 @@ internal class PlayerPressState {
     }
 }
 
-internal const val PLAYER_PRESS_SCALE = 0.9f
+const val PLAYER_PRESS_SCALE = 0.9f
 
 private const val PLAYER_PRESS_DAMPING = 0.75f
 
 @Composable
-internal fun Modifier.playerPressEffect(
+fun Modifier.playerPressEffect(
     onTap: () -> Unit,
     onLongClick: (() -> Unit)? = null,
 ): Modifier {

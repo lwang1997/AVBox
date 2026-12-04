@@ -1,9 +1,5 @@
 package com.github.avbox.osc.ui.player
 
-import android.content.res.Configuration
-import android.content.res.Resources
-import android.util.TypedValue
-import androidx.annotation.DimenRes
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -28,15 +24,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalWindowInfo
-import androidx.compose.ui.res.stringResource
+import com.github.avbox.osc.ui.platform.screenOrientationLandscape
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.player.state.ParamsChoice
 import com.github.avbox.osc.player.state.PlaybackSettingsState
 import com.github.avbox.osc.player.state.PlayerActions
@@ -58,7 +53,7 @@ fun PlayerOverlay(
     gestureSession: (width: Int, height: Int, screenWidth: Int, downY: Float) -> VideoGestureSession,
     onTapPending: () -> Unit,
 ) {
-    val screenWidthPx = LocalContext.current.resources.displayMetrics.widthPixels
+    val screenWidthPx = LocalWindowInfo.current.containerSize.width
     val pictureInPicture = state.pictureInPicture
     BoxWithConstraints(
         Modifier
@@ -140,13 +135,13 @@ fun PlayerOverlay(
                 text = stringResource(Res.string.player_picture_compare_left),
                 modifier = Modifier
                     .align(Alignment.TopStart)
-                    .padding(start = playerEdgePadding(), top = playerDim(R.dimen.vs_12)),
+                    .padding(start = playerEdgePadding(), top = playerDim(12f)),
             )
             CompareBadge(
                 text = stringResource(Res.string.player_picture_compare_right),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(end = playerEdgePadding(), top = playerDim(R.dimen.vs_12)),
+                    .padding(end = playerEdgePadding(), top = playerDim(12f)),
             )
         }
 
@@ -165,7 +160,7 @@ fun PlayerOverlay(
                 onTabSelected = state::selectParamsTab,
                 osdVisible = state.infoOsdVisible,
                 onToggleOsd = actions::onInfoOsdClicked,
-                slideFromEnd = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE,
+                slideFromEnd = screenOrientationLandscape(),
                 onDismiss = state::dismissParamsSheet,
             )
         }
@@ -233,64 +228,18 @@ private fun PlayerMiniProgress(state: PlayerUiState, modifier: Modifier = Modifi
 private const val PLAYER_DESIGN_WIDTH = 1280f
 
 @Composable
-private fun playerMmScale(): Float {
-    val container = LocalWindowInfo.current.containerSize
-    val longEdgePx = if (container.width > 0 && container.height > 0) {
-        maxOf(container.width, container.height).toFloat()
-    } else {
-        val conf = LocalConfiguration.current
-        maxOf(conf.screenWidthDp, conf.screenHeightDp) * LocalDensity.current.density
-    }
-    return if (longEdgePx > 0f) longEdgePx / PLAYER_DESIGN_WIDTH else 1f
-}
-
-private fun rawMm(resources: Resources, @DimenRes id: Int): Float? {
-    val tv = TypedValue()
-    try {
-        resources.getValue(id, tv, true)
-    } catch (e: Resources.NotFoundException) {
-        return null
-    }
-    if (tv.type != TypedValue.TYPE_DIMENSION) return null
-    if ((tv.data and TypedValue.COMPLEX_UNIT_MASK) != TypedValue.COMPLEX_UNIT_MM) return null
-    return TypedValue.complexToFloat(tv.data)
-}
-
-@Composable
-internal fun playerDim(@DimenRes id: Int): Dp {
-    val res = LocalContext.current.resources
-    val raw = rawMm(res, id)
-    val px = if (raw != null) raw * playerMmScale() else res.getDimension(id)
-    val pxInt = if (px == 0f) 0 else px.roundToInt().coerceAtLeast(1)
-    return with(LocalDensity.current) { pxInt.toFloat().toDp() }
-}
-
-@Composable
-internal fun playerTextSize(@DimenRes id: Int): TextUnit {
-    val res = LocalContext.current.resources
-    val raw = rawMm(res, id)
-    val px = if (raw != null) raw * playerMmScale() else res.getDimension(id)
-    val safePx = if (px.isFinite()) px.coerceAtLeast(0f) else 0f
-    return with(LocalDensity.current) { safePx.toSp() }
-}
-
-@Composable
-internal fun playerEdgePadding(): Dp =
-    if (LocalConfiguration.current.screenWidthDp >= 600) 48.dp else 16.dp
-
-@Composable
 private fun CompareBadge(text: String, modifier: Modifier = Modifier) {
     Text(
         text = text,
         color = Color.White,
-        fontSize = playerTextSize(R.dimen.ts_18),
+        fontSize = playerTextSize(18f),
         fontWeight = FontWeight.Medium,
         modifier = modifier
             .background(
                 Color.Black.copy(alpha = 0.55f),
-                RoundedCornerShape(playerDim(R.dimen.vs_5)),
+                RoundedCornerShape(playerDim(5f)),
             )
-            .padding(horizontal = playerDim(R.dimen.vs_10), vertical = playerDim(R.dimen.vs_5)),
+            .padding(horizontal = playerDim(10f), vertical = playerDim(5f)),
     )
 }
 
@@ -301,7 +250,7 @@ internal fun PlayerMenuButton(
     modifier: Modifier = Modifier,
     onLongClick: (() -> Unit)? = null,
     textColor: Color = Color.White,
-    @DimenRes textSizeId: Int = R.dimen.ts_20,
+    textSizeMm: Float = 20f,
 ) {
     var pressed by remember { mutableStateOf(false) }
     val buttonModifier = modifier
@@ -318,13 +267,13 @@ internal fun PlayerMenuButton(
         }
         .background(
             if (pressed) Color.White.copy(alpha = 0.16f) else Color.Transparent,
-            RoundedCornerShape(playerDim(R.dimen.vs_5)),
+            RoundedCornerShape(playerDim(5f)),
         )
-        .padding(horizontal = playerDim(R.dimen.vs_10), vertical = playerDim(R.dimen.vs_5))
+        .padding(horizontal = playerDim(10f), vertical = playerDim(5f))
     Text(
         text = text,
         color = textColor,
-        fontSize = playerTextSize(textSizeId),
+        fontSize = playerTextSize(textSizeMm),
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         fontWeight = if (pressed) FontWeight.Bold else FontWeight.Medium,
@@ -332,15 +281,14 @@ internal fun PlayerMenuButton(
     )
 }
 
-internal const val ICON_TO_BOX_RATIO = 0.55f
 
 private const val PILL_MAX_ICONS = 8
 
 @Composable
 internal fun playerIconBox(availableWidth: Dp): Dp {
-    val gap = playerDim(R.dimen.vs_8)
+    val gap = playerDim(8f)
     return minOf(
-        playerDim(R.dimen.vs_70),
+        playerDim(70f),
         (availableWidth - gap * (PILL_MAX_ICONS + 1)) / PILL_MAX_ICONS,
     ).coerceAtLeast(1.dp)
 }

@@ -44,7 +44,6 @@ import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.player.state.ParamsChoice
 import com.github.avbox.osc.player.state.ParamsSheetState
 import com.github.avbox.osc.player.state.ParamsTab
@@ -68,7 +67,7 @@ private val ParamsPillShape = RoundedCornerShape(12.dp)
 private val ParamsBadgeShape = RoundedCornerShape(10.dp)
 
 @Composable
-internal fun PlayerParamsSheet(
+fun PlayerParamsSheet(
     sheet: ParamsSheetState,
     decodeChoice: ParamsChoice,
     tab: ParamsTab,
@@ -88,9 +87,9 @@ internal fun PlayerParamsSheet(
             Modifier
                 .fillMaxWidth()
                 .padding(
-                    start = playerDim(R.dimen.vs_30),
-                    end = playerDim(R.dimen.vs_30),
-                    bottom = playerDim(R.dimen.vs_30),
+                    start = playerDim(30f),
+                    end = playerDim(30f),
+                    bottom = playerDim(30f),
                 ),
         ) {
             CapsuleSegmentedButton(
@@ -113,7 +112,7 @@ internal fun PlayerParamsSheet(
                 containerColor = MaterialTheme.colorScheme.surfaceBright,
                 pressMorph = true,
             )
-            Spacer(Modifier.height(playerDim(R.dimen.vs_20)))
+            Spacer(Modifier.height(playerDim(20f)))
             when (tab) {
                 ParamsTab.Playback -> PlaybackParams(sheet, decodeChoice, osdVisible, onToggleOsd, onDismiss)
                 ParamsTab.Picture -> PictureParams(sheet.picture)
@@ -202,7 +201,7 @@ private fun PlaybackParams(
 }
 
 @Composable
-internal fun ParamsSection(
+fun ParamsSection(
     titleRes: StringResource,
     iconRes: DrawableResource? = null,
     valueText: String? = null,
@@ -216,7 +215,7 @@ internal fun ParamsSection(
             if (iconRes != null) {
                 Box(
                     modifier = Modifier
-                        .size(playerDim(R.dimen.vs_30))
+                        .size(playerDim(30f))
                         .clip(ParamsBadgeShape)
                         .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.16f)),
                     contentAlignment = Alignment.Center,
@@ -225,15 +224,15 @@ internal fun ParamsSection(
                         painter = painterResource(iconRes),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(playerDim(R.dimen.vs_20)),
+                        modifier = Modifier.size(playerDim(20f)),
                     )
                 }
-                Spacer(Modifier.width(playerDim(R.dimen.vs_12)))
+                Spacer(Modifier.width(playerDim(12f)))
             }
             Text(
                 text = stringResource(titleRes),
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = playerTextSize(R.dimen.ts_22),
+                fontSize = playerTextSize(22f),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -243,20 +242,20 @@ internal fun ParamsSection(
                 Text(
                     text = it,
                     color = MaterialTheme.colorScheme.primary,
-                    fontSize = playerTextSize(R.dimen.ts_20),
+                    fontSize = playerTextSize(20f),
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
         }
-        Spacer(Modifier.height(playerDim(R.dimen.vs_15)))
+        Spacer(Modifier.height(playerDim(15f)))
         content()
     }
 }
 
 @Composable
-internal fun ParamsCard(content: @Composable ColumnScope.() -> Unit) {
+fun ParamsCard(content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -268,16 +267,16 @@ internal fun ParamsCard(content: @Composable ColumnScope.() -> Unit) {
                 shape = ParamsCardShape,
             )
             .padding(
-                horizontal = playerDim(R.dimen.vs_20),
-                vertical = playerDim(R.dimen.vs_15),
+                horizontal = playerDim(20f),
+                vertical = playerDim(15f),
             ),
         content = content,
     )
-    Spacer(Modifier.height(playerDim(R.dimen.vs_15)))
+    Spacer(Modifier.height(playerDim(15f)))
 }
 
 @Composable
-internal fun ParamsPill(
+fun ParamsPill(
     text: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -316,8 +315,8 @@ internal fun ParamsPill(
             .pointerInput(onClick) {
                 detectTapGestures(onTap = { onClick() })
             }
-            .height(playerDim(R.dimen.vs_40))
-            .padding(horizontal = playerDim(R.dimen.vs_15)),
+            .height(playerDim(40f))
+            .padding(horizontal = playerDim(15f)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
@@ -326,14 +325,14 @@ internal fun ParamsPill(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = contentColor,
-                modifier = Modifier.size(playerDim(R.dimen.vs_20)),
+                modifier = Modifier.size(playerDim(20f)),
             )
-            Spacer(Modifier.width(playerDim(R.dimen.vs_8)))
+            Spacer(Modifier.width(playerDim(8f)))
         }
         Text(
             text = text,
             color = contentColor,
-            fontSize = playerTextSize(R.dimen.ts_20),
+            fontSize = playerTextSize(20f),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -345,8 +344,8 @@ internal fun ParamsPill(
 @Composable
 private fun ParamsChoicePills(choice: ParamsChoice) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
-        verticalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
+        horizontalArrangement = Arrangement.spacedBy(playerDim(10f)),
+        verticalArrangement = Arrangement.spacedBy(playerDim(10f)),
     ) {
         choice.options.forEachIndexed { index, option ->
             ParamsPill(
@@ -359,7 +358,7 @@ private fun ParamsChoicePills(choice: ParamsChoice) {
 }
 
 @Composable
-internal fun ParamsSwitchRow(
+fun ParamsSwitchRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -370,7 +369,7 @@ internal fun ParamsSwitchRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = playerDim(R.dimen.vs_50))
+            .heightIn(min = playerDim(50f))
             .pointerInput(checked, onCheckedChange) {
                 detectTapGestures(onTap = { onCheckedChange(!checked) })
             },
@@ -381,16 +380,16 @@ internal fun ParamsSwitchRow(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(playerDim(R.dimen.vs_24)),
+                modifier = Modifier.size(playerDim(24f)),
             )
         } else {
-            Spacer(Modifier.width(playerDim(R.dimen.vs_24)))
+            Spacer(Modifier.width(playerDim(24f)))
         }
-        Spacer(Modifier.width(playerDim(R.dimen.vs_12)))
+        Spacer(Modifier.width(playerDim(12f)))
         Text(
             text = label,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = playerTextSize(R.dimen.ts_22),
+            fontSize = playerTextSize(22f),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -400,10 +399,10 @@ internal fun ParamsSwitchRow(
             Text(
                 text = it,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = playerTextSize(R.dimen.ts_20),
+                fontSize = playerTextSize(20f),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
-                modifier = Modifier.padding(end = playerDim(R.dimen.vs_12)),
+                modifier = Modifier.padding(end = playerDim(12f)),
             )
         }
         Switch(checked = checked, onCheckedChange = onCheckedChange)
@@ -411,7 +410,7 @@ internal fun ParamsSwitchRow(
 }
 
 @Composable
-internal fun ParamsActionRow(
+fun ParamsActionRow(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -420,7 +419,7 @@ internal fun ParamsActionRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(min = playerDim(R.dimen.vs_50))
+            .heightIn(min = playerDim(50f))
             .pointerInput(onClick) {
                 detectTapGestures(onTap = { onClick() })
             },
@@ -431,16 +430,16 @@ internal fun ParamsActionRow(
                 painter = painterResource(iconRes),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.size(playerDim(R.dimen.vs_24)),
+                modifier = Modifier.size(playerDim(24f)),
             )
         } else {
-            Spacer(Modifier.width(playerDim(R.dimen.vs_24)))
+            Spacer(Modifier.width(playerDim(24f)))
         }
-        Spacer(Modifier.width(playerDim(R.dimen.vs_12)))
+        Spacer(Modifier.width(playerDim(12f)))
         Text(
             text = text,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = playerTextSize(R.dimen.ts_22),
+            fontSize = playerTextSize(22f),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -450,20 +449,20 @@ internal fun ParamsActionRow(
             imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
             contentDescription = null,
             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(playerDim(R.dimen.vs_24)),
+            modifier = Modifier.size(playerDim(24f)),
         )
     }
 }
 
 @Composable
-internal fun ParamsInnerDivider() {
-    Spacer(Modifier.height(playerDim(R.dimen.vs_5)))
+fun ParamsInnerDivider() {
+    Spacer(Modifier.height(playerDim(5f)))
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
-    Spacer(Modifier.height(playerDim(R.dimen.vs_5)))
+    Spacer(Modifier.height(playerDim(5f)))
 }
 
 @Composable
-internal fun ParamsSubHeader(label: String, valueText: String? = null) {
+fun ParamsSubHeader(label: String, valueText: String? = null) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
@@ -471,7 +470,7 @@ internal fun ParamsSubHeader(label: String, valueText: String? = null) {
         Text(
             text = label,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = playerTextSize(R.dimen.ts_20),
+            fontSize = playerTextSize(20f),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -481,13 +480,13 @@ internal fun ParamsSubHeader(label: String, valueText: String? = null) {
             Text(
                 text = it,
                 color = MaterialTheme.colorScheme.primary,
-                fontSize = playerTextSize(R.dimen.ts_20),
+                fontSize = playerTextSize(20f),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
             )
         }
     }
-    Spacer(Modifier.height(playerDim(R.dimen.vs_8)))
+    Spacer(Modifier.height(playerDim(8f)))
 }
 
 @Composable
@@ -516,7 +515,7 @@ private fun ParamsTimeGroup(sheet: ParamsSheetState) {
     val endActive = sheet.timeEndText.isNotEmpty()
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
+        horizontalArrangement = Arrangement.spacedBy(playerDim(10f)),
     ) {
         ParamsPill(
             text = timeMarkText(sheet.timeStartText, Res.string.player_time_start, Res.string.player_params_set_start),

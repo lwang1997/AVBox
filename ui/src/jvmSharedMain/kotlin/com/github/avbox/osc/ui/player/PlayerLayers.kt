@@ -1,5 +1,3 @@
-@file:OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
-
 package com.github.avbox.osc.ui.player
 
 import androidx.annotation.DrawableRes
@@ -20,9 +18,9 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ContainedLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -41,7 +39,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.player.state.IntroSkipPromptKind
 import com.github.avbox.osc.player.state.LockVisibility
 import com.github.avbox.osc.player.state.PlayerActions
@@ -52,6 +49,9 @@ import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.DrawableResource
 
+const val OVERLAY_PILL_ALPHA = 0.2f
+const val ICON_TO_BOX_RATIO = 0.55f
+
 private val PillShape = RoundedCornerShape(50)
 private const val NET_SPEED_CENTER_DELAY_MS = 300L
 
@@ -61,7 +61,7 @@ private fun HintPill(modifier: Modifier, content: @Composable RowScope.() -> Uni
         modifier
             .shadow(4.dp, PillShape)
             .background(Color.Black.copy(alpha = OVERLAY_PILL_ALPHA), PillShape)
-            .padding(horizontal = playerDim(R.dimen.vs_20), vertical = playerDim(R.dimen.vs_5)),
+            .padding(horizontal = playerDim(20f), vertical = playerDim(5f)),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
     )
@@ -73,7 +73,7 @@ private fun HintPillLayer(content: @Composable RowScope.() -> Unit) {
         HintPill(
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .offset(y = playerDim(R.dimen.vs_60)),
+                .offset(y = playerDim(60f)),
             content = content,
         )
     }
@@ -90,10 +90,7 @@ fun PlayerTipLayer(state: PlayerUiState) {
     ) {
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             if (state.tipLoading) {
-                ContainedLoadingIndicator(
-                    containerColor = Color.White.copy(alpha = 0.2f),
-                    indicatorColor = Color.White,
-                )
+                PlatformLoadingIndicator()
             } else {
                 Icon(
                     painter = painterResource(Res.drawable.ic_warning),
@@ -127,13 +124,13 @@ fun PlayerSlideHint(state: PlayerUiState) {
                 ),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(Color.White),
-                modifier = Modifier.size(playerDim(R.dimen.vs_50)),
+                modifier = Modifier.size(playerDim(50f)),
             )
-            Spacer(Modifier.width(playerDim(R.dimen.vs_20)))
+            Spacer(Modifier.width(playerDim(20f)))
             Text(
                 text = state.slideHintText,
                 color = Color.White,
-                fontSize = playerTextSize(R.dimen.ts_30),
+                fontSize = playerTextSize(30f),
             )
         }
     }
@@ -150,13 +147,13 @@ fun PlayerSeekHint(state: PlayerUiState) {
                 ),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(Color.White),
-                modifier = Modifier.size(playerDim(R.dimen.vs_50)),
+                modifier = Modifier.size(playerDim(50f)),
             )
-            Spacer(Modifier.width(playerDim(R.dimen.vs_20)))
+            Spacer(Modifier.width(playerDim(20f)))
             Text(
                 text = state.seekHintText,
                 color = Color.White,
-                fontSize = playerTextSize(R.dimen.ts_30),
+                fontSize = playerTextSize(30f),
             )
         }
     }
@@ -169,16 +166,16 @@ fun PlayerLoadingLayer(state: PlayerUiState) {
         CircularProgressIndicator(
             modifier = Modifier
                 .align(Alignment.Center)
-                .size(playerDim(R.dimen.vs_50)),
+                .size(playerDim(50f)),
             color = Color.White,
         )
         Text(
             text = state.netSpeedTopRight,
             color = Color.White,
-            fontSize = playerTextSize(R.dimen.ts_20),
+            fontSize = playerTextSize(20f),
             modifier = Modifier
                 .align(Alignment.Center)
-                .offset(y = playerDim(R.dimen.vs_50) / 2 + playerDim(R.dimen.vs_10)),
+                .offset(y = playerDim(50f) / 2 + playerDim(10f)),
         )
     }
 }
@@ -200,10 +197,10 @@ fun PlayerNetSpeedCenter(state: PlayerUiState) {
         Text(
             text = state.netSpeedCenter,
             color = Color.White,
-            fontSize = playerTextSize(R.dimen.ts_20),
+            fontSize = playerTextSize(20f),
             modifier = Modifier
                 .align(Alignment.Center)
-                .offset(y = playerDim(R.dimen.vs_40)),
+                .offset(y = playerDim(40f)),
         )
     }
 }
@@ -286,15 +283,15 @@ fun PlayerSpeedBoostHint(state: PlayerUiState, onLockClicked: () -> Unit = {}) {
                 Text(
                     text = "%.2f X".format(state.speedBoostValue),
                     color = Color.White,
-                    fontSize = playerTextSize(R.dimen.ts_26),
+                    fontSize = playerTextSize(26f),
                     fontWeight = FontWeight.Bold,
                 )
                 if (locked) {
-                    Spacer(Modifier.width(playerDim(R.dimen.vs_12)))
+                    Spacer(Modifier.width(playerDim(12f)))
                     Text(
                         text = stringResource(Res.string.player_speed_boost_locked),
                         color = Color.White.copy(alpha = 0.85f),
-                        fontSize = playerTextSize(R.dimen.ts_20),
+                        fontSize = playerTextSize(20f),
                     )
                 }
             }
@@ -317,17 +314,17 @@ fun PlayerSleepTimerBadge(state: PlayerUiState, onClick: () -> Unit) {
         Row(
             Modifier
                 .align(Alignment.TopEnd)
-                .padding(end = playerEdgePadding(), top = playerDim(R.dimen.vs_60))
+                .padding(end = playerEdgePadding(), top = playerDim(60f))
                 .shadow(4.dp, PillShape)
                 .background(Color.Black.copy(alpha = OVERLAY_PILL_ALPHA), PillShape)
                 .clickable(onClick = onClick)
-                .padding(horizontal = playerDim(R.dimen.vs_20), vertical = playerDim(R.dimen.vs_5)),
+                .padding(horizontal = playerDim(20f), vertical = playerDim(5f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = text,
                 color = Color.White,
-                fontSize = playerTextSize(R.dimen.ts_20),
+                fontSize = playerTextSize(20f),
             )
         }
     }
@@ -349,30 +346,30 @@ fun PlayerIntroSkipPrompt(
         Row(
             Modifier
                 .align(Alignment.BottomEnd)
-                .padding(end = playerEdgePadding(), bottom = playerDim(R.dimen.vs_60))
+                .padding(end = playerEdgePadding(), bottom = playerDim(60f))
                 .shadow(4.dp, PillShape)
                 .background(Color.Black.copy(alpha = OVERLAY_PILL_ALPHA), PillShape)
-                .padding(horizontal = playerDim(R.dimen.vs_20), vertical = playerDim(R.dimen.vs_5)),
+                .padding(horizontal = playerDim(20f), vertical = playerDim(5f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
                 text = label,
                 color = Color.White,
-                fontSize = playerTextSize(R.dimen.ts_20),
+                fontSize = playerTextSize(20f),
             )
-            Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
+            Spacer(Modifier.width(playerDim(10f)))
             Text(
                 text = stringResource(Res.string.player_intro_skip_now),
                 color = Color.White,
-                fontSize = playerTextSize(R.dimen.ts_20),
+                fontSize = playerTextSize(20f),
                 fontWeight = FontWeight.SemiBold,
                 modifier = Modifier.clickable(onClick = onSkipNow),
             )
-            Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
+            Spacer(Modifier.width(playerDim(10f)))
             Text(
                 text = stringResource(Res.string.player_intro_skip_cancel),
                 color = Color.White.copy(alpha = 0.8f),
-                fontSize = playerTextSize(R.dimen.ts_20),
+                fontSize = playerTextSize(20f),
                 modifier = Modifier.clickable(onClick = onCancel),
             )
         }

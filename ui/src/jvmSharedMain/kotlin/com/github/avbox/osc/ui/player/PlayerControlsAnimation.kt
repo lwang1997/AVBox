@@ -27,25 +27,25 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 
-internal const val PLAYER_IN_MS = 120
-internal const val PLAYER_OUT_MS = 120
-internal const val PLAYER_HINT_IN_MS = 120
-internal const val PLAYER_HINT_OUT_MS = 120
-internal const val PLAYER_SIDE_IN_MS = 120
-internal const val PLAYER_SIDE_OUT_MS = 120
-internal const val PLAYER_OSD_IN_MS = 120
-internal const val PLAYER_OSD_OUT_MS = 120
+const val PLAYER_IN_MS = 120
+const val PLAYER_OUT_MS = 120
+const val PLAYER_HINT_IN_MS = 120
+const val PLAYER_HINT_OUT_MS = 120
+const val PLAYER_SIDE_IN_MS = 120
+const val PLAYER_SIDE_OUT_MS = 120
+const val PLAYER_OSD_IN_MS = 120
+const val PLAYER_OSD_OUT_MS = 120
 
-internal const val PLAYER_HINT_SLIDE_DP = 8
-internal const val PLAYER_SIDE_SCALE = 0.88f
+const val PLAYER_HINT_SLIDE_DP = 8
+const val PLAYER_SIDE_SCALE = 0.88f
 
 private const val PLAYER_SLIDE_MARGIN_PX = 24
 
-internal val PLAYER_ENTER_EASING = LinearOutSlowInEasing
-internal val PLAYER_EXIT_EASING = FastOutLinearInEasing
+val PLAYER_ENTER_EASING = LinearOutSlowInEasing
+val PLAYER_EXIT_EASING = FastOutLinearInEasing
 
 @Composable
-internal fun PlayerSlideVisibility(
+fun PlayerSlideVisibility(
     visible: Boolean,
     fromTop: Boolean,
     modifier: Modifier = Modifier,
@@ -84,20 +84,20 @@ internal fun PlayerSlideVisibility(
 }
 
 @Composable
-internal fun playerHintSlidePx(): Int =
+fun playerHintSlidePx(): Int =
     with(LocalDensity.current) { PLAYER_HINT_SLIDE_DP.dp.toPx().toInt() }
 
-internal fun playerHintEnter(slidePx: Int): EnterTransition =
+fun playerHintEnter(slidePx: Int): EnterTransition =
     slideInVertically(
         animationSpec = tween(PLAYER_HINT_IN_MS, easing = PLAYER_ENTER_EASING),
         initialOffsetY = { -slidePx },
     ) + fadeIn(animationSpec = tween(PLAYER_HINT_IN_MS, easing = PLAYER_ENTER_EASING))
 
-internal fun playerHintExit(): ExitTransition =
+fun playerHintExit(): ExitTransition =
     fadeOut(animationSpec = tween(PLAYER_HINT_OUT_MS, easing = PLAYER_EXIT_EASING))
 
 @Composable
-internal fun playerSideAlpha(visible: Boolean): Float = animateFloatAsState(
+fun playerSideAlpha(visible: Boolean): Float = animateFloatAsState(
     targetValue = if (visible) 1f else 0f,
     animationSpec = tween(
         durationMillis = if (visible) PLAYER_SIDE_IN_MS else PLAYER_SIDE_OUT_MS,
@@ -107,20 +107,20 @@ internal fun playerSideAlpha(visible: Boolean): Float = animateFloatAsState(
 ).value
 
 @Composable
-internal fun playerSideScale(visible: Boolean): Float = animateFloatAsState(
+fun playerSideScale(visible: Boolean): Float = animateFloatAsState(
     targetValue = if (visible) 1f else PLAYER_SIDE_SCALE,
     animationSpec = spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow),
     label = "playerSideScale",
 ).value
 
-internal fun Modifier.playerSideEffect(alpha: Float, scale: Float): Modifier = graphicsLayer {
+fun Modifier.playerSideEffect(alpha: Float, scale: Float): Modifier = graphicsLayer {
     this.alpha = alpha
     scaleX = scale
     scaleY = scale
 }
 
 @Composable
-internal fun PlayerHintVisibility(
+fun PlayerHintVisibility(
     visible: Boolean,
     content: @Composable () -> Unit,
 ) {
@@ -134,7 +134,7 @@ internal fun PlayerHintVisibility(
 }
 
 @Composable
-internal fun PlayerFadeVisibility(
+fun PlayerFadeVisibility(
     visible: Boolean,
     enterMs: Int,
     exitMs: Int,

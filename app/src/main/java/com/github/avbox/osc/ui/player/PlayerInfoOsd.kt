@@ -42,13 +42,13 @@ private val OSD_SAFE_INSET = 40.dp
 fun BoxScope.PlayerInfoOsd(state: PlayerUiState, actions: PlayerActions, maxWidth: Dp) {
     val visible = state.infoOsdVisible
     val edge = playerEdgePadding()
-    val corner = playerDim(R.dimen.vs_8)
-    val padH = playerDim(R.dimen.vs_12)
-    val padV = playerDim(R.dimen.vs_10)
-    val gap = playerDim(R.dimen.vs_5)
-    val columnGap = playerDim(R.dimen.vs_30)
-    val labelGap = playerDim(R.dimen.vs_15)
-    val lineSize = playerTextSize(R.dimen.ts_18)
+    val corner = playerDim(8f)
+    val padH = playerDim(12f)
+    val padV = playerDim(10f)
+    val gap = playerDim(5f)
+    val columnGap = playerDim(30f)
+    val labelGap = playerDim(15f)
+    val lineSize = playerTextSize(18f)
     val landscape = LocalConfiguration.current.orientation == Configuration.ORIENTATION_LANDSCAPE
     val measurer = rememberTextMeasurer()
     val density = LocalDensity.current

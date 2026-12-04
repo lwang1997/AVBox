@@ -170,28 +170,28 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
 
     PlayerDialog(onDismiss = onDismiss) {
         val dismiss = LocalPlayerSheetDismiss.current
-        SheetPanel(width = playerDim(R.dimen.vs_520)) {
-                Spacer(Modifier.height(playerDim(R.dimen.vs_24)))
+        SheetPanel(width = playerDim(520f)) {
+                Spacer(Modifier.height(playerDim(24f)))
                 SheetTitle(stringResource(Res.string.cast_title))
-                Spacer(Modifier.height(playerDim(R.dimen.vs_15)))
+                Spacer(Modifier.height(playerDim(15f)))
                 Text(
                     text = stringResource(Res.string.cast_hint),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = playerTextSize(R.dimen.ts_18),
+                    fontSize = playerTextSize(18f),
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = playerDim(R.dimen.vs_30)),
+                        .padding(horizontal = playerDim(30f)),
                 )
-                Spacer(Modifier.height(playerDim(R.dimen.vs_20)))
+                Spacer(Modifier.height(playerDim(20f)))
                 Box(
                     Modifier
-                        .padding(horizontal = playerDim(R.dimen.vs_30))
+                        .padding(horizontal = playerDim(30f))
                         .fillMaxWidth()
-                        .height(playerDim(R.dimen.vs_200)),
+                        .height(playerDim(200f)),
                 ) {
-                    LazyColumn(verticalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10))) {
+                    LazyColumn(verticalArrangement = Arrangement.spacedBy(playerDim(10f))) {
                         items(deviceList, key = { it.type.toString() + ":" + it.id }) { device ->
                             SheetButton(
                                 text = "${device.name}  ${if (device.type == CastDevice.TYPE_DLNA) "DLNA  " else "TVBox  "}${device.id}",
@@ -204,7 +204,7 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                         Text(
                             text = stringResource(Res.string.cast_permission_hint),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = playerTextSize(R.dimen.ts_20),
+                            fontSize = playerTextSize(20f),
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             modifier = Modifier.align(Alignment.Center),
@@ -215,11 +215,11 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                             horizontalAlignment = Alignment.CenterHorizontally,
                         ) {
                             ContainedLoadingIndicator(Modifier.size(64.dp))
-                            Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                            Spacer(Modifier.height(playerDim(10f)))
                             Text(
                                 text = stringResource(Res.string.cast_searching),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                fontSize = playerTextSize(R.dimen.ts_20),
+                                fontSize = playerTextSize(20f),
                                 fontWeight = FontWeight.Medium,
                             )
                         }
@@ -227,19 +227,19 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                         Text(
                             text = stringResource(Res.string.cast_no_device),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = playerTextSize(R.dimen.ts_20),
+                            fontSize = playerTextSize(20f),
                             fontWeight = FontWeight.Medium,
                             modifier = Modifier.align(Alignment.Center),
                         )
                     }
                 }
-                Spacer(Modifier.height(playerDim(R.dimen.vs_20)))
+                Spacer(Modifier.height(playerDim(20f)))
                 Row(
                     Modifier
-                        .padding(horizontal = playerDim(R.dimen.vs_30))
+                        .padding(horizontal = playerDim(30f))
                         .fillMaxWidth()
-                        .height(playerDim(R.dimen.vs_50)),
-                    horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_20)),
+                        .height(playerDim(50f)),
+                    horizontalArrangement = Arrangement.spacedBy(playerDim(20f)),
                 ) {
                     SheetButton(text = stringResource(Res.string.common_refresh), onClick = {
                         tvboxDevices = emptyList()
@@ -256,7 +256,7 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                     }, modifier = Modifier.weight(1f))
                     SheetButton(text = stringResource(Res.string.common_cancel), onClick = dismiss, modifier = Modifier.weight(1f))
                 }
-                Spacer(Modifier.height(playerDim(R.dimen.vs_24)))
+                Spacer(Modifier.height(playerDim(24f)))
             }
     }
 }

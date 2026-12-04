@@ -1,10 +1,5 @@
 package com.github.avbox.osc.ui.player
 
-import android.app.Activity
-import android.content.Context
-import android.content.ContextWrapper
-import androidx.activity.compose.BackHandler
-import androidx.annotation.DimenRes
 import androidx.annotation.DrawableRes
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -66,10 +61,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.theme.ContinuousPlayerPanel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import org.jetbrains.compose.resources.DrawableResource
 
 private val PanelShape = ContinuousPlayerPanel
@@ -79,13 +74,13 @@ private const val PANEL_ENTER_DURATION_MS = 220
 private const val PANEL_ENTER_SCALE = 0.90f
 private const val PANEL_SCRIM_ALPHA = 0.6f
 
-internal val LocalPlayerSheetDismiss = staticCompositionLocalOf<() -> Unit> { {} }
+val LocalPlayerSheetDismiss = staticCompositionLocalOf<() -> Unit> { {} }
 
-internal val LocalPlayerSheetDismissThen = staticCompositionLocalOf<(action: () -> Unit) -> Unit> { { it() } }
+val LocalPlayerSheetDismissThen = staticCompositionLocalOf<(action: () -> Unit) -> Unit> { { it() } }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun PlayerDialog(
+fun PlayerDialog(
     onDismiss: () -> Unit,
     content: @Composable () -> Unit,
 ) {
@@ -124,7 +119,7 @@ internal fun PlayerDialog(
         }
     }
 
-    BackHandler { if (!closing) dismissAnimated() }
+    PlatformBackHandler { if (!closing) dismissAnimated() }
 
     Box(
         modifier = Modifier
@@ -178,7 +173,7 @@ internal fun PlayerDialog(
 private val FocusStroke = 2.dp
 
 @Composable
-internal fun SheetPanel(
+fun SheetPanel(
     width: Dp,
     modifier: Modifier = Modifier,
     scrollable: Boolean = false,
@@ -207,23 +202,23 @@ internal fun SheetPanel(
 }
 
 @Composable
-internal fun SheetTitle(text: String) {
+fun SheetTitle(text: String) {
     Text(
         text = text,
         color = MaterialTheme.colorScheme.onSurface,
-        fontSize = playerTextSize(R.dimen.ts_26),
+        fontSize = playerTextSize(26f),
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         overflow = TextOverflow.Ellipsis,
         textAlign = TextAlign.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = playerDim(R.dimen.vs_30)),
+            .padding(horizontal = playerDim(30f)),
     )
 }
 
 @Composable
-internal fun SheetButton(
+fun SheetButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -256,7 +251,7 @@ internal fun SheetButton(
             )
         }
         .padding(horizontal = contentPadding)
-        .height(playerDim(R.dimen.vs_40))
+        .height(playerDim(40f))
     Box(modifier = rowModifier, contentAlignment = Alignment.Center) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             if (iconRes != null) {
@@ -264,14 +259,14 @@ internal fun SheetButton(
                     painter = painterResource(iconRes),
                     contentDescription = null,
                     tint = contentColor,
-                    modifier = Modifier.size(playerDim(R.dimen.vs_24)),
+                    modifier = Modifier.size(playerDim(24f)),
                 )
-                Spacer(Modifier.width(playerDim(R.dimen.vs_8)))
+                Spacer(Modifier.width(playerDim(8f)))
             }
             Text(
                 text = text,
                 color = contentColor,
-                fontSize = playerTextSize(R.dimen.ts_20),
+                fontSize = playerTextSize(20f),
                 fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
@@ -287,7 +282,7 @@ private const val ACTION_FLASH_MS = 100L
  * 搜索结果这类长文本不能用内容宽度包住（会被圆角背景裁到字），也不能零内边距。
  */
 @Composable
-internal fun SheetListRow(
+fun SheetListRow(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -299,13 +294,13 @@ internal fun SheetListRow(
             .pointerInput(onClick) {
                 detectTapGestures(onTap = { onClick() })
             }
-            .padding(horizontal = playerDim(R.dimen.vs_20), vertical = playerDim(R.dimen.vs_10)),
+            .padding(horizontal = playerDim(20f), vertical = playerDim(10f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = text,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = playerTextSize(R.dimen.ts_20),
+            fontSize = playerTextSize(20f),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -315,12 +310,12 @@ internal fun SheetListRow(
 }
 
 @Composable
-internal fun SheetTextAction(
+fun SheetTextAction(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     padding: Dp? = null,
-    @DimenRes fontSizeRes: Int = R.dimen.ts_20,
+    fontSizeMm: Float = 20f,
 ) {
     Box(
         modifier = modifier.pointerInput(onClick) {
@@ -331,20 +326,20 @@ internal fun SheetTextAction(
         Text(
             text = text,
             color = MaterialTheme.colorScheme.primary,
-            fontSize = playerTextSize(fontSizeRes),
+            fontSize = playerTextSize(fontSizeMm),
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(
-                horizontal = padding ?: playerDim(R.dimen.vs_10),
-                vertical = playerDim(R.dimen.vs_10),
+                horizontal = padding ?: playerDim(10f),
+                vertical = playerDim(10f),
             ),
         )
     }
 }
 
 @Composable
-internal fun SheetHeaderRow(
+fun SheetHeaderRow(
     title: String,
     modifier: Modifier = Modifier,
     action: (@Composable () -> Unit)? = null,
@@ -352,7 +347,7 @@ internal fun SheetHeaderRow(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .padding(horizontal = playerDim(R.dimen.vs_30)),
+            .padding(horizontal = playerDim(30f)),
         contentAlignment = Alignment.Center,
     ) {
         SheetTitle(title)
@@ -363,7 +358,7 @@ internal fun SheetHeaderRow(
 }
 
 @Composable
-internal fun SheetActionButton(
+fun SheetActionButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
@@ -389,39 +384,39 @@ internal fun SheetActionButton(
 }
 
 @Composable
-internal fun SheetLabelRow(label: String, content: @Composable RowScope.() -> Unit) {
+fun SheetLabelRow(label: String, content: @Composable RowScope.() -> Unit) {
     Row(
         Modifier
             .fillMaxWidth()
-            .padding(vertical = playerDim(R.dimen.vs_5), horizontal = playerDim(R.dimen.vs_30)),
+            .padding(vertical = playerDim(5f), horizontal = playerDim(30f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
             text = label,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            fontSize = playerTextSize(R.dimen.ts_20),
+            fontSize = playerTextSize(20f),
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.End,
-            modifier = Modifier.width(playerDim(R.dimen.vs_120)),
+            modifier = Modifier.width(playerDim(120f)),
         )
         Row(
             Modifier
                 .weight(1f)
-                .padding(start = playerDim(R.dimen.vs_20))
-                .height(playerDim(R.dimen.vs_50)),
+                .padding(start = playerDim(20f))
+                .height(playerDim(50f)),
             verticalAlignment = Alignment.CenterVertically,
         ) { content() }
     }
 }
 
 @Composable
-internal fun SheetChipRow(
+fun SheetChipRow(
     options: List<String>,
     selected: Int,
     onSelect: (Int) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10))) {
+    Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(playerDim(10f))) {
         options.forEachIndexed { idx, label ->
             SheetButton(
                 text = label,
@@ -434,28 +429,28 @@ internal fun SheetChipRow(
 }
 
 @Composable
-internal fun SheetStepper(
+fun SheetStepper(
     valueText: String,
     onMinus: () -> Unit,
     onPlus: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Row(modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        SheetButton("-", onClick = onMinus, modifier = Modifier.size(playerDim(R.dimen.vs_50)))
+        SheetButton("-", onClick = onMinus, modifier = Modifier.size(playerDim(50f)))
         Text(
             text = valueText,
             color = MaterialTheme.colorScheme.onSurface,
-            fontSize = playerTextSize(R.dimen.ts_20),
+            fontSize = playerTextSize(20f),
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
             modifier = Modifier.weight(1f),
         )
-        SheetButton("+", onClick = onPlus, modifier = Modifier.size(playerDim(R.dimen.vs_50)))
+        SheetButton("+", onClick = onPlus, modifier = Modifier.size(playerDim(50f)))
     }
 }
 
 @Composable
-internal fun SheetInput(
+fun SheetInput(
     value: String,
     onValueChange: (String) -> Unit,
     hint: String,
@@ -475,7 +470,7 @@ internal fun SheetInput(
                 },
                 ItemShape,
             )
-            .padding(horizontal = playerDim(R.dimen.vs_20), vertical = playerDim(R.dimen.vs_10)),
+            .padding(horizontal = playerDim(20f), vertical = playerDim(10f)),
         contentAlignment = Alignment.CenterStart,
     ) {
         BasicTextField(
@@ -484,7 +479,7 @@ internal fun SheetInput(
             singleLine = true,
             textStyle = TextStyle(
                 color = MaterialTheme.colorScheme.onSurface,
-                fontSize = playerTextSize(R.dimen.ts_26),
+                fontSize = playerTextSize(26f),
                 fontWeight = FontWeight.Medium,
             ),
             cursorBrush = SolidColor(MaterialTheme.colorScheme.primary),
@@ -499,7 +494,7 @@ internal fun SheetInput(
                         Text(
                             text = hint,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = playerTextSize(R.dimen.ts_26),
+                            fontSize = playerTextSize(26f),
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -512,21 +507,12 @@ internal fun SheetInput(
 }
 
 @Composable
-internal fun SheetLoading(size: Dp, modifier: Modifier = Modifier) {
+fun SheetLoading(size: Dp, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         CircularProgressIndicator(
             modifier = Modifier.size(size),
             color = MaterialTheme.colorScheme.primary,
-            strokeWidth = playerDim(R.dimen.vs_2),
+            strokeWidth = playerDim(2f),
         )
     }
-}
-
-internal fun Context.findActivityOrNull(): Activity? {
-    var ctx = this
-    while (ctx is ContextWrapper) {
-        if (ctx is Activity) return ctx
-        ctx = ctx.baseContext
-    }
-    return null
 }

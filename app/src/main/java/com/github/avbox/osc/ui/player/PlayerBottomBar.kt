@@ -119,7 +119,7 @@ fun PlayerBottomBar(
     val configuration = LocalConfiguration.current
     val portraitActions = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
     val bottomPad = if (state.previewMode) {
-        (16.dp + playerDim(R.dimen.vs_30) / 2 - PreviewButtonBox / 2).coerceAtLeast(0.dp)
+        (16.dp + playerDim(30f) / 2 - PreviewButtonBox / 2).coerceAtLeast(0.dp)
     } else {
         6.dp
     }
@@ -147,7 +147,7 @@ fun PlayerBottomBar(
                         Text(
                             text = state.netSpeedTopRight,
                             color = Color.White,
-                            fontSize = playerTextSize(R.dimen.ts_20),
+                            fontSize = playerTextSize(20f),
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                         )
@@ -162,8 +162,8 @@ fun PlayerBottomBar(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 8.dp),
-                size = if (state.previewMode) TopBarActionSize else playerDim(R.dimen.vs_70),
-                iconSize = if (state.previewMode) TopBarActionIconSize else playerDim(R.dimen.vs_50),
+                size = if (state.previewMode) TopBarActionSize else playerDim(70f),
+                iconSize = if (state.previewMode) TopBarActionIconSize else playerDim(50f),
                 spread = true,
             )
         }
@@ -228,18 +228,18 @@ fun PlayerBottomBar(
                 Text(
                     text = stringResource(Res.string.player_menu_parse),
                     color = Color.White,
-                    fontSize = playerTextSize(R.dimen.ts_20),
+                    fontSize = playerTextSize(20f),
                     maxLines = 1,
-                    modifier = Modifier.padding(end = playerDim(R.dimen.vs_10)),
+                    modifier = Modifier.padding(end = playerDim(10f)),
                 )
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_5))) {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(playerDim(5f))) {
                     items(parseList.size) { index ->
                         val item = parseList[index]
                         PlayerMenuButton(
                             item.name.orEmpty(),
                             onClick = { actions.onParseSelected(index) },
                             textColor = if (item.isDefault) Color(0xFF02F8E1) else Color.White,
-                            textSizeId = R.dimen.ts_20,
+                            textSizeMm = 20f,
                         )
                     }
                 }
@@ -248,7 +248,6 @@ fun PlayerBottomBar(
     }
 }
 
-internal const val OVERLAY_PILL_ALPHA = 0.2f
 
 @Composable
 private fun PlayerActionRow(
@@ -256,14 +255,14 @@ private fun PlayerActionRow(
     actions: PlayerActions,
     modifier: Modifier = Modifier,
 ) {
-    val actionBox = playerDim(R.dimen.vs_70)
+    val actionBox = playerDim(70f)
     Row(
         modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerTransportRow(state = state, actions = actions, modifier = Modifier.weight(1f))
         Row(
-            horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_12)),
+            horizontalArrangement = Arrangement.spacedBy(playerDim(12f)),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TransportButton(
@@ -294,8 +293,8 @@ private fun PlayerTransportRow(
     actions: PlayerActions,
     modifier: Modifier = Modifier,
 ) {
-    val gap = playerDim(R.dimen.vs_12)
-    val preferred = playerDim(R.dimen.vs_70)
+    val gap = playerDim(12f)
+    val preferred = playerDim(70f)
     BoxWithConstraints(modifier) {
         val box = minOf(preferred, (maxWidth - gap * (TRANSPORT_COUNT - 1)) / TRANSPORT_COUNT)
             .coerceAtLeast(1.dp)
@@ -376,8 +375,8 @@ private fun PlayerInfoPill(modifier: Modifier = Modifier, content: @Composable R
         modifier
             .background(Color.Black.copy(alpha = OVERLAY_PILL_ALPHA), RoundedCornerShape(50))
             .padding(
-                horizontal = playerDim(R.dimen.vs_10),
-                vertical = playerDim(R.dimen.vs_5),
+                horizontal = playerDim(10f),
+                vertical = playerDim(5f),
             ),
         verticalAlignment = Alignment.CenterVertically,
         content = content,
@@ -394,7 +393,7 @@ private fun TimeRangeText(state: PlayerUiState) {
     Text(
         text = stringForTime(state.seekPreviewOrPosition) + " / " + stringForTime(state.duration),
         color = Color.White,
-        fontSize = playerTextSize(R.dimen.ts_20),
+        fontSize = playerTextSize(20f),
         fontWeight = FontWeight.Medium,
         maxLines = 1,
     )
@@ -405,7 +404,7 @@ private fun CurrentTimeText(state: PlayerUiState, modifier: Modifier = Modifier)
     Text(
         text = stringForTime(state.seekPreviewOrPosition),
         color = Color.White,
-        fontSize = playerTextSize(R.dimen.ts_20),
+        fontSize = playerTextSize(20f),
         fontWeight = FontWeight.Medium,
         maxLines = 1,
         textAlign = TextAlign.End,
@@ -481,7 +480,7 @@ private fun PlayerSeekRow(
     val thumbRadiusPx = with(density) { thumbRadiusDp.dp.toPx() }
 
     var seekModifier = modifier
-        .height(playerDim(R.dimen.vs_30))
+        .height(playerDim(30f))
         .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {

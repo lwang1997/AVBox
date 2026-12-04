@@ -1,6 +1,5 @@
 package com.github.avbox.osc.ui.player
 
-import androidx.annotation.StringRes
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -18,11 +17,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
-import com.github.avbox.osc.R
 import com.github.avbox.osc.player.effect.PictureEffectUnavailableReason
 import com.github.avbox.osc.player.effect.PicturePreset
 import com.github.avbox.osc.player.effect.PictureProfile
@@ -35,7 +32,7 @@ import org.jetbrains.compose.resources.stringResource
 import org.jetbrains.compose.resources.StringResource
 
 @Composable
-internal fun PictureParams(state: PictureParamsState) {
+fun PictureParams(state: PictureParamsState) {
     var tuning by remember(state) { mutableStateOf(state.tuning) }
     var comparing by remember(state) { mutableStateOf(state.comparing) }
     Column(Modifier.fillMaxWidth()) {
@@ -43,12 +40,12 @@ internal fun PictureParams(state: PictureParamsState) {
             Text(
                 text = stringResource(hintRes),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = playerTextSize(R.dimen.ts_18),
+                fontSize = playerTextSize(18f),
                 fontWeight = FontWeight.Medium,
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
-            Spacer(Modifier.height(playerDim(R.dimen.vs_15)))
+            Spacer(Modifier.height(playerDim(15f)))
         }
         ParamsSection(Res.string.player_picture_preset, Res.drawable.player_ic_params_preset) {
             PresetPills(state)
@@ -87,22 +84,22 @@ internal fun PictureParams(state: PictureParamsState) {
                     modifier = Modifier.fillMaxWidth(),
                 )
                 if (state.anime4kMode == Anime4kMode.RealMovie) {
-                    Spacer(Modifier.height(playerDim(R.dimen.vs_8)))
+                    Spacer(Modifier.height(playerDim(8f)))
                     Text(
                         text = stringResource(Res.string.player_anime4k_sharpen_real_movie_hint),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = playerTextSize(R.dimen.ts_18),
+                        fontSize = playerTextSize(18f),
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
             }
             if (state.anime4kUnavailable) {
-                Spacer(Modifier.height(playerDim(R.dimen.vs_15)))
+                Spacer(Modifier.height(playerDim(15f)))
                 Text(
                     text = stringResource(Res.string.player_anime4k_unavailable),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = playerTextSize(R.dimen.ts_18),
+                    fontSize = playerTextSize(18f),
                     fontWeight = FontWeight.Medium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.fillMaxWidth(),
@@ -187,7 +184,7 @@ internal fun PictureParams(state: PictureParamsState) {
         }
         Row(
             Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
+            horizontalArrangement = Arrangement.spacedBy(playerDim(10f)),
         ) {
             ParamsPill(
                 text = stringResource(Res.string.player_picture_compare),
@@ -215,11 +212,11 @@ internal fun PictureParams(state: PictureParamsState) {
             else -> null
         }
         compareHintRes?.let { hintRes ->
-            Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+            Spacer(Modifier.height(playerDim(10f)))
             Text(
                 text = stringResource(hintRes),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                fontSize = playerTextSize(R.dimen.ts_18),
+                fontSize = playerTextSize(18f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -231,8 +228,8 @@ internal fun PictureParams(state: PictureParamsState) {
 @Composable
 private fun PresetPills(state: PictureParamsState) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
-        verticalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
+        horizontalArrangement = Arrangement.spacedBy(playerDim(10f)),
+        verticalArrangement = Arrangement.spacedBy(playerDim(10f)),
     ) {
         PicturePreset.entries.forEach { preset ->
             ParamsPill(
@@ -249,8 +246,8 @@ private fun PresetPills(state: PictureParamsState) {
 @Composable
 private fun Anime4kModePills(state: PictureParamsState) {
     FlowRow(
-        horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
-        verticalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
+        horizontalArrangement = Arrangement.spacedBy(playerDim(10f)),
+        verticalArrangement = Arrangement.spacedBy(playerDim(10f)),
     ) {
         Anime4kMode.entries.forEach { mode ->
             ParamsPill(
@@ -260,7 +257,7 @@ private fun Anime4kModePills(state: PictureParamsState) {
             )
         }
     }
-    Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+    Spacer(Modifier.height(playerDim(10f)))
 }
 
 @Composable
@@ -281,7 +278,7 @@ private fun TuningSlider(
         valueRange = range,
         modifier = Modifier.fillMaxWidth(),
     )
-    Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+    Spacer(Modifier.height(playerDim(10f)))
 }
 
 private fun PictureEffectUnavailableReason.hintRes(): StringResource? = when (this) {

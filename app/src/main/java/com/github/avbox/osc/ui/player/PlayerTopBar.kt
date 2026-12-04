@@ -87,13 +87,13 @@ private fun actionIconSize(iconRes: DrawableResource, base: Dp): Dp =
 internal fun PlayerActionIcons(
     actions: PlayerActions,
     modifier: Modifier = Modifier,
-    size: Dp = playerDim(R.dimen.vs_60),
-    iconSize: Dp = playerDim(R.dimen.vs_40),
+    size: Dp = playerDim(60f),
+    iconSize: Dp = playerDim(40f),
     spread: Boolean = false,
 ) {
     Row(
         modifier,
-        horizontalArrangement = if (spread) Arrangement.Start else Arrangement.spacedBy(playerDim(R.dimen.vs_8)),
+        horizontalArrangement = if (spread) Arrangement.Start else Arrangement.spacedBy(playerDim(8f)),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerActionIconButton(
@@ -185,7 +185,7 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
     val edge = playerEdgePadding()
     val topPad = if (state.previewMode) PreviewTopPadding else FullscreenTopPadding
     val batteryIconSize = if (configuration.smallestScreenWidthDp >= 600) {
-        playerDim(R.dimen.vs_24)
+        playerDim(24f)
     } else {
         TopBarBatteryIconSize
     }
@@ -214,7 +214,7 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
                 Box(
                     Modifier
                         .fillMaxWidth()
-                        .height(playerDim(R.dimen.vs_140))
+                        .height(playerDim(140f))
                         .background(
                             Brush.verticalGradient(
                                 0f to Color.Black.copy(alpha = 0.65f),
@@ -230,7 +230,7 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
                             start = edge,
                             end = edge,
                             top = topPad + extraTop,
-                            bottom = playerDim(R.dimen.vs_5),
+                            bottom = playerDim(5f),
                         ),
                     verticalAlignment = Alignment.Top,
                 ) {
@@ -251,12 +251,12 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
                             )
                         }
                         Column(
-                            modifier = Modifier.padding(start = playerDim(R.dimen.vs_10)),
+                            modifier = Modifier.padding(start = playerDim(10f)),
                         ) {
                             Text(
                                 text = state.title,
                                 color = Color.White,
-                                fontSize = playerTextSize(R.dimen.ts_26),
+                                fontSize = playerTextSize(26f),
                                 fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
@@ -270,7 +270,7 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
                                 Text(
                                     text = sizeLine,
                                     color = Color.White.copy(alpha = 0.72f),
-                                    fontSize = playerTextSize(R.dimen.ts_18),
+                                    fontSize = playerTextSize(18f),
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
@@ -292,7 +292,7 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
                                 Text(
                                     text = "${state.batteryPercent}%",
                                     color = Color.White,
-                                    fontSize = playerTextSize(R.dimen.ts_18),
+                                    fontSize = playerTextSize(18f),
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                 )
@@ -300,14 +300,14 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
                                     painter = painterResource(batteryIcon(state)),
                                     contentDescription = null,
                                     modifier = Modifier
-                                        .padding(start = 4.dp, end = playerDim(R.dimen.vs_10))
+                                        .padding(start = 4.dp, end = playerDim(10f))
                                         .size(batteryIconSize),
                                 )
                             }
                             Text(
                                 text = state.sysTime,
                                 color = Color.White,
-                                fontSize = playerTextSize(R.dimen.ts_18),
+                                fontSize = playerTextSize(18f),
                                 fontWeight = FontWeight.Medium,
                                 maxLines = 1,
                             )

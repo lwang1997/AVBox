@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import com.github.avbox.osc.R
 import com.github.avbox.osc.player.state.SelectDialogState
 
 @Composable
@@ -19,15 +18,15 @@ fun PlayerSelectDialog(
 ) {
     PlayerDialog(onDismiss = onDismiss) {
         val dismiss = LocalPlayerSheetDismiss.current
-        SheetPanel(width = playerDim(R.dimen.vs_480)) {
-            Spacer(Modifier.height(playerDim(R.dimen.vs_20)))
+        SheetPanel(width = playerDim(480f)) {
+            Spacer(Modifier.height(playerDim(20f)))
             SheetTitle(dialogState.tip)
-            Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+            Spacer(Modifier.height(playerDim(10f)))
             LazyColumn(
                 Modifier
-                    .padding(horizontal = playerDim(R.dimen.vs_30))
-                    .heightIn(max = playerDim(R.dimen.vs_410)),
-                verticalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
+                    .padding(horizontal = playerDim(30f))
+                    .heightIn(max = playerDim(410f)),
+                verticalArrangement = Arrangement.spacedBy(playerDim(10f)),
             ) {
                 items(dialogState.items.size) { index ->
                     SelectDialogItem(
@@ -42,7 +41,7 @@ fun PlayerSelectDialog(
                     )
                 }
             }
-            Spacer(Modifier.height(playerDim(R.dimen.vs_30)))
+            Spacer(Modifier.height(playerDim(30f)))
         }
     }
 }

@@ -243,5 +243,5 @@ class VideoGestureHandler(
 
 const val VERBOSE_GESTURE_LOG = false
 
-internal fun isInBottomGestureBand(downY: Float, height: Int, bandPx: Float): Boolean =
+fun isInBottomGestureBand(downY: Float, height: Int, bandPx: Float): Boolean =
     height > 0 && bandPx > 0f && downY >= height - bandPx

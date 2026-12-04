@@ -53,7 +53,7 @@ private const val DANMU_TIME_OFFSET_MAX = 300
 fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
     PlayerDialog(onDismiss = onDismiss) {
         val dismissThen = LocalPlayerSheetDismissThen.current
-        SheetPanel(width = playerDim(R.dimen.vs_520), scrollable = true) {
+        SheetPanel(width = playerDim(520f), scrollable = true) {
             var colorIdx by remember { mutableIntStateOf(if (DanmuSettingsState.config.randomColor) 1 else 0) }
             var speedIdx by remember {
                 mutableIntStateOf(DANMU_SPEEDS.indexOf(DanmuSettingsState.config.speed).coerceAtLeast(0))
@@ -66,12 +66,12 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
             }
             var shownIdx by remember { mutableIntStateOf(if (sheet.danmuShown) 0 else 1) }
             var timeOffset by remember { mutableIntStateOf(DanmuSettingsState.config.timeOffsetSeconds) }
-            Spacer(Modifier.height(playerDim(R.dimen.vs_24)))
+            Spacer(Modifier.height(playerDim(24f)))
             SheetHeaderRow(title = stringResource(Res.string.danmu_settings)) {
                 SheetTextAction(
                     text = stringResource(Res.string.theme_reset),
                     padding = 0.dp,
-                    fontSizeRes = R.dimen.ts_22,
+                    fontSizeMm = 22f,
                     onClick = {
                         sheet.onReset()
                         colorIdx = if (DanmuSettingsState.config.randomColor) 1 else 0
@@ -85,7 +85,7 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                     },
                 )
             }
-            Spacer(Modifier.height(playerDim(R.dimen.vs_12)))
+            Spacer(Modifier.height(playerDim(12f)))
             val postSettings: (Boolean) -> Unit = { forColor ->
                 sheet.onSettingsApplied(forColor)
             }
@@ -218,13 +218,13 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                 Column(
                     Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = playerDim(R.dimen.vs_30), vertical = playerDim(R.dimen.vs_5)),
+                        .padding(horizontal = playerDim(30f), vertical = playerDim(5f)),
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = stringResource(Res.string.danmu_time_offset),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = playerTextSize(R.dimen.ts_20),
+                            fontSize = playerTextSize(20f),
                             fontWeight = FontWeight.Medium,
                         )
                         Spacer(Modifier.weight(1f))
@@ -234,10 +234,10 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                                 if (timeOffset > 0) "+$timeOffset" else "$timeOffset",
                             ),
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = playerTextSize(R.dimen.ts_20),
+                            fontSize = playerTextSize(20f),
                             fontWeight = FontWeight.Medium,
                         )
-                        Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
+                        Spacer(Modifier.width(playerDim(10f)))
                         SheetButton(
                             text = "-1",
                             onClick = {
@@ -246,9 +246,9 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                                     applyTimeOffset()
                                 }
                             },
-                            modifier = Modifier.size(playerDim(R.dimen.vs_50)),
+                            modifier = Modifier.size(playerDim(50f)),
                         )
-                        Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
+                        Spacer(Modifier.width(playerDim(10f)))
                         SheetButton(
                             text = "+1",
                             onClick = {
@@ -257,7 +257,7 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                                     applyTimeOffset()
                                 }
                             },
-                            modifier = Modifier.size(playerDim(R.dimen.vs_50)),
+                            modifier = Modifier.size(playerDim(50f)),
                         )
                     }
                     Slider(
@@ -268,7 +268,7 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
-                Spacer(Modifier.height(playerDim(R.dimen.vs_12)))
+                Spacer(Modifier.height(playerDim(12f)))
         }
     }
 }
@@ -316,14 +316,14 @@ fun DanmuSearchSheet(sheet: DanmuSearchSheetState, onDismiss: () -> Unit) {
     PlayerDialog(onDismiss = onDismiss) {
         val dismiss = LocalPlayerSheetDismiss.current
         SheetPanel(
-                width = playerDim(R.dimen.vs_960),
-                modifier = Modifier.height(playerDim(R.dimen.vs_480)),
+                width = playerDim(960f),
+                modifier = Modifier.height(playerDim(480f)),
             ) {
-                Spacer(Modifier.height(playerDim(R.dimen.vs_30)))
+                Spacer(Modifier.height(playerDim(30f)))
                 Row(
                     Modifier
-                        .padding(horizontal = playerDim(R.dimen.vs_30))
-                        .height(playerDim(R.dimen.vs_50)),
+                        .padding(horizontal = playerDim(30f))
+                        .height(playerDim(50f)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SheetInput(
@@ -333,30 +333,30 @@ fun DanmuSearchSheet(sheet: DanmuSearchSheetState, onDismiss: () -> Unit) {
                         modifier = Modifier.weight(1f),
                         onSubmit = { search(word) },
                     )
-                    Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
+                    Spacer(Modifier.width(playerDim(10f)))
                     SheetButton(
                         text = stringResource(Res.string.common_search),
                         onClick = { search(word) },
-                        contentPadding = playerDim(R.dimen.vs_20),
+                        contentPadding = playerDim(20f),
                     )
                 }
-                Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                Spacer(Modifier.height(playerDim(10f)))
                 Box(
                     Modifier
                         .weight(1f)
-                        .padding(horizontal = playerDim(R.dimen.vs_30)),
+                        .padding(horizontal = playerDim(30f)),
                 ) {
                     when {
-                        loading -> SheetLoading(size = playerDim(R.dimen.vs_50))
+                        loading -> SheetLoading(size = playerDim(50f))
                         results.isEmpty() -> Text(
                             text = stringResource(Res.string.danmu_search_empty),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = playerTextSize(R.dimen.ts_20),
+                            fontSize = playerTextSize(20f),
                             modifier = Modifier.align(Alignment.Center),
                         )
                         else -> LazyColumn(
                             modifier = Modifier.fillMaxSize(),
-                            verticalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_5)),
+                            verticalArrangement = Arrangement.spacedBy(playerDim(5f)),
                         ) {
                             itemsIndexed(results) { _, item ->
                                 SheetListRow(text = item.name, onClick = {
@@ -377,7 +377,7 @@ fun DanmuSearchSheet(sheet: DanmuSearchSheetState, onDismiss: () -> Unit) {
                         }
                     }
                 }
-                Spacer(Modifier.height(playerDim(R.dimen.vs_30)))
+                Spacer(Modifier.height(playerDim(30f)))
             }
     }
 }

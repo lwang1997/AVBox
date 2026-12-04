@@ -67,31 +67,31 @@ fun SubtitleSheet(sheet: SubtitleSheetState, onDismiss: () -> Unit) {
     PlayerDialog(onDismiss = onDismiss) {
         val dismiss = LocalPlayerSheetDismiss.current
         val dismissThen = LocalPlayerSheetDismissThen.current
-        SheetPanel(width = playerDim(R.dimen.vs_640)) {
+        SheetPanel(width = playerDim(640f)) {
                 Column(
                     Modifier
                         .align(Alignment.CenterHorizontally)
-                        .width(playerDim(R.dimen.vs_480))
-                        .padding(vertical = playerDim(R.dimen.vs_30)),
+                        .width(playerDim(480f))
+                        .padding(vertical = playerDim(30f)),
                 ) {
                     if (sheet.hasInternal) {
                         SheetButton(stringResource(Res.string.subtitle_builtin), onClick = {
                             dismissThen { sheet.onSelectInternal() }
                         }, modifier = Modifier.fillMaxWidth())
-                        Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                        Spacer(Modifier.height(playerDim(10f)))
                     }
                     SheetButton(stringResource(Res.string.subtitle_local), onClick = {
                         dismissThen { sheet.onSelectLocal() }
                     }, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                    Spacer(Modifier.height(playerDim(10f)))
                     SheetButton(stringResource(Res.string.subtitle_online), onClick = {
                         dismissThen { sheet.onSelectRemote() }
                     }, modifier = Modifier.fillMaxWidth())
-                    Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                    Spacer(Modifier.height(playerDim(10f)))
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .height(playerDim(R.dimen.vs_60)),
+                            .height(playerDim(60f)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SheetButton(stringResource(Res.string.subtitle_size_minus), onClick = {
@@ -106,16 +106,16 @@ fun SubtitleSheet(sheet: SubtitleSheetState, onDismiss: () -> Unit) {
                                 SubtitleHelper.setTextSize(next)
                                 sheet.onTextSizeChange()
                             }
-                        }, modifier = Modifier.width(playerDim(R.dimen.vs_140)))
+                        }, modifier = Modifier.width(playerDim(140f)))
                         Text(
                             text = sizeText,
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = playerTextSize(R.dimen.ts_26),
+                            fontSize = playerTextSize(26f),
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = playerDim(R.dimen.vs_10)),
+                                .padding(horizontal = playerDim(10f)),
                         )
                         SheetButton(stringResource(Res.string.subtitle_size_plus), onClick = {
                             if (exo) {
@@ -129,13 +129,13 @@ fun SubtitleSheet(sheet: SubtitleSheetState, onDismiss: () -> Unit) {
                                 SubtitleHelper.setTextSize(next)
                                 sheet.onTextSizeChange()
                             }
-                        }, modifier = Modifier.width(playerDim(R.dimen.vs_140)))
+                        }, modifier = Modifier.width(playerDim(140f)))
                     }
-                    Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                    Spacer(Modifier.height(playerDim(10f)))
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .height(playerDim(R.dimen.vs_60)),
+                            .height(playerDim(60f)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SheetButton(
@@ -151,13 +151,13 @@ fun SubtitleSheet(sheet: SubtitleSheetState, onDismiss: () -> Unit) {
                                     Toast.makeText(context, context.getString(R.string.toast_subtitle_style_ok), Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            modifier = Modifier.width(playerDim(R.dimen.vs_140)),
+                            modifier = Modifier.width(playerDim(140f)),
                         )
                         SheetTextAction(
                             text = stringResource(Res.string.theme_reset),
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = playerDim(R.dimen.vs_10)),
+                                .padding(horizontal = playerDim(10f)),
                             onClick = {
                                 sheet.onReset()
                                 sizeText = if (exo) SubtitleHelper.exoSubtitleScale.toString() + "%"
@@ -180,57 +180,57 @@ fun SubtitleSheet(sheet: SubtitleSheetState, onDismiss: () -> Unit) {
                                     Toast.makeText(context, context.getString(R.string.toast_subtitle_style_ok), Toast.LENGTH_SHORT).show()
                                 }
                             },
-                            modifier = Modifier.width(playerDim(R.dimen.vs_140)),
+                            modifier = Modifier.width(playerDim(140f)),
                         )
                     }
                     if (exo) {
                         Text(
                             text = stringResource(Res.string.subtitle_position_value, posText),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            fontSize = playerTextSize(R.dimen.ts_20),
+                            fontSize = playerTextSize(20f),
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = playerDim(R.dimen.vs_5)),
+                                .padding(top = playerDim(5f)),
                         )
                     }
-                    Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                    Spacer(Modifier.height(playerDim(10f)))
                     Text(
                         text = stringResource(if (exo) R.string.subtitle_delay_exo_hint else R.string.subtitle_delay_hint),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        fontSize = playerTextSize(R.dimen.ts_20),
+                        fontSize = playerTextSize(20f),
                         fontWeight = FontWeight.Medium,
                         textAlign = TextAlign.Center,
                         modifier = Modifier.fillMaxWidth(),
                     )
-                    Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                    Spacer(Modifier.height(playerDim(10f)))
                     Row(
                         Modifier
                             .fillMaxWidth()
-                            .height(playerDim(R.dimen.vs_60)),
+                            .height(playerDim(60f)),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         SheetButton(stringResource(Res.string.subtitle_advance), onClick = {
                             var time = (delayText.toDoubleOrNull() ?: 0.0) - 0.5
                             SubtitleHelper.timeDelay = (time * 1000).toInt()
                             delayText = if (time == 0.0) "0" else time.toString()
-                        }, modifier = Modifier.width(playerDim(R.dimen.vs_140)))
+                        }, modifier = Modifier.width(playerDim(140f)))
                         Text(
                             text = delayText,
                             color = MaterialTheme.colorScheme.onSurface,
-                            fontSize = playerTextSize(R.dimen.ts_26),
+                            fontSize = playerTextSize(26f),
                             fontWeight = FontWeight.Medium,
                             textAlign = TextAlign.Center,
                             modifier = Modifier
                                 .weight(1f)
-                                .padding(horizontal = playerDim(R.dimen.vs_10)),
+                                .padding(horizontal = playerDim(10f)),
                         )
                         SheetButton(stringResource(Res.string.subtitle_delay), onClick = {
                             var time = (delayText.toDoubleOrNull() ?: 0.0) + 0.5
                             SubtitleHelper.timeDelay = (time * 1000).toInt()
                             delayText = if (time == 0.0) "0" else time.toString()
-                        }, modifier = Modifier.width(playerDim(R.dimen.vs_140)))
+                        }, modifier = Modifier.width(playerDim(140f)))
                     }
                 }
             }
@@ -340,14 +340,14 @@ fun SubtitleSearchSheet(sheet: SubtitleSearchSheetState, onDismiss: () -> Unit) 
     PlayerDialog(onDismiss = onDismiss) {
         val dismiss = LocalPlayerSheetDismiss.current
         SheetPanel(
-                width = playerDim(R.dimen.vs_960),
-                modifier = Modifier.height(playerDim(R.dimen.vs_480)),
+                width = playerDim(960f),
+                modifier = Modifier.height(playerDim(480f)),
             ) {
-                Spacer(Modifier.height(playerDim(R.dimen.vs_30)))
+                Spacer(Modifier.height(playerDim(30f)))
                 Row(
                     Modifier
-                        .padding(horizontal = playerDim(R.dimen.vs_30))
-                        .height(playerDim(R.dimen.vs_50)),
+                        .padding(horizontal = playerDim(30f))
+                        .height(playerDim(50f)),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     SheetInput(
@@ -357,21 +357,21 @@ fun SubtitleSearchSheet(sheet: SubtitleSearchSheetState, onDismiss: () -> Unit) 
                         modifier = Modifier.weight(1f),
                         onSubmit = { search(word) },
                     )
-                    Spacer(Modifier.width(playerDim(R.dimen.vs_5)))
+                    Spacer(Modifier.width(playerDim(5f)))
                     SheetButton(text = stringResource(Res.string.common_search), onClick = { search(word) })
                 }
-                Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
+                Spacer(Modifier.height(playerDim(10f)))
                 Box(
                     Modifier
                         .weight(1f)
-                        .padding(horizontal = playerDim(R.dimen.vs_30)),
+                        .padding(horizontal = playerDim(30f)),
                 ) {
                     if (loading) {
-                        SheetLoading(size = playerDim(R.dimen.vs_50))
+                        SheetLoading(size = playerDim(50f))
                     } else {
                         LazyColumn(
                             state = listState,
-                            verticalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_5)),
+                            verticalArrangement = Arrangement.spacedBy(playerDim(5f)),
                         ) {
                             itemsIndexed(items) { _, item ->
                                 SheetButton(
@@ -397,7 +397,7 @@ fun SubtitleSearchSheet(sheet: SubtitleSearchSheetState, onDismiss: () -> Unit) 
                         }
                     }
                 }
-                Spacer(Modifier.height(playerDim(R.dimen.vs_30)))
+                Spacer(Modifier.height(playerDim(30f)))
             }
     }
 }
