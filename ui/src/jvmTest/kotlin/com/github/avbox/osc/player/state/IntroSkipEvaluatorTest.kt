@@ -2,10 +2,10 @@ package com.github.avbox.osc.player.state
 
 import com.github.avbox.osc.api.IntroSegment
 import com.github.avbox.osc.api.IntroTimestamps
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class IntroSkipEvaluatorTest {
 

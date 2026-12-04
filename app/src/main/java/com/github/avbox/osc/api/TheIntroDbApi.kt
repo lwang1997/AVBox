@@ -8,21 +8,11 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.security.MessageDigest
 
-data class IntroSegment(val startMs: Long, val endMs: Long)
-
-data class IntroTimestamps(
-    val intro: List<IntroSegment>,
-    val credits: List<IntroSegment>,
-) {
-    val hasIntro: Boolean get() = intro.isNotEmpty()
-
-    val hasCredits: Boolean get() = credits.isNotEmpty()
-
-    val isEmpty: Boolean get() = intro.isEmpty() && credits.isEmpty()
-}
-
 /**
  * TheIntroDB 社区片头/片尾时间轴。失败静默，不阻塞起播。
+ *
+ * 数据类 IntroSegment / IntroTimestamps 在 `:core` 的 `api/IntroTimestamps.kt`，
+ * 与 :ui 的片头跳过判定共享。
  */
 object TheIntroDbApi {
 
