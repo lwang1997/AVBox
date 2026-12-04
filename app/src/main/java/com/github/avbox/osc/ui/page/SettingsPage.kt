@@ -752,7 +752,7 @@ fun SettingsPage(
     }
 
     if (showRestartPrompt) {
-        RestartPromptDialog(R.string.settings_restart_after_backup) { showRestartPrompt = false }
+        RestartPromptDialog(Res.string.settings_restart_after_backup) { showRestartPrompt = false }
     }
 
     val availableUpdate = updateState.available

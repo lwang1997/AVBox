@@ -3,11 +3,12 @@ package com.github.avbox.osc.ui.components
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
-import com.github.avbox.osc.R
-import com.github.avbox.osc.util.restartApp
-import com.github.avbox.ui.resources.*
+import com.github.avbox.osc.ui.platform.PlatformApp
+import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.settings_restart_later
+import com.github.avbox.ui.resources.settings_restart_now
+import com.github.avbox.ui.resources.settings_restart_title
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -18,12 +19,11 @@ import org.jetbrains.compose.resources.stringResource
  * 因此给用户一个明确的重启入口，而不是让改动静默地"看起来没生效"。
  */
 @Composable
-fun RestartPromptDialog(messageRes: Int, onDismiss: () -> Unit) {
-    val context = LocalContext.current
+fun RestartPromptDialog(message: StringResource, onDismiss: () -> Unit) {
     AVBoxAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(Res.string.settings_restart_title)) },
-        text = { Text(stringResource(messageRes)) },
+        text = { Text(stringResource(message)) },
         dismissButton = {
             TextButton(onClick = onDismiss) {
                 Text(stringResource(Res.string.settings_restart_later))
@@ -32,7 +32,7 @@ fun RestartPromptDialog(messageRes: Int, onDismiss: () -> Unit) {
         confirmButton = {
             TextButton(onClick = {
                 onDismiss()
-                restartApp(context.applicationContext)
+                PlatformApp.restart()
             }) {
                 Text(stringResource(Res.string.settings_restart_now))
             }

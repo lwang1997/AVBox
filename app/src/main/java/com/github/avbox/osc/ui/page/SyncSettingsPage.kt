@@ -225,7 +225,7 @@ fun SyncSettingsScreen(
     }
 
     if (showRestartPrompt) {
-        RestartPromptDialog(R.string.settings_restart_after_sync) { showRestartPrompt = false }
+        RestartPromptDialog(Res.string.settings_restart_after_sync) { showRestartPrompt = false }
     }
 }
 
