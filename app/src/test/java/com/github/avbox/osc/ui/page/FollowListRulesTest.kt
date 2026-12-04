@@ -1,6 +1,5 @@
 package com.github.avbox.osc.ui.page
 
-import com.github.avbox.osc.data.VodFollow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -80,11 +79,11 @@ class FollowListRulesTest {
         assertEquals(0, FollowListRules.visible(items, 3).size)
     }
 
-    private fun follow(recordId: Int, days: String, hour: Int): VodFollow = VodFollow().apply {
-        id = recordId
-        updateDays = days
-        updateHour = hour
-    }
+    private fun follow(recordId: Int, days: String, hour: Int): FollowRowModel = FollowRowModel(
+        id = recordId,
+        updateDays = days,
+        updateHour = hour,
+    )
 
     private fun entry(
         recordId: Int,
@@ -92,9 +91,9 @@ class FollowListRulesTest {
         hour: Int = 21,
         addedTime: Long = 0L,
         watchedDays: Set<Int> = emptySet(),
-    ): FollowEntry =
-        FollowEntry(
-            follow = follow(recordId, days, hour).apply { this.addedTime = addedTime },
+    ): FollowListEntry =
+        FollowListEntry(
+            follow = follow(recordId, days, hour).copy(addedTime = addedTime),
             history = null,
             watchedDays = watchedDays,
         )

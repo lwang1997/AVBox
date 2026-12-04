@@ -71,6 +71,8 @@ kotlin {
         jvmTest.kotlin.srcDir("src/jvmTest/kotlin")
         jvmTest.dependencies {
             implementation(kotlin("test"))
+            // 从 :app 迁来的测试用 org.junit.Assert / org.junit.Test（4.x 风格）
+            implementation(libs.junit)
         }
     }
 }

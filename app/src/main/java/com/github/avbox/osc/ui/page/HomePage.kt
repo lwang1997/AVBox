@@ -633,47 +633,6 @@ fun HomePage(
     VodCardMenu(vodMenu) { menuContext.jumpToSearch(it) }
 }
 
-@Composable
-fun HomePullRefreshIndicator(
-    state: PullToRefreshState,
-    isRefreshing: Boolean,
-    topPadding: Dp,
-    modifier: Modifier = Modifier,
-) {
-    PullToRefreshDefaults.IndicatorBox(
-        state = state,
-        isRefreshing = isRefreshing,
-        modifier = modifier
-            .offset(y = topPadding)
-            .size(48.dp),
-        shape = RectangleShape,
-        containerColor = Color.Transparent,
-        elevation = 0.dp,
-    ) {
-        Crossfade(targetState = isRefreshing) { refreshing ->
-            if (refreshing) {
-                ContainedLoadingIndicator(modifier = Modifier.size(48.dp))
-            } else {
-                ContainedLoadingIndicator(
-                    progress = { state.distanceFraction },
-                    modifier = Modifier
-                        .size(48.dp)
-                        .drawWithContent {
-                            val progress = state.distanceFraction
-                            if (progress > 1f) {
-                                rotate(degrees = -(progress - 1f) * 180f) {
-                                    this@drawWithContent.drawContent()
-                                }
-                            } else {
-                                drawContent()
-                            }
-                        },
-                )
-            }
-        }
-    }
-}
-
 private fun handleCardClick(vm: HomeViewModel, video: Movie.Video, context: android.content.Context) {
     context.dispatchVodCardClick(video, onAction = { vm.handleAction(it) })
 }

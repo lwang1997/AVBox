@@ -148,7 +148,7 @@ object PlaybackProgress {
         return key(vod.sourceKey, vod.id)
     }
 
-    internal fun encodeEntry(percent: Int, durationMs: Int, at: Long): String {
+    fun encodeEntry(percent: Int, durationMs: Int, at: Long): String {
         val obj = JsonObject()
         obj.addProperty("p", percent)
         if (durationMs > 0) obj.addProperty("d", durationMs)
@@ -156,7 +156,7 @@ object PlaybackProgress {
         return obj.toString()
     }
 
-    internal fun decodePercent(raw: String?): Int? {
+    fun decodePercent(raw: String?): Int? {
         if (raw.isNullOrEmpty()) return null
         raw.toIntOrNull()?.let { return it }
         return try {
@@ -166,7 +166,7 @@ object PlaybackProgress {
         }
     }
 
-    internal fun decodeSavedAt(raw: String?): Long {
+    fun decodeSavedAt(raw: String?): Long {
         if (raw.isNullOrEmpty()) return 0L
         if (raw.toIntOrNull() != null) return 0L
         return try {
@@ -176,7 +176,7 @@ object PlaybackProgress {
         }
     }
 
-    internal fun pickEvictions(entries: Map<String, String>, limit: Int): List<String> {
+    fun pickEvictions(entries: Map<String, String>, limit: Int): List<String> {
         if (entries.size <= limit) return emptyList()
         return entries.entries.sortedBy { decodeSavedAt(it.value) }.take(entries.size - limit).map { it.key }
     }

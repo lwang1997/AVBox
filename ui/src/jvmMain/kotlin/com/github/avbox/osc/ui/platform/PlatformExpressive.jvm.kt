@@ -22,12 +22,21 @@ actual fun platformCookieShape(): Shape = RoundedCornerShape(12.dp)
 actual fun platformAppBadgeShape(): Shape = RoundedCornerShape(18.dp)
 
 @Composable
-actual fun PlatformLoadingIndicator(modifier: Modifier) {
-    CircularProgressIndicator(
-        modifier = modifier,
-        color = MaterialTheme.colorScheme.primary,
-        strokeWidth = 4.dp,
-    )
+actual fun PlatformLoadingIndicator(modifier: Modifier, progress: (() -> Float)?) {
+    if (progress == null) {
+        CircularProgressIndicator(
+            modifier = modifier,
+            color = MaterialTheme.colorScheme.primary,
+            strokeWidth = 4.dp,
+        )
+    } else {
+        CircularProgressIndicator(
+            progress = progress,
+            modifier = modifier,
+            color = MaterialTheme.colorScheme.primary,
+            strokeWidth = 4.dp,
+        )
+    }
 }
 
 @Composable

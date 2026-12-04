@@ -17,11 +17,11 @@ import okio.BufferedSource
 import okio.Source
 import okio.Timeout
 import okio.buffer
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Assert.fail
-import org.junit.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.test.Test
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -106,7 +106,7 @@ class HttpTest {
             fail("expected SocketTimeoutException")
         } catch (e: SocketTimeoutException) {
         }
-        assertEquals("读体超时属转换失败(E4),不进重试", 1, attempts.get())
+        assertEquals(1, attempts.get(), "读体超时属转换失败(E4),不进重试")
     }
 
     @Test
@@ -124,7 +124,7 @@ class HttpTest {
         }.build()
         assertEquals("ok", Http.executeWithRetry(request(), client))
         val readThread = readOn.get()
-        assertTrue("响应体读取不应落在调用线程上", readThread != null && readThread !== caller)
+        assertTrue(readThread != null && readThread !== caller, "响应体读取不应落在调用线程上")
     }
 
     @Test
@@ -169,7 +169,7 @@ class HttpTest {
         }.build()
         assertEquals("ok", String(Http.executeRawWithRetry(request(), client).body, Charsets.UTF_8))
         val readThread = readOn.get()
-        assertTrue("响应体读取不应落在调用线程上", readThread != null && readThread !== caller)
+        assertTrue(readThread != null && readThread !== caller, "响应体读取不应落在调用线程上")
     }
 
     @Test

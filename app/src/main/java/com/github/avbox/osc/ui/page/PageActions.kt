@@ -34,54 +34,6 @@ import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
-@Composable
-internal fun ManageActionIcon(
-    iconRes: DrawableResource,
-    contentDescription: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-) {
-    Box(
-        modifier = Modifier
-            .alpha(if (enabled) 1f else 0.4f)
-            .size(40.dp)
-            .glassTopBarSurface(CircleShape, MaterialTheme.colorScheme.surfaceBright)
-            .clickable(enabled = enabled, onClick = onClick),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = contentDescription,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(22.dp),
-        )
-    }
-}
-
-@Composable
-internal fun ConfirmDeleteDialog(
-    title: String,
-    text: String,
-    onConfirm: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AVBoxAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = { Text(text) },
-        confirmButton = {
-            val dismissThen = LocalSheetDismissThen.current
-            TextButton(onClick = { dismissThen { onConfirm(); onDismiss() } }) {
-                Text(stringResource(Res.string.common_delete))
-            }
-        },
-        dismissButton = {
-            val dismissAnimated = LocalSheetDismiss.current
-            TextButton(onClick = { dismissAnimated() }) { Text(stringResource(Res.string.common_cancel)) }
-        },
-    )
-}
-
 private const val SWITCH_SUBSCRIBE_TIMEOUT_MS = 20_000L
 
 internal suspend fun reopenViaSubscription(

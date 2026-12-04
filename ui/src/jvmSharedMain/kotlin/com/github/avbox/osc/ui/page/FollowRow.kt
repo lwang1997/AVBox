@@ -37,18 +37,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.FollowTmdbInfo
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.FollowDays
-import com.github.avbox.osc.data.VodFollow
 import com.github.avbox.osc.ui.components.AVBoxOptionMenuAction
 import com.github.avbox.osc.ui.components.VodPoster
 import com.github.avbox.osc.ui.components.WeekdayRes
@@ -100,8 +96,8 @@ private fun followTmdbText(info: FollowTmdbInfo, watchedEpisode: Int?): String? 
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-internal fun FollowRow(
-    follow: VodFollow,
+fun FollowRow(
+    follow: FollowRowModel,
     history: VodInfo?,
     totalEpisodes: Int?,
     siteTotal: Int?,
@@ -135,7 +131,7 @@ internal fun FollowRow(
         days.isEmpty() -> stringResource(Res.string.following_no_schedule)
         scopedDay == today -> stringResource(Res.string.following_update_today_time, hourText)
         scopedDay != null -> stringResource(
-            R.string.following_update_time,
+            Res.string.following_update_time,
             stringResource(WeekdayRes[scopedDay]) + " " + hourText,
         )
         else -> stringResource(Res.string.following_update_days, daysText)
@@ -199,7 +195,7 @@ internal fun FollowRow(
                     )
                     Spacer(modifier = Modifier.width(8.dp))
                     val statusText = stringResource(
-                        if (watched) R.string.following_watched else R.string.following_not_watched,
+                        if (watched) Res.string.following_watched else Res.string.following_not_watched,
                     )
                     Box(
                         modifier = Modifier
@@ -216,9 +212,9 @@ internal fun FollowRow(
                             stringResource(Res.string.following_rebind_site),
                             stringResource(
                                 if (follow.reminderEnabled) {
-                                    R.string.follow_reminder_turn_off
+                                    Res.string.follow_reminder_turn_off
                                 } else {
-                                    R.string.follow_reminder_turn_on
+                                    Res.string.follow_reminder_turn_on
                                 },
                             ),
                         ),
@@ -312,7 +308,7 @@ internal fun FollowRow(
                     )
                     val progressText = when {
                         history != null && eps != null -> stringResource(
-                            R.string.history_episode_progress,
+                            Res.string.history_episode_progress,
                             (history.playIndex + 1).coerceIn(1, eps),
                             eps,
                         )

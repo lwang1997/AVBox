@@ -27,8 +27,12 @@ actual fun platformAppBadgeShape(): Shape = MaterialShapes.Cookie12Sided.toShape
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-actual fun PlatformLoadingIndicator(modifier: Modifier) {
-    ContainedLoadingIndicator(modifier)
+actual fun PlatformLoadingIndicator(modifier: Modifier, progress: (() -> Float)?) {
+    if (progress == null) {
+        ContainedLoadingIndicator(modifier)
+    } else {
+        ContainedLoadingIndicator(progress = progress, modifier = modifier)
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

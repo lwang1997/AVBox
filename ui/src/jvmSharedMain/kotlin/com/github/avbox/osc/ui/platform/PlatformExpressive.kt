@@ -27,7 +27,10 @@ expect fun platformAppBadgeShape(): Shape
 
 /** 加载指示器（Android 是 Expressive 的"胶囊包裹"圆环） */
 @Composable
-expect fun PlatformLoadingIndicator(modifier: Modifier = Modifier)
+expect fun PlatformLoadingIndicator(
+    modifier: Modifier = Modifier,
+    progress: (() -> Float)? = null,
+)
 
 /** 线性进度条（Android 是波浪形，桌面是普通平条） */
 @Composable

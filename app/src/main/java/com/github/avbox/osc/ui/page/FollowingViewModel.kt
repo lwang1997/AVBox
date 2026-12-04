@@ -40,33 +40,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-
-internal data class FollowEntry(
-    val follow: VodFollow,
-    val history: VodInfo?,
-    val watchedDays: Set<Int>,
-)
-
-internal data class RebindSite(val key: String, val name: String)
-
-internal data class RebindState(
-    val follow: VodFollow,
-    val sites: List<RebindSite>,
-    val siteKey: String? = null,
-    val siteName: String? = null,
-    /** 用户可改的搜索词，默认取追剧条目保存的片名。 */
-    val keyword: String = follow.name?.trim().orEmpty(),
-    val searching: Boolean = false,
-    val results: List<Movie.Video> = emptyList(),
-    /** 实际搜出结果的那个关键词（可能与 [keyword] 不同：改名后仍搜到了同一条）。 */
-    val matchedKeyword: String? = null,
-    /** 已加载到的页码；0 表示本轮还没成功搜到结果。 */
-    val page: Int = 0,
-    val hasMore: Boolean = false,
-    val loadingMore: Boolean = false,
-)
 
 internal class FollowingViewModel(
     private val follows: FollowRepository = AppGraph.followRepository,
@@ -80,9 +56,9 @@ internal class FollowingViewModel(
     val loading = _loading.asStateFlow()
     private val _refreshing = MutableStateFlow(false)
     val refreshing = _refreshing.asStateFlow()
-    private val _items = MutableStateFlow<List<FollowEntry>>(emptyList())
+    private val _items = MutableStateFlow<List<FollowListEntry>>(emptyList())
     val items = _items.asStateFlow()
-    private val entries = MutableStateFlow<List<FollowEntry>>(emptyList())
+    private val entries = MutableStateFlow<List<FollowListEntry>>(emptyList())
     private val _episodeTotals = MutableStateFlow<Map<String, Int>>(emptyMap())
     val episodeTotals = _episodeTotals.asStateFlow()
     private val _playedPercents = MutableStateFlow<Map<String, Int>>(emptyMap())
@@ -98,6 +74,9 @@ internal class FollowingViewModel(
     val selected = _selected.asStateFlow()
 
     private val historyTick = MutableStateFlow(0)
+
+    /** Room 实体快照：站点集数核对需要实体本身（共享模型是只读投影）。 */
+    private val rawFollows = MutableStateFlow<List<VodFollow>>(emptyList())
 
     private val _rebind = MutableStateFlow<RebindState?>(null)
     val rebind = _rebind.asStateFlow()
@@ -134,7 +113,8 @@ internal class FollowingViewModel(
         _siteTotals.value = FollowSiteInfo.totals()
         viewModelScope.launch(Dispatchers.IO) {
             combine(follows.observeAll(), historyTick) { list, _ -> list }
-                .map { list -> list.map { follow -> FollowEntry(follow, resolveHistory(follow), emptySet()) } }
+                .onEach { rawFollows.value = it }
+                .map { list -> list.map { follow -> FollowListEntry(follow.toRowModel(), resolveHistory(follow), emptySet()) } }
                 .collect {
                     entries.value = it
                     _episodeTotals.value = EpisodeTotals.snapshot()
@@ -200,7 +180,7 @@ internal class FollowingViewModel(
      */
     fun maybeCheckSiteUpdates(force: Boolean = false) {
         if (HistoryHelper.isIncognito()) return
-        val follows = _items.value.map { it.follow }
+        val follows = rawFollows.value
         if (follows.none { needsSiteUpdate(it) }) return
         if (!siteCheckRunning.compareAndSet(false, true)) return
         viewModelScope.launch(Dispatchers.IO) {
@@ -289,7 +269,7 @@ internal class FollowingViewModel(
         }
     }
 
-    private fun targetDays(entry: FollowEntry): Set<Int> =
+    private fun targetDays(entry: FollowListEntry): Set<Int> =
         _selectedDay.value?.let { setOf(it) } ?: FollowDays.decode(entry.follow.updateDays)
 
     fun selectDay(day: Int?) {
@@ -325,7 +305,7 @@ internal class FollowingViewModel(
         }
     }
 
-    fun startRebind(follow: VodFollow) {
+    fun startRebind(follow: FollowRowModel) {
         val sites = ApiConfig.get().getSourceBeanList()
             .filter { it.isSearchable() }
             .map { RebindSite(it.key.orEmpty(), it.name.orEmpty()) }
@@ -536,3 +516,18 @@ internal class FollowingViewModel(
         const val SITE_CHECK_GAP_MS = 400L
     }
 }
+
+/** Room 实体 → 共享展示模型（只在 Android 侧需要）。 */
+internal fun VodFollow.toRowModel(): FollowRowModel = FollowRowModel(
+    id = id,
+    vodId = vodId,
+    sourceKey = sourceKey,
+    cid = cid,
+    name = name,
+    pic = pic,
+    addedTime = addedTime,
+    updateDays = updateDays,
+    updateHour = updateHour,
+    reminderEnabled = reminderEnabled,
+    tmdbInfo = tmdbInfo,
+)
