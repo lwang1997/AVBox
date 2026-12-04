@@ -16,9 +16,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.util.TmdbImageQuality
 import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
@@ -146,7 +144,7 @@ fun ConfigTmdbScreen(
                 ) {
                     SettingsTestButton(
                         text = stringResource(
-                            if (testing == TmdbTest.Api) R.string.tmdb_test_running else R.string.tmdb_test_api,
+                            if (testing == TmdbTest.Api) Res.string.tmdb_test_running else Res.string.tmdb_test_api,
                         ),
                         onClick = actions.testApi,
                         loading = testing == TmdbTest.Api,
@@ -154,7 +152,7 @@ fun ConfigTmdbScreen(
                     )
                     SettingsTestButton(
                         text = stringResource(
-                            if (testing == TmdbTest.Image) R.string.tmdb_test_running else R.string.tmdb_test_image,
+                            if (testing == TmdbTest.Image) Res.string.tmdb_test_running else Res.string.tmdb_test_image,
                         ),
                         onClick = actions.testImage,
                         loading = testing == TmdbTest.Image,

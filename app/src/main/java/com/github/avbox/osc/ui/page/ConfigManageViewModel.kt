@@ -1,7 +1,5 @@
 package com.github.avbox.osc.ui.page
 
-import androidx.annotation.StringRes
-import androidx.compose.runtime.Immutable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -13,6 +11,7 @@ import com.github.avbox.osc.api.ApiConfig
 import com.github.avbox.osc.api.ConfigRepository
 import com.github.avbox.osc.io.removeLocalCopy
 import com.github.avbox.osc.util.ApiLineSignal
+import com.github.avbox.osc.util.TmdbImageQuality
 import com.github.avbox.osc.boot.BootGuard
 import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.KVKeys
@@ -22,7 +21,6 @@ import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.LanguageManager
 import com.github.avbox.osc.api.TmdbApi
 import com.github.avbox.osc.api.TmdbPoster
-import com.github.avbox.osc.util.TmdbImageQuality
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -39,58 +37,6 @@ data class PendingSwitch(val item: SubscribeSource, val vod: Boolean)
 enum class ConfigMode { Vod, Tmdb, Live }
 
 enum class SubscribeMode { Vod, Live }
-
-enum class TmdbPosterStyle {
-    Fixed, Random, Roll;
-
-    @StringRes
-    fun labelRes(): Int = when (this) {
-        Fixed -> R.string.tmdb_poster_style_fixed
-        Random -> R.string.tmdb_poster_style_random
-        Roll -> R.string.tmdb_poster_style_roll
-    }
-
-    companion object {
-        fun of(value: Int): TmdbPosterStyle = entries.getOrElse(value) { Fixed }
-    }
-}
-
-@StringRes
-fun TmdbImageQuality.labelRes(): Int = when (this) {
-    TmdbImageQuality.Standard -> R.string.tmdb_image_quality_standard
-    TmdbImageQuality.DataSaver -> R.string.tmdb_image_quality_data_saver
-    TmdbImageQuality.High -> R.string.tmdb_image_quality_high
-}
-
-@Immutable
-data class ConfigTmdbState(
-    val enabled: Boolean,
-    val posterStyle: TmdbPosterStyle,
-    val logoEnabled: Boolean,
-    val imageQuality: TmdbImageQuality,
-    val apiKey: String,
-    val apiBase: String,
-    val imageBase: String,
-    val apiBaseError: Boolean = false,
-    val imageBaseError: Boolean = false,
-)
-
-@Immutable
-data class ConfigTmdbActions(
-    val setEnabled: (Boolean) -> Unit,
-    val setPosterStyle: (TmdbPosterStyle) -> Unit,
-    val setLogoEnabled: (Boolean) -> Unit,
-    val setImageQuality: (TmdbImageQuality) -> Unit,
-    val setApiKey: (String) -> Unit,
-    val setApiBase: (String) -> Unit,
-    val setImageBase: (String) -> Unit,
-    val commitApiBase: () -> Unit,
-    val commitImageBase: () -> Unit,
-    val testApi: () -> Unit,
-    val testImage: () -> Unit,
-)
-
-enum class TmdbTest { None, Api, Image }
 
 internal fun sanitizeConfigText(value: String): String =
     value.filterNot { it.isISOControl() }.trim()

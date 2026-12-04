@@ -19,6 +19,9 @@ import androidx.compose.ui.unit.dp
 actual fun platformCookieShape(): Shape = RoundedCornerShape(12.dp)
 
 @Composable
+actual fun platformAppBadgeShape(): Shape = RoundedCornerShape(18.dp)
+
+@Composable
 actual fun PlatformLoadingIndicator(modifier: Modifier) {
     CircularProgressIndicator(
         modifier = modifier,

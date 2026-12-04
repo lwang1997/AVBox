@@ -12,23 +12,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.github.avbox.osc.R
+import com.github.avbox.osc.ui.platform.platformAppBadgeShape
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
@@ -41,9 +36,8 @@ private val AppBadgeSize = 76.dp
 
 private const val AppIconGlyphScale = 1.26f
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun AppInfoHeaderCard(
+fun AppInfoHeaderCard(
     versionName: String,
     checking: Boolean = false,
     availableVersion: String? = null,
@@ -63,7 +57,7 @@ internal fun AppInfoHeaderCard(
             Box(
                 modifier = Modifier
                     .size(AppBadgeSize)
-                    .clip(MaterialShapes.Cookie12Sided.toShape())
+                    .clip(platformAppBadgeShape())
                     .background(scheme.surfaceBright),
                 contentAlignment = Alignment.Center,
             ) {

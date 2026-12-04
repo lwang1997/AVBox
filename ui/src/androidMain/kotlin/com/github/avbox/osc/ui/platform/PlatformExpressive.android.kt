@@ -23,6 +23,10 @@ actual fun platformCookieShape(): Shape = MaterialShapes.Cookie7Sided.toShape()
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+actual fun platformAppBadgeShape(): Shape = MaterialShapes.Cookie12Sided.toShape()
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 actual fun PlatformLoadingIndicator(modifier: Modifier) {
     ContainedLoadingIndicator(modifier)
 }

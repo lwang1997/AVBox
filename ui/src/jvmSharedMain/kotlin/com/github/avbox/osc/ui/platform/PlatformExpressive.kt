@@ -21,6 +21,10 @@ import androidx.compose.ui.graphics.Shape
 @Composable
 expect fun platformCookieShape(): Shape
 
+/** App 图标底座（Android 是 12 边饼干形，桌面用大圆角矩形近似） */
+@Composable
+expect fun platformAppBadgeShape(): Shape
+
 /** 加载指示器（Android 是 Expressive 的"胶囊包裹"圆环） */
 @Composable
 expect fun PlatformLoadingIndicator(modifier: Modifier = Modifier)
