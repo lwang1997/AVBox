@@ -16,6 +16,8 @@ dependencies {
     // S4：桌面端复用共享 Compose UI（与手机同一套页面，只替换平台实现）
     implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
+    // T8：libmpv 播放内核走 JNA 直连 client API
+    implementation("net.java.dev.jna:jna:5.14.0")
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
 }

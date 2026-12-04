@@ -33,9 +33,19 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPosition
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import coil3.compose.setSingletonImageLoaderFactory
+import coil3.ImageLoader
+import coil3.memory.MemoryCache
+import coil3.network.okhttp.OkHttpNetworkFetcherFactory
+import coil3.request.crossfade
 import com.github.avbox.osc.api.ConfigFetcher
 import com.github.avbox.osc.api.ConfigParser
 import com.github.avbox.osc.bean.SourceBean
@@ -59,28 +69,6 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.function.Supplier
 
-/**
- * 桌面端日志后端：控制台输出 + 数据目录下的 avbox.log。
- *
- * 日志开关的跨重启持久化留到设置页落地时再做（当前跟随 debugBuild）。
- */
-private class DesktopLogSink(private val dataDir: File) : LogSink {
-
-    override val debugBuild: Boolean = true
-
-    override fun write(level: Char, tag: String, message: String) {
-        val stream = if (level == 'E') System.err else System.out
-        stream.println(level.toString() + "/" + tag + ": " + message)
-        stream.flush()
-    }
-
-    override fun printThrowable(throwable: Throwable) {
-        throwable.printStackTrace()
-    }
-
-    override fun logDirectory(): File = File(dataDir, "log")
-}
-
 /** 桌面端数据目录：`~/.avbox`（与安装目录分离，便于升级不丢配置）。 */
 private fun appDataDir(): File = File(System.getProperty("user.home"), ".avbox")
 
@@ -93,19 +81,43 @@ private enum class DebugTab(val title: String) {
 
 fun main() {
     val dataDir = appDataDir()
-    dataDir.mkdirs()
-
-    AppLog.sink = DesktopLogSink(dataDir)
+    DesktopPlatform.install(dataDir, versionName = "1.4.5")
     // 与上游桌面版同构的 kv.properties：可直接读到它们写下的 api_url / desktop_* / cache_*
     KV.install(PropertiesFileStore(dataDir))
     AppLog.i("echo-desktop boot dataDir=" + dataDir.absolutePath)
 
     application {
+        val geometry = DesktopWindowStateStore.load()
+        val windowState = rememberWindowState(
+            size = DpSize(geometry.width.dp, geometry.height.dp),
+            position = if (geometry.hasPosition) WindowPosition(geometry.x.dp, geometry.y.dp) else WindowPosition.PlatformDefault,
+            placement = if (geometry.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
+        )
         Window(
-            onCloseRequest = ::exitApplication,
+            onCloseRequest = {
+                DesktopWindowStateStore.save(
+                    WindowGeometry(
+                        x = windowState.position.x.value.toInt(),
+                        y = windowState.position.y.value.toInt(),
+                        width = windowState.size.width.value.toInt(),
+                        height = windowState.size.height.value.toInt(),
+                        maximized = windowState.placement == WindowPlacement.Maximized,
+                    ),
+                )
+                exitApplication()
+            },
             title = "AVBox Desktop",
-            state = rememberWindowState(width = 1000.dp, height = 760.dp),
+            state = windowState,
         ) {
+            // Coil3 单例：JVM 上走 OkHttp 网络抓取 + 内存缓存（AsyncImage 直接可用）
+            setSingletonImageLoaderFactory { context ->
+                ImageLoader.Builder(context)
+                    .components {
+                        add(OkHttpNetworkFetcherFactory())
+                    }
+                    .crossfade(true)
+                    .build()
+            }
             // 与手机端同一个主题实现（:ui 的 AVBoxTheme），平台差异由 PlatformTheme 的 jvm actual 处理
             AVBoxTheme(manageStatusBarIcons = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
