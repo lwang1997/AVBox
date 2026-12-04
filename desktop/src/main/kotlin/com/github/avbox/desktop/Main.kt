@@ -77,6 +77,7 @@ private enum class DebugTab(val title: String) {
     Theme("共享 UI（主题设置）"),
     Tmdb("共享 UI（TMDB 配置页）"),
     ConfigDebug("配置解析（:core 调试）"),
+    Log("桌面日志"),
 }
 
 fun main() {
@@ -151,6 +152,7 @@ private fun Shell(dataDir: File) {
                 DebugTab.Theme -> ThemeSettingsScreen(onNavigateBack = {})
                 DebugTab.Tmdb -> SharedTmdbDemo()
                 DebugTab.ConfigDebug -> ConfigScreen(dataDir)
+                DebugTab.Log -> com.github.avbox.desktop.page.DesktopLogPage()
             }
         }
     }
