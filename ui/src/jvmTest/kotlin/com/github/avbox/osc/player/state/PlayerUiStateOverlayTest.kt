@@ -1,14 +1,14 @@
 package com.github.avbox.osc.player.state
 
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.test.assertFalse
 import com.github.avbox.osc.bean.CastVideo
 import com.github.avbox.osc.player.effect.PictureEffectUnavailableReason
 import com.github.avbox.osc.player.effect.PicturePreset
 import com.github.avbox.osc.player.effect.PictureProfile
-import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
-import org.junit.Assert.assertTrue
-import org.junit.Test
 
 class PlayerUiStateOverlayTest {
 

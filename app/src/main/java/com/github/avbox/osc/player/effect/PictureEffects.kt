@@ -12,25 +12,6 @@ import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import java.lang.ref.WeakReference
 
-enum class PictureEffectUnavailableReason {
-    None, Tunneling, Hdr, DecoderUnsupported;
-
-    companion object {
-        fun of(
-            tunneling: Boolean,
-            hdr: Boolean,
-            pipeOpen: Boolean,
-            effectsActive: Boolean,
-            hasLook: Boolean,
-        ): PictureEffectUnavailableReason = when {
-            tunneling -> Tunneling
-            hdr && hasLook -> Hdr
-            pipeOpen && !effectsActive && hasLook -> DecoderUnsupported
-            else -> None
-        }
-    }
-}
-
 object PictureEffects {
 
     private val colorTone = ColorToneAdjustEffect()

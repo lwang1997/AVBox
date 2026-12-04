@@ -74,7 +74,7 @@ internal fun DownloadSheet(
             if (!state.warning.isNullOrEmpty()) {
                 Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
                 Text(
-                    text = state.warning,
+                    text = state.warning.orEmpty(),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
