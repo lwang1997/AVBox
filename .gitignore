@@ -130,3 +130,4 @@ logs/
 BUILD.local.md
 # libmpv 二进制缓存（123MB，不入库；缺失时构建自动从 shinchiro release 下载）
 desktop/mpv/*.dll
+dist/

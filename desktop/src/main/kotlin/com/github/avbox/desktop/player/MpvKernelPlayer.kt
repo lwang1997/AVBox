@@ -26,6 +26,9 @@ class MpvKernelPlayer : KernelPlayerBase() {
     /** mpv 句柄；create 失败（无 libmpv）时为 null。 */
     private var handle: Pointer? = null
 
+    /** initPlayer 成功后为 true（自检/播放页用来判断初始化是否成功）。 */
+    val handleCreated: Boolean get() = handle != null
+
     private val _state = MutableStateFlow(PlayState.IDLE)
     override val stateFlow: StateFlow<PlayState> = _state.asStateFlow()
     override val playState: PlayState get() = _state.value

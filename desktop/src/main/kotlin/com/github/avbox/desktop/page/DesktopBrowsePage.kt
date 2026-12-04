@@ -62,10 +62,23 @@ fun DesktopBrowsePage(
     val scope = rememberCoroutineScope()
     val controller = remember(repo, client) { DesktopBrowseController(repo, client, scope) }
     var detailTarget by remember { mutableStateOf<DetailTarget?>(null) }
+    var playerTarget by remember { mutableStateOf<PlayerLaunch?>(null) }
 
     LaunchedEffect(repo, client) {
         if (!repo.loaded) repo.load(useCache = true)
         controller.ensureSource()
+    }
+
+    val player = playerTarget
+    if (player != null) {
+        DesktopPlayerPage(
+            url = player.url,
+            title = player.title,
+            episodes = player.episodes,
+            initialIndex = player.index,
+            onClose = { playerTarget = null },
+        )
+        return
     }
 
     val target = detailTarget
@@ -76,6 +89,9 @@ fun DesktopBrowsePage(
             videoId = target.videoId,
             fallbackTitle = target.title,
             onBack = { detailTarget = null },
+            onPlay = { url, label, episodes, index ->
+                playerTarget = PlayerLaunch(url, label, episodes, index)
+            },
         )
         return
     }
@@ -133,6 +149,14 @@ fun DesktopBrowsePage(
 }
 
 private data class DetailTarget(val source: SourceBean, val videoId: String, val title: String)
+
+/** 详情页点剧集后启动内置播放的参数（url/标题/整季剧集列表/当前集下标）。 */
+private data class PlayerLaunch(
+    val url: String,
+    val title: String,
+    val episodes: List<Pair<String, String>>,
+    val index: Int,
+)
 
 @Composable
 private fun BrowseTopBar(controller: DesktopBrowseController, onOpenSearch: (String) -> Unit) {

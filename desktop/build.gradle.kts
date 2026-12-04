@@ -75,6 +75,20 @@ fun copyMpvDllIfPresent() {
         dll.copyTo(dest, overwrite = true)
         println("[AVBox] 已拷贝 libmpv-2.dll -> " + dest.parentFile.name + "/" + dest.name)
     }
+    // 播放页反射拿 AWT HWND 需要 add-opens；jpackage 产物写进 AVBox.cfg 的 [JavaOptions]
+    val cfg = appImageDir.resolve("app/AVBox.cfg")
+    if (cfg.isFile) {
+        val text = cfg.readText()
+        val need = listOf(
+            "--add-opens=java.desktop/java.awt=ALL-UNNAMED",
+            "--add-opens=java.desktop/sun.awt.windows=ALL-UNNAMED",
+        )
+        val missing = need.filter { !text.contains(it) }
+        if (missing.isNotEmpty() && text.contains("[JavaOptions]")) {
+            cfg.writeText(text + missing.joinToString("") { "java-options=$it\n" })
+            println("[AVBox] AVBox.cfg 已追加 JVM 参数: " + missing.joinToString(" "))
+        }
+    }
 }
 
 tasks.matching { it.name in setOf("packageAppImage", "packageReleaseAppImage") }.configureEach {

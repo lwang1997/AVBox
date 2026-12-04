@@ -56,6 +56,7 @@ fun DesktopDetailPage(
     videoId: String,
     fallbackTitle: String,
     onBack: () -> Unit,
+    onPlay: (url: String, label: String, episodes: List<Pair<String, String>>, index: Int) -> Unit = { _, _, _, _ -> },
 ) {
     var video by remember(videoId) { mutableStateOf<Movie.Video?>(null) }
     var error by remember(videoId) { mutableStateOf<String?>(null) }
@@ -166,7 +167,10 @@ fun DesktopDetailPage(
         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             items(episodes.size) { index ->
                 val (name, url) = episodes[index]
-                OutlinedButton(onClick = { selectedUrl = url }) {
+                OutlinedButton(onClick = {
+                    selectedUrl = url
+                    onPlay(url, fallbackTitle + "·" + name.ifEmpty { "第" + (index + 1) + "集" }, episodes, index)
+                }) {
                     Text(name.ifEmpty { "第" + (index + 1) + "集" })
                 }
             }
@@ -196,7 +200,7 @@ fun DesktopDetailPage(
                         }) { Text("复制") }
                         OutlinedButton(onClick = {
                             val ok = runCatching { Desktop.getDesktop().browse(URI(url)) }.isSuccess
-                            hint = if (ok) "已交给系统浏览器（桌面端暂未内置播放内核）" else "无法打开：不是可浏览的 http 地址"
+                            hint = if (ok) "已交给系统浏览器（也可点剧集直接用内置 mpv 播放）" else "无法打开：不是可浏览的 http 地址"
                         }) { Text("用浏览器打开") }
                     }
                     hint?.let {
