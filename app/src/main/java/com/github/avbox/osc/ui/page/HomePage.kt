@@ -133,8 +133,6 @@ private const val CapsuleLogoZoom = 1.5f
 
 private val HomeTopBarControlSpacing = 8.dp
 
-private val HomeCapsuleArrowInset = 5.dp
-
 @Composable
 fun HomePage(
     vm: HomeViewModel,
@@ -334,7 +332,7 @@ fun HomePage(
             else -> {
             if (homeLayout == HomeSettings.HomeLayout.Vertical) {
                 ProvideTmdbPosterLookup(vm) {
-                    HomeGridLayout(
+                    HomeGridHost(
                         vm = vm,
                         topPadding = topPad,
                         contentPadding = contentPadding,
@@ -342,6 +340,7 @@ fun HomePage(
                         onCardClick = { video -> handleCardClick(vm, video, context) },
                         onCardLongClick = { video -> vodMenu.show(video) },
                         onOpenRecords = onOpenRecords,
+                        onOpenContinue = { context.jumpToDetail(it.id, it.sourceKey, it.name, it.pic) },
                     )
                 }
             } else LazyColumn(
@@ -361,7 +360,7 @@ fun HomePage(
             ) {
                 item(key = "hero") {
                     when {
-                        rec.state == HomeViewModel.PartitionState.Ready && rec.videos.isNotEmpty() -> {
+                        rec.state == PartitionState.Ready && rec.videos.isNotEmpty() -> {
                             ProvideTmdbPosterLookup(vm) {
                                 HeroSpotlight(
                                     videos = rec.videos.take(HomeViewModel.HERO_VIDEO_COUNT),
@@ -373,14 +372,14 @@ fun HomePage(
                                 )
                             }
                         }
-                        rec.state == HomeViewModel.PartitionState.Loading -> {
+                        rec.state == PartitionState.Loading -> {
                             SkeletonBox(
                                 modifier = Modifier
                                     .fillParentMaxWidth()
                                     .height(heroSpotlightHeight(screenHeightDp)),
                             )
                         }
-                        rec.state == HomeViewModel.PartitionState.Error -> {
+                        rec.state == PartitionState.Error -> {
                             Box(
                                 modifier = Modifier
                                     .fillParentMaxWidth()
@@ -410,6 +409,7 @@ fun HomePage(
                             episodeTotals = continueEpisodeTotals,
                             modifier = Modifier.padding(start = navStart),
                             onOpenAll = onOpenRecords,
+                            onOpenItem = { context.jumpToDetail(it.id, it.sourceKey, it.name, it.pic) },
                         )
                     }
                 }
@@ -421,8 +421,8 @@ fun HomePage(
                         modifier = Modifier.padding(start = navStart),
                     )
                 }
-                if (rec.state != HomeViewModel.PartitionState.Empty &&
-                    (rec.state == HomeViewModel.PartitionState.Loading ||
+                if (rec.state != PartitionState.Empty &&
+                    (rec.state == PartitionState.Loading ||
                         rec.videos.size > HomeViewModel.HERO_VIDEO_COUNT)
                 ) {
                     item(key = "rec") {
@@ -640,7 +640,7 @@ private fun handleCardClick(vm: HomeViewModel, video: Movie.Video, context: andr
 @Composable
 private fun PartitionSection(
     title: String,
-    state: HomeViewModel.PartitionState,
+    state: PartitionState,
     videos: List<Movie.Video>,
     onLoadMore: () -> Unit,
     onCardClick: (Movie.Video) -> Unit,
@@ -672,9 +672,9 @@ private fun PartitionSection(
             }
         }
         when (state) {
-            HomeViewModel.PartitionState.Idle -> Unit
+            PartitionState.Idle -> Unit
 
-            HomeViewModel.PartitionState.Loading -> {
+            PartitionState.Loading -> {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -693,14 +693,14 @@ private fun PartitionSection(
                 }
             }
 
-            HomeViewModel.PartitionState.Empty -> Text(
+            PartitionState.Empty -> Text(
                 text = stringResource(Res.string.common_empty_content),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
 
-            HomeViewModel.PartitionState.Error -> {
+            PartitionState.Error -> {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -719,7 +719,7 @@ private fun PartitionSection(
                 }
             }
 
-            HomeViewModel.PartitionState.Ready -> LazyRow(
+            PartitionState.Ready -> LazyRow(
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
@@ -771,40 +771,4 @@ private fun HomeCategoryChips(
     }
 }
 
-@Composable
-internal fun HomeCapsule(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 8.dp, vertical = 4.dp),
-    trailingArrow: Boolean = false,
-    fontWeight: FontWeight = FontWeight.Medium,
-) {
-    Row(
-        modifier = modifier
-            .clip(RoundedCornerShape(18.dp))
-            .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
-            .clickable(onClick = onClick)
-            .padding(contentPadding),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text = text,
-            style = MaterialTheme.typography.bodyMedium,
-            fontWeight = fontWeight,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-        )
-        if (trailingArrow) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier
-                    .size(18.dp)
-                    .offset(x = HomeCapsuleArrowInset),
-            )
-        }
-    }
-}
 

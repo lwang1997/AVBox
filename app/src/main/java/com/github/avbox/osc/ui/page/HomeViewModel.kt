@@ -63,28 +63,7 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
         return LanguageManager.localized(context).getString(resId, *args)
     }
 
-    sealed interface PartitionState {
-        data object Idle : PartitionState
-        data object Loading : PartitionState
-        data object Empty : PartitionState
-        data object Ready : PartitionState
-        data object Error : PartitionState
-    }
-
-    data class Partition(
-        val sort: MovieSort.SortData,
-        val state: PartitionState,
-        val videos: List<Movie.Video>,
-        val nextPage: Int,
-        val maxPage: Int,
-    ) {
-        companion object {
-            const val FIRST_PAGE = 1
-        }
-
-        val hasMore: Boolean get() = !(maxPage > 0 && nextPage > maxPage)
-    }
-
+    // PartitionState / Partition 已下沉到 :ui 的 HomeGridContract（同包），VM 内部直接引用。
     data class Rec(val state: PartitionState, val videos: List<Movie.Video>)
 
     companion object {

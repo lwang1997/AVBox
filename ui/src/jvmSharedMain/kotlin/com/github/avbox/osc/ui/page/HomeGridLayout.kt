@@ -40,8 +40,8 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.PullToRefreshState
 import androidx.compose.material3.pulltorefresh.pullToRefresh
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -57,9 +57,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.MovieSort
+import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.ui.WindowSize
 import com.github.avbox.osc.ui.components.FilterSheet
 import com.github.avbox.osc.ui.components.SkeletonBox
@@ -93,7 +93,7 @@ private val HomeGridContentTopPadding = 16.dp
 
 private const val HomeGridSkeletonCount = 18
 
-internal fun shouldPrefetchNextPage(
+public fun shouldPrefetchNextPage(
     lastVisibleIndex: Int,
     totalItemsCount: Int,
     columns: Int,
@@ -101,27 +101,29 @@ internal fun shouldPrefetchNextPage(
 
 @Composable
 fun HomeGridLayout(
-    vm: HomeViewModel,
+    state: HomeGridState,
+    actions: HomeGridActions,
     topPadding: Dp,
     contentPadding: PaddingValues,
     pullState: PullToRefreshState,
     onCardClick: (Movie.Video) -> Unit,
     onCardLongClick: (Movie.Video) -> Unit,
     onOpenRecords: () -> Unit = {},
+    onOpenContinue: (VodInfo) -> Unit,
 ) {
-    val continueWatching by vm.continueWatching.collectAsStateWithLifecycle()
-    val continuePlayedPercents by vm.playedPercents.collectAsStateWithLifecycle()
-    val continueEpisodeTotals by vm.episodeTotals.collectAsStateWithLifecycle()
-    val sorts by vm.sorts.collectAsStateWithLifecycle()
-    val partitions by vm.partitions.collectAsStateWithLifecycle()
-    val sourceKey by vm.currentSource.collectAsStateWithLifecycle()
-    val sortLoadFailed by vm.sortLoadFailed.collectAsStateWithLifecycle()
+    val continueWatching = state.continueWatching
+    val continuePlayedPercents = state.playedPercents
+    val continueEpisodeTotals = state.episodeTotals
+    val sorts = state.sorts
+    val partitions = state.partitions
+    val sourceKey = state.sourceKey
+    val sortLoadFailed = state.sortLoadFailed
     val titleMeasurer = rememberTextMeasurer()
     val titleLine = with(LocalDensity.current) {
         titleMeasurer.measure("M", style = MaterialTheme.typography.titleSmall).size.height.toDp()
     }
 
-    val activeSortId by vm.activeSortId.collectAsStateWithLifecycle()
+    val activeSortId = state.activeSortId
     val selectedSortId = activeSortId.orEmpty()
     var filterOpen by remember { mutableStateOf(false) }
     val gridStates = remember(sourceKey?.key) { mutableMapOf<String, LazyGridState>() }
@@ -140,7 +142,7 @@ fun HomeGridLayout(
             HomeSortTabRow(
                 sorts = sorts,
                 selectedId = selectedSortId,
-                onSelect = { vm.ensureLoaded(it) },
+                onSelect = { actions.onSelectSort(it) },
                 showFilter = sort?.filters?.isNotEmpty() == true,
                 onFilter = { filterOpen = true },
                 startInset = navStart,
@@ -175,7 +177,7 @@ fun HomeGridLayout(
                     .pullToRefresh(
                         isRefreshing = false,
                         state = pullState,
-                        onRefresh = { vm.reload() },
+                        onRefresh = { actions.onRefresh() },
                     ),
                 contentPadding = PaddingValues(
                     start = 16.dp + navStart,
@@ -194,6 +196,7 @@ fun HomeGridLayout(
                             episodeTotals = continueEpisodeTotals,
                             horizontalInset = 0.dp,
                             onOpenAll = onOpenRecords,
+                            onOpenItem = onOpenContinue,
                         )
                     }
                 }
@@ -205,7 +208,7 @@ fun HomeGridLayout(
                             ),
                         ) {
                             HomeFilterChipsRow(sort = tabSort) { selection ->
-                                tabPartition?.let { vm.applyFilter(it, selection) }
+                                tabPartition?.let { actions.onApplyFilter(it, selection) }
                             }
                         }
                     }
@@ -216,7 +219,7 @@ fun HomeGridLayout(
                             if (sortLoadFailed) {
                                 HomeGridHint(
                                     text = stringResource(Res.string.common_load_failed_network),
-                                    onRetry = { vm.retrySort() },
+                                    onRetry = { actions.onRetrySort() },
                                 )
                             } else {
                                 HomeGridHint(text = stringResource(Res.string.common_empty_content))
@@ -226,28 +229,28 @@ fun HomeGridLayout(
                         items(HomeGridSkeletonCount) { HomeGridSkeleton(titleLine) }
                     }
 
-                    HomeViewModel.PartitionState.Idle, HomeViewModel.PartitionState.Loading -> items(HomeGridSkeletonCount) {
+                    PartitionState.Idle, PartitionState.Loading -> items(HomeGridSkeletonCount) {
                         HomeGridSkeleton(titleLine)
                     }
 
-                    HomeViewModel.PartitionState.Empty -> item(
+                    PartitionState.Empty -> item(
                         key = "empty_$tabId",
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
                         HomeGridHint(text = stringResource(Res.string.common_empty_content))
                     }
 
-                    HomeViewModel.PartitionState.Error -> item(
+                    PartitionState.Error -> item(
                         key = "error_$tabId",
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
                         HomeGridHint(
                             text = stringResource(Res.string.common_load_failed_network),
-                            onRetry = { vm.retryPartition(tabPartition) },
+                            onRetry = { actions.onRetryPartition(tabPartition) },
                         )
                     }
 
-                    HomeViewModel.PartitionState.Ready -> {
+                    PartitionState.Ready -> {
                         val videos = tabVideos
                         itemsIndexed(
                             videos,
@@ -263,7 +266,7 @@ fun HomeGridLayout(
                         }
                         item(key = "more_$tabId", span = { GridItemSpan(maxLineSpan) }) {
                             LaunchedEffect(videos.size) {
-                                if (tabPartition.hasMore) vm.loadMorePartition(tabPartition)
+                                if (tabPartition.hasMore) actions.onLoadMore(tabPartition)
                             }
                             Box(
                                 modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -281,14 +284,14 @@ fun HomeGridLayout(
                     }
                 }
             }
-            if (tabPartition?.state == HomeViewModel.PartitionState.Ready) {
+            if (tabPartition?.state == PartitionState.Ready) {
                 LaunchedEffect(tabGridState, tabId, tabPartition.videos.size) {
                     snapshotFlow { tabGridState.layoutInfo }
                         .first { info ->
                             val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@first false
                             shouldPrefetchNextPage(last, info.totalItemsCount, gridColumns)
                         }
-                    vm.loadMorePartition(tabPartition)
+                    actions.onLoadMore(tabPartition)
                 }
             }
             }
@@ -307,7 +310,7 @@ fun HomeGridLayout(
             FilterSheet(
                 sort = it,
                 onDismiss = { filterOpen = false },
-                onConfirm = { selection -> partition?.let { p -> vm.applyFilter(p, selection) } },
+                onConfirm = { selection -> partition?.let { p -> actions.onApplyFilter(p, selection) } },
             )
         }
     }

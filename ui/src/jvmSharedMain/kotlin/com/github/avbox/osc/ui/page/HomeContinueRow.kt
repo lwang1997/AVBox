@@ -24,14 +24,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
@@ -45,16 +42,16 @@ private val ContinueCardWidth = 110.dp
 private val ContinuePosterCorner = 16.dp
 
 @Composable
-internal fun HomeContinueRow(
+fun HomeContinueRow(
     items: List<VodInfo>,
     playedPercents: Map<String, Int>,
     episodeTotals: Map<String, Int>,
     modifier: Modifier = Modifier,
     horizontalInset: Dp = 16.dp,
     onOpenAll: () -> Unit,
+    onOpenItem: (VodInfo) -> Unit,
 ) {
     if (items.isEmpty()) return
-    val context = LocalContext.current
     Column(modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Row(
             modifier = Modifier
@@ -87,7 +84,7 @@ internal fun HomeContinueRow(
                     item = item,
                     totalEpisodes = episodeTotals[EpisodeTotals.key(item.sourceKey, item.id)],
                     playedPercent = playedPercents[PlaybackProgress.key(item.sourceKey, item.id)],
-                    onClick = { context.jumpToDetail(item.id, item.sourceKey, item.name, item.pic) },
+                    onClick = { onOpenItem(item) },
                 )
             }
         }
