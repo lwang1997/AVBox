@@ -1,6 +1,7 @@
 package com.github.avbox.desktop.data
 
 import com.github.avbox.desktop.page.episodeLines
+import com.github.avbox.desktop.player.MpvKernelPlayer
 import com.github.avbox.osc.bean.SourceBean
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -113,5 +114,136 @@ object DesktopSelfTest {
             }
         }
         return detailOk
+    }
+
+    /**
+     * libmpv 播放内核自检（无 GUI）：`AVBox --selftest-mpv [url] [--mpv-dir <dll目录>]`。
+     *
+     * 不给 url 时自动从 ffzy 取一个真实剧集地址。全程 vo=null/ao=null（无头），
+     * 验证「dll 加载 → init → loadfile → PREPARED → playback-time 前进 → 暂停/恢复 → release」。
+     */
+    fun runMpv(dataDir: File, mpvDir: String?, url: String?): Int = runBlocking {
+        val dirCandidates = listOfNotNull(mpvDir, System.getenv("AVBOX_MPV_DIR"), dataDir.absolutePath)
+        val dll = dirCandidates.map { File(it, "libmpv-2.dll") }.firstOrNull { it.exists() }
+        if (dll != null) {
+            System.setProperty("jna.library.path", dll.parentFile.absolutePath)
+            println("[selftest-mpv] dll=" + dll.absolutePath)
+        } else {
+            println("[selftest-mpv] dll 未在候选目录，尝试系统 PATH")
+        }
+        if (com.github.avbox.desktop.player.CLibMpv.Holder.lib == null) {
+            println("[selftest-mpv] FAIL libmpv 加载失败")
+            return@runBlocking 1
+        }
+        println("[selftest-mpv] libmpv 加载成功")
+
+        val target = url ?: firstPlayableUrl(dataDir) ?: run {
+            println("[selftest-mpv] FAIL 取不到可播放地址")
+            return@runBlocking 2
+        }
+        println("[selftest-mpv] play url=" + target)
+
+        val player = MpvKernelPlayer()
+        player.extraOptions = mapOf("vo" to "null", "ao" to "null")
+        val prepared = java.util.concurrent.CountDownLatch(1)
+        var err: String? = null
+        player.playerEventListener = object : com.github.avbox.osc.player.core.KernelPlayerBase.Listener {
+            override fun onError() {
+                err = "onError"
+            }
+
+            override fun onCompletion() {
+                println("[selftest-mpv] onCompletion")
+            }
+
+            override fun onInfo(what: Int, extra: Int) {}
+
+            override fun onPrepared() {
+                println("[selftest-mpv] onPrepared")
+                prepared.countDown()
+            }
+
+            override fun onVideoSizeChanged(width: Int, height: Int) {
+                println("[selftest-mpv] onVideoSizeChanged " + width + "x" + height)
+            }
+        }
+        player.initPlayer()
+        player.setDataSource(target, null)
+        player.prepareAsync()
+        player.start()
+
+        if (!prepared.await(45, java.util.concurrent.TimeUnit.SECONDS)) {
+            println("[selftest-mpv] FAIL 45s 未 PREPARED err=" + err)
+            player.release()
+            return@runBlocking 3
+        }
+
+        var t0 = 0L
+        for (i in 0 until 30) {
+            t0 = player.currentPosition
+            if (t0 > 0) break
+            kotlinx.coroutines.delay(1000)
+        }
+        val dur = player.duration
+        println("[selftest-mpv] duration=" + dur + " ms，playback-time=" + t0 + " ms")
+        if (dur <= 0L || t0 <= 0L) {
+            println("[selftest-mpv] FAIL duration/playback-time 无效")
+            player.release()
+            return@runBlocking 4
+        }
+
+        kotlinx.coroutines.delay(1500)
+        val t1 = player.currentPosition
+        println("[selftest-mpv] 1.5s 后 playback-time=" + t1 + " ms")
+        if (t1 <= t0) {
+            println("[selftest-mpv] FAIL playback-time 未前进")
+            player.release()
+            return@runBlocking 5
+        }
+
+        // 暂停/恢复走的是事件循环的 property-change 路径
+        player.pause()
+        kotlinx.coroutines.delay(800)
+        val paused = !player.isPlaying
+        player.start()
+        kotlinx.coroutines.delay(800)
+        val resumed = player.isPlaying
+        println("[selftest-mpv] pause=" + paused + " resume=" + resumed)
+
+        player.seekTo(dur / 2)
+        kotlinx.coroutines.delay(800)
+        println("[selftest-mpv] seek 到中点后 playback-time=" + player.currentPosition + " ms")
+
+        player.release()
+        if (!paused || !resumed) {
+            println("[selftest-mpv] FAIL 暂停/恢复状态机异常")
+            return@runBlocking 6
+        }
+        println("[selftest-mpv] PASS")
+        0
+    }
+
+    /** 自动找一个真实可播的剧集地址：ffzy 首个分类 → 第 1 条 → 详情 → 首集。 */
+    private suspend fun firstPlayableUrl(dataDir: File): String? {
+        val repo = DesktopConfigRepository(dataDir)
+        val client = DesktopSourceClient()
+        val sites = repo.load(useCache = true).getOrNull() ?: return null
+        val site = sites.firstOrNull { it.key == "ffzy" && client.supports(it) }
+            ?: sites.firstOrNull { client.supports(it) } ?: return null
+        val sorts = when (val s = client.sorts(site)) {
+            is DesktopSourceClient.Outcome.Ok -> s.value ?: return null
+            is DesktopSourceClient.Outcome.Err -> return null
+        }
+        val first = sorts.classes?.sortList?.firstOrNull() ?: return null
+        val list = when (val l = client.category(site, first.id.orEmpty(), 1)) {
+            is DesktopSourceClient.Outcome.Ok -> l.value?.movie?.videoList.orEmpty()
+            is DesktopSourceClient.Outcome.Err -> return null
+        }
+        val video = list.firstOrNull() ?: return null
+        val detail = when (val d = client.detail(site, video.id.orEmpty())) {
+            is DesktopSourceClient.Outcome.Ok -> d.value ?: return null
+            is DesktopSourceClient.Outcome.Err -> return null
+        }
+        return detail.episodeLines().firstOrNull()?.second?.firstOrNull()?.second?.takeIf { it.isNotEmpty() }
     }
 }

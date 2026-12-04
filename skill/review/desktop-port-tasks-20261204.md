@@ -647,3 +647,45 @@ app 侧改为委托调用，**行为不变**，桌面端零复制复用同一份
 1. libmpv 实机验证（本机无 libmpv，仅编译过）；或把 `DesktopPipWindow` + `MpvKernelPlayer` 接进详情页。
 2. `:desktop` 加 `desktop/src/test` 跑 `DesktopSelfTest`（需接受它依赖外网，或改成录制样本）。
 3. 可选下沉继续：`SettingsPage`（UpdateManager/PermissionHelper 端口化）、`ConfigManagePage`、`RecordsPage`。
+
+---
+
+## 十二、2026-12-04 libmpv 实机验证通过（JNA 映射修好 3 处）
+
+### 结论
+
+`MpvKernelPlayer` + libmpv（shinchiro winbuild 20261204，libmpv-2.dll 123 MB 静态自包含）
+**无头全链路 PASS**：dll 加载 → init → loadfile → PREPARED → 视频尺寸 → 时长 →
+playback-time 前进 → 暂停/恢复（事件循环 property-change 路径）→ seek 中点 → release。
+gradle 运行与**打包产物 exe** 都通过（exe 里 dll 放 AVBox.exe 同目录即可，LoadLibrary 自动搜索）。
+
+### 修掉的 3 个真实 bug（原代码从没真跑过）
+
+1. **`onEndFile` 偏移错**：`event.getInt(16)` 读的是 mpv_event 的 data 指针字段；
+   要先 `event.getPointer(16)` 取 `mpv_event_end_file*`，再 `getInt(0)` 读 reason。
+2. **property 结构体指针没解引用**：`mpv_event_property.name` 是 `const char*`，
+   必须 `prop.getPointer(0).getString(0)`；直接 `prop.getString(0)` 读到的是指针字节本身（乱码）。
+   这是「pause 永远检测不到」的根因。
+3. **property.data 是 `char**`**：官方注释「like the pointer argument passed to mpv_get_property()」，
+   字符串在 `*data` → `prop.getPointer(16).getPointer(0).getString(0)`。
+   （`mpv_get_property_string` 的返回值本身就是 `char*`，所以那条路径一直是对的，容易误判。）
+
+### 新增
+
+- `MpvKernelPlayer.extraOptions`（初始化前注入的 mpv 选项），自检用它设 `vo=null/ao=null` 无头验证。
+- `Native.load` 依次尝试 `mpv` / `libmpv-2`（官方 dev 包文件名，LoadLibrary 会搜 exe 目录）。
+- `AVBox --selftest-mpv [url] [--mpv-dir <dll目录>]`：无头播放自检；不给 url 自动从 ffzy 取真实剧集地址
+  （但 ffzy CDN 对本机出口 IP 区域封锁，`The region has been denied`，需外部 url 兜底）。
+- 调试开关：环境变量 `AVBOX_MPV_DEBUG=1` 时打印 property 事件与内存 dump。
+
+### 部署方式（打包产物）
+
+把 `libmpv-2.dll` 拷到 `AVBox.exe` 同目录（或系统 PATH）。未放入时 player 安全空转，
+行为与之前一致（详情页「复制地址/系统浏览器」）。dll 源：
+`shinchiro/mpv-winbuild-cmake` releases 的 `mpv-dev-x86_64-*.7z`（解压用 7zr.exe，py7zr 不支持 BCJ2）。
+
+### 仍未做
+
+- **GUI 画面嵌入**：`--wid` 嵌 Compose Desktop 窗口（拿 AWT hwnd）尚未实现，
+  验证受限于本机抓屏全黑；数据/事件/状态机已全部验证，嵌入属于「接线」工作。
+- ffzy 剧集流本机区域封锁，实际观看需用户网络环境允许。

@@ -46,6 +46,9 @@ class MpvKernelPlayer : KernelPlayerBase() {
     @Volatile
     private var windowHandle: Long = 0
 
+    /** 初始化前的额外 mpv 选项（如 vo=null / ao=null 的无头验证）；在 mpv_initialize 前应用。 */
+    var extraOptions: Map<String, String> = emptyMap()
+
     /** 宿主窗口句柄（Compose Desktop 的 Window.handle 已是平台句柄数值）。 */
     fun setWindowHandle(handle: Long) {
         windowHandle = handle
@@ -66,6 +69,7 @@ class MpvKernelPlayer : KernelPlayerBase() {
         lib.mpv_set_option_string(h, "osc", "no")
         lib.mpv_set_option_string(h, "ytdl", "no")
         lib.mpv_set_option_string(h, "terminal", "no")
+        extraOptions.forEach { (name, value) -> lib.mpv_set_option_string(h, name, value) }
         if (windowHandle != 0L) lib.mpv_set_option_string(h, "wid", windowHandle.toString())
         if (lib.mpv_initialize(h) != 0) {
             AppLog.e("mpv_initialize failed")
@@ -230,8 +234,10 @@ class MpvKernelPlayer : KernelPlayerBase() {
     }
 
     private fun onEndFile(event: Pointer) {
-        // mpv_event_end_file { int reason; int error; }
-        val reason = event.getInt(8 + 8) // reply_userdata(8) 之后 data 指针指向的结构体
+        // mpv_event { int event_id; int error; uint64 reply_userdata; void *data; }
+        // → data 在偏移 16，指向 mpv_event_end_file { int reason; int error; ... }
+        val data = event.getPointer(16) ?: return
+        val reason = data.getInt(0)
         when (reason) {
             END_FILE_REASON_EOF -> {
                 setStateUnlessError(PlayState.COMPLETED)
@@ -246,28 +252,38 @@ class MpvKernelPlayer : KernelPlayerBase() {
     }
 
     private fun onPropertyChange(event: Pointer) {
-        // mpv_event.data → mpv_event_property { char* name; mpv_format format; void* data; }
-        val data = event.getPointer(16) ?: return
-        val name = data.getString(0)
+        // mpv_event.data → mpv_event_property { const char* name; mpv_format format; void* data; }
+        // 结构体字段本身是指针：先 getPointer 解引用，再 getString 读内容
+        val prop = event.getPointer(16) ?: return
+        val name = prop.getPointer(0)?.getString(0) ?: return
+        val format = prop.getInt(8)
+        // STRING 格式：data 是 char**（与 mpv_get_property 的出参同类），字符串在 *data
+        val raw = prop.getPointer(16)?.getPointer(0)?.getString(0)
+        if (System.getenv("AVBOX_MPV_DEBUG") != null) {
+            println(
+                "[mpv-debug] property change: name=" + name + " fmt=" + format + " raw=" + raw
+                    + " evHex=" + hex(event.getByteArray(0, 32))
+                    + " propHex=" + hex(prop.getByteArray(0, 24)),
+            )
+        }
         when (name) {
             "pause" -> {
-                val paused = data.getPointer(16)?.getString(0) == "yes"
+                val paused = raw == "yes"
                 setStateUnlessError(if (paused) PlayState.PAUSED else PlayState.PLAYING)
                 playerEventListener?.onKernelPlayStateChanged()
             }
             "idle-active" -> {
-                val idle = data.getPointer(16)?.getString(0) == "yes"
+                val idle = raw == "yes"
                 if (idle && _state.value != PlayState.IDLE) {
                     _state.value = PlayState.IDLE
                     playerEventListener?.onKernelPlayStateChanged()
                 }
             }
             "duration" -> {
-                durationValue = (data.getPointer(16)?.getString(0)?.toDoubleOrNull() ?: 0.0)
-                    .let { (it * 1000).toLong() }
+                durationValue = (raw?.toDoubleOrNull() ?: 0.0).let { (it * 1000).toLong() }
             }
             "cache-buffering-state" -> {
-                val pct = data.getPointer(16)?.getString(0)?.toDoubleOrNull()?.toInt() ?: 0
+                val pct = raw?.toDoubleOrNull()?.toInt() ?: 0
                 if (pct in 1..99) {
                     if (_state.value == PlayState.PLAYING) {
                         _state.value = PlayState.BUFFERING
@@ -284,6 +300,9 @@ class MpvKernelPlayer : KernelPlayerBase() {
     private fun setStateUnlessError(target: PlayState) {
         if (_state.value != PlayState.ERROR) _state.value = target
     }
+
+    private fun hex(bytes: ByteArray): String =
+        bytes.joinToString(" ") { "%02x".format(it) }
 
     private fun doubleProperty(name: String): Double? {
         val lib = MPV.lib ?: return null
@@ -340,9 +359,13 @@ interface CLibMpv : Library {
 
     /** 独立持有引用，避免 Native 库被 GC 回收。 */
     object Holder {
-        val lib: CLibMpv? = runCatching {
-            Native.load("mpv", CLibMpv::class.java)
-        }.getOrNull()
+        val lib: CLibMpv? = load()
+
+        /** 依次尝试 `mpv`（=mpv.dll）与 `libmpv-2`（官方 dev 包的文件名）。 */
+        private fun load(): CLibMpv? =
+            listOf("mpv", "libmpv-2").firstNotNullOfOrNull { name ->
+                runCatching { Native.load(name, CLibMpv::class.java) }.getOrNull()
+            }
     }
 }
 

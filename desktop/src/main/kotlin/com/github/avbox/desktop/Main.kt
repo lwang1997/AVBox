@@ -93,6 +93,24 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // libmpv 播放内核自检：AVBox --selftest-mpv [url] [--mpv-dir <dll目录>]
+    if (args.contains("--selftest-mpv")) {
+        val rest = args.dropWhile { it != "--selftest-mpv" }.drop(1)
+        var url: String? = null
+        var mpvDir: String? = null
+        var i = 0
+        while (i < rest.size) {
+            when {
+                rest[i] == "--mpv-dir" -> { mpvDir = rest.getOrNull(i + 1); i += 2 }
+                rest[i].startsWith("-") -> i++
+                else -> { url = rest[i]; i++ }
+            }
+        }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runMpv(dataDir, mpvDir, url)
+        println("[selftest-mpv] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     application {
         val geometry = DesktopWindowStateStore.load()
         val windowState = rememberWindowState(
