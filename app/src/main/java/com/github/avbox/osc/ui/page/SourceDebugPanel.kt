@@ -53,6 +53,8 @@ import com.github.avbox.osc.ui.components.SegmentOption
 import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
 import com.github.avbox.osc.ui.components.SettingsGroup
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private const val PREVIEW_LIMIT = 200 * 1024
 
@@ -83,28 +85,28 @@ fun SourceDebugPanel(
 
     val actionNames = listOf("LOAD", "HOME", "HOME_VIDEO", "CATEGORY", "SEARCH", "DETAIL", "PLAY", "ACTION")
     val actionLabels = listOf(
-        stringResource(R.string.debug_action_load),
-        stringResource(R.string.debug_action_home),
-        stringResource(R.string.debug_action_home_video),
-        stringResource(R.string.debug_action_category),
-        stringResource(R.string.debug_action_search),
-        stringResource(R.string.debug_action_detail),
-        stringResource(R.string.debug_action_play),
-        stringResource(R.string.debug_action_action),
+        stringResource(Res.string.debug_action_load),
+        stringResource(Res.string.debug_action_home),
+        stringResource(Res.string.debug_action_home_video),
+        stringResource(Res.string.debug_action_category),
+        stringResource(Res.string.debug_action_search),
+        stringResource(Res.string.debug_action_detail),
+        stringResource(Res.string.debug_action_play),
+        stringResource(Res.string.debug_action_action),
     )
     val tabLabels = listOf(
-        stringResource(R.string.debug_tab_raw),
-        stringResource(R.string.debug_tab_parsed),
-        stringResource(R.string.debug_tab_log),
-        stringResource(R.string.debug_tab_steps),
+        stringResource(Res.string.debug_tab_raw),
+        stringResource(Res.string.debug_tab_parsed),
+        stringResource(Res.string.debug_tab_log),
+        stringResource(Res.string.debug_tab_steps),
     )
     // 临时源置顶，避免订阅多时沉在下拉底部难以选中。
-    val sourceLabels = listOf(stringResource(R.string.debug_temp_source)) + state.sourceNames
+    val sourceLabels = listOf(stringResource(Res.string.debug_temp_source)) + state.sourceNames
     val selectedLabel = sourceLabels.getOrNull(state.selectedIndex).orEmpty()
     val isTemp = state.selectedIndex == 0
-    val kindJs = stringResource(R.string.debug_temp_kind_js)
-    val kindPy = stringResource(R.string.debug_temp_kind_py)
-    val kindJar = stringResource(R.string.debug_temp_kind_jar)
+    val kindJs = stringResource(Res.string.debug_temp_kind_js)
+    val kindPy = stringResource(Res.string.debug_temp_kind_py)
+    val kindJar = stringResource(Res.string.debug_temp_kind_jar)
 
     Column(
         modifier = Modifier
@@ -115,7 +117,7 @@ fun SourceDebugPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         // ---------- 选源 ----------
-        SettingsGroup(title = stringResource(R.string.debug_section_source)) {
+        SettingsGroup(title = stringResource(Res.string.debug_section_source)) {
             SettingsCard(position = SettingsCardPosition.SINGLE) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
@@ -124,7 +126,7 @@ fun SourceDebugPanel(
                             modifier = Modifier.fillMaxWidth(),
                         ) {
                             Text(
-                                text = selectedLabel.ifBlank { stringResource(R.string.debug_source) },
+                                text = selectedLabel.ifBlank { stringResource(Res.string.debug_source) },
                                 modifier = Modifier.weight(1f),
                             )
                             Icon(Icons.Filled.ArrowDropDown, contentDescription = null)
@@ -143,21 +145,21 @@ fun SourceDebugPanel(
                     }
                     // 独立入口：订阅很多时也不用去下拉里找临时源。
                     TextButton(onClick = { vm.select(0); sourceExpanded = false }) {
-                        Text(stringResource(R.string.debug_temp_open))
+                        Text(stringResource(Res.string.debug_temp_open))
                     }
                     TextButton(onClick = { vm.reloadSources(); temp = DebugTempValues() }) {
-                        Text(stringResource(R.string.debug_reload_sources))
+                        Text(stringResource(Res.string.debug_reload_sources))
                     }
                 }
             }
         }
 
         if (isTemp) {
-            SettingsGroup(title = stringResource(R.string.debug_temp_hint)) {
+            SettingsGroup(title = stringResource(Res.string.debug_temp_hint)) {
                 SettingsCard(position = SettingsCardPosition.SINGLE) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = stringResource(R.string.debug_temp_type),
+                            text = stringResource(Res.string.debug_temp_type),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -184,7 +186,7 @@ fun SourceDebugPanel(
                                 onClick = { filePicker.launch(arrayOf("*/*")) },
                                 modifier = Modifier.weight(1f),
                             ) {
-                                Text(stringResource(R.string.debug_temp_pick_file))
+                                Text(stringResource(Res.string.debug_temp_pick_file))
                             }
                             if (temp.kind != "JAR") {
                                 OutlinedButton(
@@ -209,13 +211,13 @@ fun SourceDebugPanel(
                             }
                         }
                         Text(
-                            text = stringResource(R.string.debug_temp_file_tip),
+                            text = stringResource(Res.string.debug_temp_file_tip),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         if (temp.importedLabel.isNotBlank()) {
                             Text(
-                                text = stringResource(R.string.debug_temp_imported, temp.importedLabel),
+                                text = stringResource(Res.string.debug_temp_imported, temp.importedLabel),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.primary,
                             )
@@ -224,7 +226,7 @@ fun SourceDebugPanel(
                             OutlinedTextField(
                                 value = temp.code,
                                 onValueChange = { temp = temp.copy(code = it) },
-                                label = { Text(stringResource(R.string.debug_temp_code)) },
+                                label = { Text(stringResource(Res.string.debug_temp_code)) },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .heightIn(min = 160.dp, max = 320.dp),
@@ -233,9 +235,9 @@ fun SourceDebugPanel(
                         }
 
                         val apiHint = when (temp.kind) {
-                            "PY" -> stringResource(R.string.debug_temp_hint_py)
-                            "JAR" -> stringResource(R.string.debug_temp_hint_jar)
-                            else -> stringResource(R.string.debug_temp_hint_js)
+                            "PY" -> stringResource(Res.string.debug_temp_hint_py)
+                            "JAR" -> stringResource(Res.string.debug_temp_hint_jar)
+                            else -> stringResource(Res.string.debug_temp_hint_js)
                         }
                         TextButton(onClick = { advanced = !advanced }) {
                             Text(
@@ -245,23 +247,23 @@ fun SourceDebugPanel(
                             )
                         }
                         if (advanced) {
-                            DebugField(stringResource(R.string.debug_field_api), temp.api, apiHint) {
+                            DebugField(stringResource(Res.string.debug_field_api), temp.api, apiHint) {
                                 temp = temp.copy(api = it)
                             }
                             if (temp.kind == "JAR") {
-                                DebugField(stringResource(R.string.debug_field_jar), temp.jar) {
+                                DebugField(stringResource(Res.string.debug_field_jar), temp.jar) {
                                     temp = temp.copy(jar = it)
                                 }
                             }
-                            DebugField(stringResource(R.string.debug_field_ext), temp.ext) {
+                            DebugField(stringResource(Res.string.debug_field_ext), temp.ext) {
                                 temp = temp.copy(ext = it)
                             }
-                            DebugField(stringResource(R.string.debug_field_config_url), temp.configUrl) {
+                            DebugField(stringResource(Res.string.debug_field_config_url), temp.configUrl) {
                                 temp = temp.copy(configUrl = it)
                             }
                         }
                         Button(onClick = { vm.applyTemp(context, temp) }, modifier = Modifier.fillMaxWidth()) {
-                            Text(stringResource(R.string.debug_apply_temp))
+                            Text(stringResource(Res.string.debug_apply_temp))
                         }
                     }
                 }
@@ -271,19 +273,19 @@ fun SourceDebugPanel(
         // ---------- 配置展示 ----------
         val cfg = state.config
         if (cfg != null) {
-            SettingsGroup(title = stringResource(R.string.debug_section_config)) {
+            SettingsGroup(title = stringResource(Res.string.debug_section_config)) {
                 SettingsCard(position = SettingsCardPosition.SINGLE) {
                     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                        DebugInfo(stringResource(R.string.debug_engine), cfg.engine)
-                        DebugInfo(stringResource(R.string.debug_timeout), "${cfg.timeoutSeconds}s")
-                        DebugInfo(stringResource(R.string.debug_field_api), cfg.fixedApi)
-                        DebugInfo(stringResource(R.string.debug_field_ext), cfg.fixedExt)
-                        DebugInfo(stringResource(R.string.debug_field_jar), cfg.fixedJar)
+                        DebugInfo(stringResource(Res.string.debug_engine), cfg.engine)
+                        DebugInfo(stringResource(Res.string.debug_timeout), "${cfg.timeoutSeconds}s")
+                        DebugInfo(stringResource(Res.string.debug_field_api), cfg.fixedApi)
+                        DebugInfo(stringResource(Res.string.debug_field_ext), cfg.fixedExt)
+                        DebugInfo(stringResource(Res.string.debug_field_jar), cfg.fixedJar)
                         if (cfg.rawApi != cfg.fixedApi || cfg.rawExt != cfg.fixedExt || cfg.rawJar != cfg.fixedJar) {
-                            DebugInfo(stringResource(R.string.debug_raw_config), "${cfg.rawApi} | ${cfg.rawExt} | ${cfg.rawJar}")
+                            DebugInfo(stringResource(Res.string.debug_raw_config), "${cfg.rawApi} | ${cfg.rawExt} | ${cfg.rawJar}")
                         }
                         DebugInfo(
-                            stringResource(R.string.debug_drpy_query),
+                            stringResource(Res.string.debug_drpy_query),
                             stringResource(
                                 if (cfg.drpyQueryProtected) R.string.debug_drpy_yes else R.string.debug_drpy_no,
                             ),
@@ -294,7 +296,7 @@ fun SourceDebugPanel(
         }
 
         // ---------- 动作与参数 ----------
-        SettingsGroup(title = stringResource(R.string.debug_section_action)) {
+        SettingsGroup(title = stringResource(Res.string.debug_section_action)) {
             SettingsCard(position = SettingsCardPosition.SINGLE) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box {
@@ -324,38 +326,38 @@ fun SourceDebugPanel(
                         }
                     }
 
-                    DebugField(stringResource(R.string.debug_timeout), form.timeoutText) {
+                    DebugField(stringResource(Res.string.debug_timeout), form.timeoutText) {
                         form = form.copy(timeoutText = it)
                     }
                     when (form.actionName) {
-                        "HOME", "CATEGORY" -> DebugCheck(stringResource(R.string.debug_field_filter), form.filter) {
+                        "HOME", "CATEGORY" -> DebugCheck(stringResource(Res.string.debug_field_filter), form.filter) {
                             form = form.copy(filter = it)
                         }
                     }
                     if (form.actionName == "CATEGORY") {
-                        DebugField(stringResource(R.string.debug_field_tid), form.tid) { form = form.copy(tid = it) }
-                        DebugField(stringResource(R.string.debug_field_pg), form.pg) { form = form.copy(pg = it) }
-                        DebugField(stringResource(R.string.debug_field_extend), form.extend) { form = form.copy(extend = it) }
+                        DebugField(stringResource(Res.string.debug_field_tid), form.tid) { form = form.copy(tid = it) }
+                        DebugField(stringResource(Res.string.debug_field_pg), form.pg) { form = form.copy(pg = it) }
+                        DebugField(stringResource(Res.string.debug_field_extend), form.extend) { form = form.copy(extend = it) }
                     }
                     if (form.actionName == "SEARCH") {
-                        DebugField(stringResource(R.string.debug_field_key), form.key) { form = form.copy(key = it) }
-                        DebugCheck(stringResource(R.string.debug_field_quick), form.quick) {
+                        DebugField(stringResource(Res.string.debug_field_key), form.key) { form = form.copy(key = it) }
+                        DebugCheck(stringResource(Res.string.debug_field_quick), form.quick) {
                             form = form.copy(quick = it)
                         }
-                        DebugField(stringResource(R.string.debug_field_pg), form.pg) { form = form.copy(pg = it) }
+                        DebugField(stringResource(Res.string.debug_field_pg), form.pg) { form = form.copy(pg = it) }
                     }
                     if (form.actionName == "DETAIL") {
-                        DebugField(stringResource(R.string.debug_field_ids), form.ids) { form = form.copy(ids = it) }
+                        DebugField(stringResource(Res.string.debug_field_ids), form.ids) { form = form.copy(ids = it) }
                     }
                     if (form.actionName == "PLAY") {
-                        DebugField(stringResource(R.string.debug_field_flag), form.flag) { form = form.copy(flag = it) }
-                        DebugField(stringResource(R.string.debug_field_id), form.id) { form = form.copy(id = it) }
-                        DebugField(stringResource(R.string.debug_field_vip_flags), form.vipFlags) {
+                        DebugField(stringResource(Res.string.debug_field_flag), form.flag) { form = form.copy(flag = it) }
+                        DebugField(stringResource(Res.string.debug_field_id), form.id) { form = form.copy(id = it) }
+                        DebugField(stringResource(Res.string.debug_field_vip_flags), form.vipFlags) {
                             form = form.copy(vipFlags = it)
                         }
                     }
                     if (form.actionName == "ACTION") {
-                        DebugField(stringResource(R.string.debug_field_action_arg), form.actionArg) {
+                        DebugField(stringResource(Res.string.debug_field_action_arg), form.actionArg) {
                             form = form.copy(actionArg = it)
                         }
                     }
@@ -366,11 +368,11 @@ fun SourceDebugPanel(
                             enabled = !state.running && state.selectedIndex >= 0,
                             modifier = Modifier.weight(1f),
                         ) {
-                            Text(stringResource(R.string.debug_run))
+                            Text(stringResource(Res.string.debug_run))
                         }
                         if (state.running) {
                             OutlinedButton(onClick = { vm.cancel() }, modifier = Modifier.weight(1f)) {
-                                Text(stringResource(R.string.debug_cancel))
+                                Text(stringResource(Res.string.debug_cancel))
                             }
                         }
                     }
@@ -380,18 +382,18 @@ fun SourceDebugPanel(
 
         // ---------- 结果 ----------
         val result = state.current
-        SettingsGroup(title = stringResource(R.string.debug_section_result)) {
+        SettingsGroup(title = stringResource(Res.string.debug_section_result)) {
             SettingsCard(position = SettingsCardPosition.SINGLE) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     if (result == null) {
                         Text(
-                            text = stringResource(R.string.debug_empty_result),
+                            text = stringResource(Res.string.debug_empty_result),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     } else {
                         DebugInfo(
-                            stringResource(R.string.debug_status),
+                            stringResource(Res.string.debug_status),
                             stringResource(if (result.ok) R.string.debug_status_ok else R.string.debug_status_fail) +
                                 " · " + result.engine + " · " +
                                 result.steps.sumOf { it.elapsedMs } + "ms",
@@ -420,7 +422,7 @@ fun SourceDebugPanel(
                             else -> result.steps.joinToString("\n") { "${it.name} ${it.elapsedMs}ms ${it.detail}" }
                         }
                         val preview = if (full.length > PREVIEW_LIMIT) {
-                            full.take(PREVIEW_LIMIT) + "\n" + stringResource(R.string.debug_truncated)
+                            full.take(PREVIEW_LIMIT) + "\n" + stringResource(Res.string.debug_truncated)
                         } else {
                             full
                         }
@@ -431,7 +433,7 @@ fun SourceDebugPanel(
                                 .verticalScroll(rememberScrollState()),
                         ) {
                             Text(
-                                text = preview.ifBlank { stringResource(R.string.debug_empty_result) },
+                                text = preview.ifBlank { stringResource(Res.string.debug_empty_result) },
                                 style = MaterialTheme.typography.bodySmall.copy(
                                     fontFamily = FontFamily.Monospace,
                                     fontSize = 12.sp,
@@ -440,13 +442,13 @@ fun SourceDebugPanel(
                         }
                         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             TextButton(onClick = { vm.copyRaw(context) }) {
-                                Text(stringResource(R.string.debug_copy_raw))
+                                Text(stringResource(Res.string.debug_copy_raw))
                             }
                             TextButton(onClick = { vm.exportReport(context) }) {
-                                Text(stringResource(R.string.debug_export))
+                                Text(stringResource(Res.string.debug_export))
                             }
                             TextButton(onClick = { LogViewActivity.start(context) }) {
-                                Text(stringResource(R.string.debug_open_log))
+                                Text(stringResource(Res.string.debug_open_log))
                             }
                         }
                     }

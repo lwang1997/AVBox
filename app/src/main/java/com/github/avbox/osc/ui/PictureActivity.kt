@@ -87,6 +87,8 @@ import com.github.avbox.osc.ui.theme.AVBoxTheme
 import com.github.avbox.osc.ui.theme.enableTransparentEdgeToEdge
 import kotlinx.coroutines.launch
 import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.stringResource
+import com.github.avbox.ui.resources.*
 
 /** pics:// 漫画阅读页：条漫连续滚动 / 左右翻页 + 缩放 + 章节切换 + 进度记忆。 */
 class PictureActivity : BaseActivity() {
@@ -251,7 +253,7 @@ private fun PictureReaderScreen(vm: PictureViewModel, onClose: () -> Unit) {
             sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
         ) {
             Text(
-                text = stringResource(R.string.picture_reader_chapters),
+                text = stringResource(Res.string.picture_reader_chapters),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp),
             )
@@ -433,7 +435,7 @@ private fun ReaderTopBar(
         IconButton(onClick = onClose) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                contentDescription = stringResource(R.string.common_back),
+                contentDescription = stringResource(Res.string.common_back),
                 tint = Color.White,
             )
         }
@@ -474,7 +476,7 @@ private fun ReaderTopBar(
         IconButton(onClick = onOpenChapters) {
             Icon(
                 imageVector = Icons.AutoMirrored.Filled.List,
-                contentDescription = stringResource(R.string.picture_reader_chapters),
+                contentDescription = stringResource(Res.string.picture_reader_chapters),
                 tint = Color.White,
             )
         }
@@ -534,7 +536,7 @@ private fun ReaderBottomBar(
                     disabledContentColor = Color.White.copy(alpha = 0.3f),
                 ),
             ) {
-                Text(stringResource(R.string.picture_reader_prev_chapter))
+                Text(stringResource(Res.string.picture_reader_prev_chapter))
             }
             Text(
                 text = state.chapterName,
@@ -553,7 +555,7 @@ private fun ReaderBottomBar(
                     disabledContentColor = Color.White.copy(alpha = 0.3f),
                 ),
             ) {
-                Text(stringResource(R.string.picture_reader_next_chapter))
+                Text(stringResource(Res.string.picture_reader_next_chapter))
             }
         }
     }
@@ -566,13 +568,13 @@ private fun ReaderError(onRetry: () -> Unit, modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Text(
-            text = stringResource(R.string.picture_reader_failed),
+            text = stringResource(Res.string.picture_reader_failed),
             color = Color.White,
             style = MaterialTheme.typography.bodyMedium,
             textAlign = TextAlign.Center,
         )
         TextButton(onClick = onRetry) {
-            Text(text = stringResource(R.string.common_retry), color = Color.White)
+            Text(text = stringResource(Res.string.common_retry), color = Color.White)
         }
     }
 }

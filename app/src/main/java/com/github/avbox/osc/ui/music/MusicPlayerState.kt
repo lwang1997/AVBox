@@ -4,15 +4,17 @@ import androidx.annotation.StringRes
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.github.avbox.osc.R
+import com.github.avbox.ui.resources.*
 import com.github.avbox.osc.player.state.CastSheetState
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.ui.player.PlayerTipState
+import com.github.avbox.osc.R
+import org.jetbrains.compose.resources.StringResource
 
-enum class MusicPlayMode(@StringRes val labelRes: Int) {
-    SINGLE(R.string.music_mode_single),
-    LIST(R.string.music_mode_list),
-    ORDER(R.string.music_mode_order);
+enum class MusicPlayMode(val labelRes: StringResource) {
+    SINGLE(Res.string.music_mode_single),
+    LIST(Res.string.music_mode_list),
+    ORDER(Res.string.music_mode_order);
 
     fun toggled(): MusicPlayMode = when (this) {
         SINGLE -> LIST

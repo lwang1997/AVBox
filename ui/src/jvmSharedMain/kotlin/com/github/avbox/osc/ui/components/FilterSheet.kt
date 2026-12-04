@@ -18,11 +18,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.ui.theme.filterChipColors
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -34,7 +34,7 @@ fun FilterSheet(
     var selection by remember(sort.id) { mutableStateOf(sort.filterSelect.toMap()) }
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.filter_title, sort.name ?: ""),
+        title = stringResource(Res.string.filter_title, sort.name ?: ""),
     ) {
         val dismissAnimated = LocalSheetDismiss.current
         var accepted by remember { mutableStateOf(false) }
@@ -81,14 +81,14 @@ fun FilterSheet(
                         onConfirm(emptyMap())
                         dismissAnimated()
                     }
-                }) { Text(stringResource(R.string.filter_clear)) }
+                }) { Text(stringResource(Res.string.filter_clear)) }
                 TextButton(onClick = {
                     if (!accepted) {
                         accepted = true
                         onConfirm(selection)
                         dismissAnimated()
                     }
-                }) { Text(stringResource(R.string.common_confirm)) }
+                }) { Text(stringResource(Res.string.common_confirm)) }
             }
         }
     }

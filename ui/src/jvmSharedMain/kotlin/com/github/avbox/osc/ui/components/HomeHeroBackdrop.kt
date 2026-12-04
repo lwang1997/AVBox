@@ -1,6 +1,5 @@
 package com.github.avbox.osc.ui.components
 
-import android.os.Build
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -14,8 +13,9 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.dp
+import com.github.avbox.osc.ui.platform.screenHeightDp
+import com.github.avbox.osc.ui.platform.isPlatformGlassSupported
 
 private const val HOME_HERO_BACKDROP_SCALE = 1.3f
 
@@ -30,16 +30,16 @@ private val HomeHeroBackdropRevealStops = arrayOf(
     1f to 0.84f,
 )
 
-internal val homeHeroBackdropSupported: Boolean
-    get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+val homeHeroBackdropSupported: Boolean
+    get() = isPlatformGlassSupported()
 
 @Composable
-internal fun HomeHeroBackdrop(
+fun HomeHeroBackdrop(
     pic: String,
     scrimColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    val screenHeightDp = LocalConfiguration.current.screenHeightDp
+    val screenHeightDp = screenHeightDp()
     val heroFraction = heroSpotlightHeight(screenHeightDp).value / screenHeightDp
     val scrimStops = remember(heroFraction) {
         arrayOf(0f to HOME_HERO_BACKDROP_TOP_SCRIM) +

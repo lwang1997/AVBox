@@ -27,6 +27,8 @@ import com.github.avbox.osc.ui.components.SettingsOptionMenuRow
 import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.SettingsTestButton
 import com.github.avbox.osc.ui.components.SettingsTextFieldRow
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private val SectionSpacing = 28.dp
 
@@ -54,11 +56,11 @@ fun ConfigTmdbScreen(
         SettingsGroup(title = null) {
             SettingsCard(SettingsCardPosition.FIRST) {
                 SettingsSwitchRow(
-                    title = stringResource(R.string.tmdb_enable),
+                    title = stringResource(Res.string.tmdb_enable),
                     leadingIconRes = if (state.enabled) {
-                        R.drawable.ic_config_tmdb_on
+                        Res.drawable.ic_config_tmdb_on
                     } else {
-                        R.drawable.ic_config_tmdb_off
+                        Res.drawable.ic_config_tmdb_off
                     },
                     checked = state.enabled,
                     onCheckedChange = actions.setEnabled,
@@ -66,11 +68,11 @@ fun ConfigTmdbScreen(
             }
             SettingsCard(SettingsCardPosition.MIDDLE) {
                 SettingsSwitchRow(
-                    title = stringResource(R.string.tmdb_logo_enabled),
+                    title = stringResource(Res.string.tmdb_logo_enabled),
                     leadingIconRes = if (state.logoEnabled) {
-                        R.drawable.ic_config_tmdb_on
+                        Res.drawable.ic_config_tmdb_on
                     } else {
-                        R.drawable.ic_config_tmdb_off
+                        Res.drawable.ic_config_tmdb_off
                     },
                     checked = state.logoEnabled,
                     onCheckedChange = actions.setLogoEnabled,
@@ -78,8 +80,8 @@ fun ConfigTmdbScreen(
             }
             SettingsCard(SettingsCardPosition.MIDDLE) {
                 SettingsOptionMenuRow(
-                    title = stringResource(R.string.tmdb_poster_style),
-                    leadingIconRes = R.drawable.ic_config_poster_style,
+                    title = stringResource(Res.string.tmdb_poster_style),
+                    leadingIconRes = Res.drawable.ic_config_poster_style,
                     valueText = stringResource(state.posterStyle.labelRes()),
                     options = TmdbPosterStyle.entries.map { stringResource(it.labelRes()) },
                     selectedIndex = state.posterStyle.ordinal,
@@ -88,8 +90,8 @@ fun ConfigTmdbScreen(
             }
             SettingsCard(SettingsCardPosition.LAST) {
                 SettingsOptionMenuRow(
-                    title = stringResource(R.string.tmdb_image_quality),
-                    leadingIconRes = R.drawable.ic_config_image_quality,
+                    title = stringResource(Res.string.tmdb_image_quality),
+                    leadingIconRes = Res.drawable.ic_config_image_quality,
                     valueText = stringResource(state.imageQuality.labelRes()),
                     options = TmdbImageQuality.entries.map { stringResource(it.labelRes()) },
                     selectedIndex = state.imageQuality.ordinal,
@@ -100,7 +102,7 @@ fun ConfigTmdbScreen(
         SettingsGroup(title = null) {
             SettingsCard(SettingsCardPosition.FIRST) {
                 TmdbTextField(
-                    label = stringResource(R.string.tmdb_api_key),
+                    label = stringResource(Res.string.tmdb_api_key),
                     value = state.apiKey,
                     onValueChange = actions.setApiKey,
                     masked = true,
@@ -109,12 +111,12 @@ fun ConfigTmdbScreen(
             }
             SettingsCard(SettingsCardPosition.MIDDLE) {
                 TmdbTextField(
-                    label = stringResource(R.string.tmdb_api_base),
+                    label = stringResource(Res.string.tmdb_api_base),
                     value = state.apiBase,
                     onValueChange = actions.setApiBase,
-                    placeholder = stringResource(R.string.tmdb_field_optional),
+                    placeholder = stringResource(Res.string.tmdb_field_optional),
                     errorText = if (state.apiBaseError) {
-                        stringResource(R.string.tmdb_api_base_invalid)
+                        stringResource(Res.string.tmdb_api_base_invalid)
                     } else {
                         null
                     },
@@ -123,12 +125,12 @@ fun ConfigTmdbScreen(
             }
             SettingsCard(SettingsCardPosition.MIDDLE) {
                 TmdbTextField(
-                    label = stringResource(R.string.tmdb_image_base),
+                    label = stringResource(Res.string.tmdb_image_base),
                     value = state.imageBase,
                     onValueChange = actions.setImageBase,
-                    placeholder = stringResource(R.string.tmdb_field_optional),
+                    placeholder = stringResource(Res.string.tmdb_field_optional),
                     errorText = if (state.imageBaseError) {
-                        stringResource(R.string.tmdb_api_base_invalid)
+                        stringResource(Res.string.tmdb_api_base_invalid)
                     } else {
                         null
                     },

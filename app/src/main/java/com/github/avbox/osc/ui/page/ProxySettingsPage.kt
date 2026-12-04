@@ -80,6 +80,11 @@ import com.github.avbox.osc.ui.theme.cardContainer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
 
 private val SheetFieldShape = RoundedCornerShape(20.dp)
 
@@ -122,10 +127,10 @@ fun ProxySettingsScreen(
     val availableCount = delayResults.values.count { it != null }
     val delayText = when {
         delayApplies && delay.testing ->
-            stringResource(R.string.proxy_delay_testing_progress, testedCount, totalNodes)
+            stringResource(Res.string.proxy_delay_testing_progress, testedCount, totalNodes)
         delayApplies && fastestMs != null ->
-            stringResource(R.string.proxy_delay_summary, fastestMs ?: 0, availableCount, testedCount)
-        delayApplies && delayResults.isNotEmpty() -> stringResource(R.string.proxy_delay_failed)
+            stringResource(Res.string.proxy_delay_summary, fastestMs ?: 0, availableCount, testedCount)
+        delayApplies && delayResults.isNotEmpty() -> stringResource(Res.string.proxy_delay_failed)
         else -> null
     }
     val delayColor = when {
@@ -138,15 +143,15 @@ fun ProxySettingsScreen(
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.settings_proxy_title),
+                text = stringResource(Res.string.settings_proxy_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
             TopBarActionBox(
-                R.drawable.ic_arrow_left,
-                stringResource(R.string.common_back),
+                Res.drawable.ic_arrow_left,
+                stringResource(Res.string.common_back),
                 onClick = onNavigateBack,
             )
         },
@@ -167,13 +172,13 @@ fun ProxySettingsScreen(
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.SINGLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.proxy_domestic_title),
+                        title = stringResource(Res.string.proxy_domestic_title),
                         subtitle = stringResource(
                             if (ui.domesticDirect) R.string.proxy_domestic_subtitle
                             else R.string.proxy_domestic_subtitle_off,
                         ),
                         checked = ui.domesticDirect,
-                        leadingIconRes = R.drawable.ic_settings_doh,
+                        leadingIconRes = Res.drawable.ic_settings_doh,
                         onCheckedChange = vm::setDomesticDirect,
                     )
                 }
@@ -181,7 +186,7 @@ fun ProxySettingsScreen(
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.proxy_subscription_title)) {
+            SettingsGroup(title = stringResource(Res.string.proxy_subscription_title)) {
                 if (ui.profiles.isEmpty()) {
                     SettingsCard(SettingsCardPosition.SINGLE) {
                         EmptyProfilesCard(
@@ -199,7 +204,7 @@ fun ProxySettingsScreen(
                             SettingsRow(
                                 title = profile.name,
                                 subtitle = profileSubtitle(profile),
-                                iconRes = R.drawable.ic_subscribe_source,
+                                iconRes = Res.drawable.ic_subscribe_source,
                                 onClick = { actionsProfile = profile },
                                 trailing = {
                                     if (profile.id == ui.activeProfileId) CurrentBadge()
@@ -209,8 +214,8 @@ fun ProxySettingsScreen(
                     }
                     SettingsCard(cardPosition(ui.profiles.size, total)) {
                         SettingsRow(
-                            title = stringResource(R.string.proxy_add),
-                            iconRes = R.drawable.ic_subscribe_add,
+                            title = stringResource(Res.string.proxy_add),
+                            iconRes = Res.drawable.ic_subscribe_add,
                             onClick = {
                                 addInput = ""
                                 addName = ""
@@ -223,36 +228,36 @@ fun ProxySettingsScreen(
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.proxy_node_section_title)) {
+            SettingsGroup(title = stringResource(Res.string.proxy_node_section_title)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsRow(
-                        title = stringResource(R.string.proxy_group_title),
-                        valueText = ui.selectedGroup ?: stringResource(R.string.proxy_group_empty),
-                        iconRes = R.drawable.ic_apps,
+                        title = stringResource(Res.string.proxy_group_title),
+                        valueText = ui.selectedGroup ?: stringResource(Res.string.proxy_group_empty),
+                        iconRes = Res.drawable.ic_apps,
                         enabled = ui.groups.isNotEmpty(),
                         onClick = { showGroups = true },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.proxy_node_title),
+                        title = stringResource(Res.string.proxy_node_title),
                         subtitle = if (group != null && !group.selectable) {
-                            stringResource(R.string.proxy_node_auto_hint)
+                            stringResource(Res.string.proxy_node_auto_hint)
                         } else {
                             null
                         },
-                        valueText = node ?: stringResource(R.string.proxy_node_auto),
-                        iconRes = R.drawable.ic_detail_switch_source,
+                        valueText = node ?: stringResource(Res.string.proxy_node_auto),
+                        iconRes = Res.drawable.ic_detail_switch_source,
                         enabled = canPickNode,
                         onClick = { showNodes = true },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
-                        title = stringResource(R.string.proxy_delay_test),
+                        title = stringResource(Res.string.proxy_delay_test),
                         valueText = delayText,
                         valueColor = delayColor,
-                        iconRes = R.drawable.ic_settings_source_health,
+                        iconRes = Res.drawable.ic_settings_source_health,
                         enabled = running && !group?.nodes.isNullOrEmpty(),
                         onClick = {
                             if (!delay.testing) vm.testAllDelays(group?.name)
@@ -263,38 +268,38 @@ fun ProxySettingsScreen(
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.proxy_bypass_title)) {
+            SettingsGroup(title = stringResource(Res.string.proxy_bypass_title)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsRow(
-                        title = stringResource(R.string.proxy_direct_title),
+                        title = stringResource(Res.string.proxy_direct_title),
                         subtitle = if (ui.directDomains.isEmpty()) {
-                            stringResource(R.string.proxy_direct_empty)
+                            stringResource(Res.string.proxy_direct_empty)
                         } else {
                             null
                         },
                         valueText = if (ui.directDomains.isNotEmpty()) {
-                            stringResource(R.string.proxy_item_count, ui.directDomains.size)
+                            stringResource(Res.string.proxy_item_count, ui.directDomains.size)
                         } else {
                             null
                         },
-                        iconRes = R.drawable.ic_settings_doh,
+                        iconRes = Res.drawable.ic_settings_doh,
                         onClick = { showDomainManage = true },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
-                        title = stringResource(R.string.proxy_ip_title),
+                        title = stringResource(Res.string.proxy_ip_title),
                         subtitle = if (ui.directIps.isEmpty()) {
-                            stringResource(R.string.proxy_ip_empty)
+                            stringResource(Res.string.proxy_ip_empty)
                         } else {
                             null
                         },
                         valueText = if (ui.directIps.isNotEmpty()) {
-                            stringResource(R.string.proxy_item_count, ui.directIps.size)
+                            stringResource(Res.string.proxy_item_count, ui.directIps.size)
                         } else {
                             null
                         },
-                        iconRes = R.drawable.ic_settings_doh,
+                        iconRes = Res.drawable.ic_settings_doh,
                         onClick = { showIpManage = true },
                     )
                 }
@@ -302,38 +307,38 @@ fun ProxySettingsScreen(
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.proxy_diag_title)) {
+            SettingsGroup(title = stringResource(Res.string.proxy_diag_title)) {
                 val warning = !ui.webViewSupported
                 val total = 3 + if (warning) 1 else 0
                 var index = 0
                 if (warning) {
                     SettingsCard(cardPosition(index++, total)) {
                         SettingsRow(
-                            title = stringResource(R.string.proxy_webview_unsupported),
-                            iconRes = R.drawable.ic_warning,
+                            title = stringResource(Res.string.proxy_webview_unsupported),
+                            iconRes = Res.drawable.ic_warning,
                             enabled = false,
                         )
                     }
                 }
                 SettingsCard(cardPosition(index++, total)) {
                     SettingsRow(
-                        title = stringResource(R.string.proxy_core_title),
-                        subtitle = if (ui.coreAvailable) null else stringResource(R.string.proxy_state_core_missing),
-                        valueText = stringResource(R.string.proxy_core_value, ProxyController.CORE_VERSION),
-                        iconRes = R.drawable.ic_settings_api,
+                        title = stringResource(Res.string.proxy_core_title),
+                        subtitle = if (ui.coreAvailable) null else stringResource(Res.string.proxy_state_core_missing),
+                        valueText = stringResource(Res.string.proxy_core_value, ProxyController.CORE_VERSION),
+                        iconRes = Res.drawable.ic_settings_api,
                     )
                 }
                 SettingsCard(cardPosition(index++, total)) {
                     SettingsRow(
-                        title = stringResource(R.string.proxy_log_title),
-                        iconRes = R.drawable.ic_settings_log,
+                        title = stringResource(Res.string.proxy_log_title),
+                        iconRes = Res.drawable.ic_settings_log,
                         onClick = { showLog = true },
                     )
                 }
                 SettingsCard(cardPosition(index, total)) {
                     SettingsRow(
-                        title = stringResource(R.string.proxy_export_diag),
-                        iconRes = R.drawable.ic_export,
+                        title = stringResource(Res.string.proxy_export_diag),
+                        iconRes = Res.drawable.ic_export,
                         onClick = { vm.exportDiagnostics() },
                     )
                 }
@@ -393,8 +398,8 @@ fun ProxySettingsScreen(
 
     deleteTarget?.let { profile ->
         ProxyConfirmSheet(
-            title = stringResource(R.string.proxy_delete_title),
-            message = stringResource(R.string.proxy_delete_message, profile.name),
+            title = stringResource(Res.string.proxy_delete_title),
+            message = stringResource(Res.string.proxy_delete_message, profile.name),
             onDismiss = { deleteTarget = null },
             onConfirm = {
                 vm.deleteProfile(profile.id)
@@ -405,10 +410,10 @@ fun ProxySettingsScreen(
 
     if (showGroups) {
         ProxyPickerSheet(
-            title = stringResource(R.string.proxy_group_title),
+            title = stringResource(Res.string.proxy_group_title),
             options = ui.groups.map { it.name },
             selected = ui.selectedGroup,
-            emptyText = stringResource(R.string.proxy_group_empty),
+            emptyText = stringResource(Res.string.proxy_group_empty),
             searchable = false,
             onDismiss = { showGroups = false },
             onSelect = { name -> vm.selectGroup(name) },
@@ -423,10 +428,10 @@ fun ProxySettingsScreen(
             }
         }
         ProxyPickerSheet(
-            title = stringResource(R.string.proxy_node_title),
+            title = stringResource(Res.string.proxy_node_title),
             options = group?.nodes.orEmpty(),
             selected = node,
-            emptyText = stringResource(R.string.proxy_node_empty),
+            emptyText = stringResource(Res.string.proxy_node_empty),
             searchable = true,
             delays = delayResults,
             testing = delay.testing,
@@ -437,13 +442,13 @@ fun ProxySettingsScreen(
 
     if (showDomainManage) {
         DirectManageSheet(
-            title = stringResource(R.string.proxy_direct_title),
+            title = stringResource(Res.string.proxy_direct_title),
             items = ui.directDomains,
-            emptyText = stringResource(R.string.proxy_direct_empty),
-            inputLabel = stringResource(R.string.proxy_direct_input),
-            hintText = stringResource(R.string.proxy_direct_hint),
-            invalidText = stringResource(R.string.proxy_direct_invalid),
-            deleteDesc = stringResource(R.string.proxy_direct_delete_title),
+            emptyText = stringResource(Res.string.proxy_direct_empty),
+            inputLabel = stringResource(Res.string.proxy_direct_input),
+            hintText = stringResource(Res.string.proxy_direct_hint),
+            invalidText = stringResource(Res.string.proxy_direct_invalid),
+            deleteDesc = stringResource(Res.string.proxy_direct_delete_title),
             onAdd = { vm.addDirectDomain(it) },
             onRemove = { vm.removeDirectDomain(it) },
             onDismiss = { showDomainManage = false },
@@ -452,13 +457,13 @@ fun ProxySettingsScreen(
 
     if (showIpManage) {
         DirectManageSheet(
-            title = stringResource(R.string.proxy_ip_title),
+            title = stringResource(Res.string.proxy_ip_title),
             items = ui.directIps,
-            emptyText = stringResource(R.string.proxy_ip_empty),
-            inputLabel = stringResource(R.string.proxy_ip_input),
-            hintText = stringResource(R.string.proxy_ip_hint),
-            invalidText = stringResource(R.string.proxy_ip_invalid),
-            deleteDesc = stringResource(R.string.proxy_ip_delete_title),
+            emptyText = stringResource(Res.string.proxy_ip_empty),
+            inputLabel = stringResource(Res.string.proxy_ip_input),
+            hintText = stringResource(Res.string.proxy_ip_hint),
+            invalidText = stringResource(Res.string.proxy_ip_invalid),
+            deleteDesc = stringResource(Res.string.proxy_ip_delete_title),
             onAdd = { vm.addDirectIp(it) },
             onRemove = { vm.removeDirectIp(it) },
             onDismiss = { showIpManage = false },
@@ -499,7 +504,7 @@ private fun ProxyStatusCard(
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 ProxyBadge(
-                    iconRes = R.drawable.ic_settings_proxy,
+                    iconRes = Res.drawable.ic_settings_proxy,
                     size = 48.dp,
                     container = if (tinted) scheme.surfaceBright else scheme.primaryContainer,
                     content = scheme.onPrimaryContainer,
@@ -507,7 +512,7 @@ private fun ProxyStatusCard(
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.proxy_enable_title),
+                        text = stringResource(Res.string.proxy_enable_title),
                         style = MaterialTheme.typography.titleLarge,
                         color = contentColor,
                     )
@@ -544,15 +549,15 @@ private fun ProxyStatusCard(
                     verticalArrangement = Arrangement.spacedBy(7.dp),
                 ) {
                     ProxyInfoLine(
-                        label = stringResource(R.string.proxy_status_subscription),
+                        label = stringResource(Res.string.proxy_status_subscription),
                         value = profile.name,
                         labelColor = secondaryColor,
                         valueColor = contentColor,
                     )
                     ProxyInfoLine(
-                        label = stringResource(R.string.proxy_node_title),
+                        label = stringResource(Res.string.proxy_node_title),
                         value = ui.selectedNode?.takeUnless { it.isBlank() }
-                            ?: stringResource(R.string.proxy_node_auto),
+                            ?: stringResource(Res.string.proxy_node_auto),
                         labelColor = secondaryColor,
                         valueColor = contentColor,
                     )
@@ -570,7 +575,7 @@ private fun ProxyStatusCard(
                         contentColor = scheme.onErrorContainer,
                     ),
                 ) {
-                    Text(stringResource(R.string.proxy_retry))
+                    Text(stringResource(Res.string.proxy_retry))
                 }
             }
         }
@@ -606,7 +611,7 @@ private fun ProxyInfoLine(
 
 @Composable
 private fun ProxyBadge(
-    @DrawableRes iconRes: Int,
+    iconRes: DrawableResource?,
     size: Dp = 40.dp,
     container: Color = MaterialTheme.colorScheme.primaryContainer,
     content: Color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -618,12 +623,14 @@ private fun ProxyBadge(
             .background(container),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = null,
-            tint = content,
-            modifier = Modifier.size(size * 0.55f),
-        )
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = null,
+                tint = content,
+                modifier = Modifier.size(size * 0.55f),
+            )
+        }
     }
 }
 
@@ -637,7 +644,7 @@ private fun CurrentBadge() {
             .padding(horizontal = 9.dp, vertical = 3.dp),
     ) {
         Text(
-            text = stringResource(R.string.proxy_current),
+            text = stringResource(Res.string.proxy_current),
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onPrimaryContainer,
         )
@@ -652,30 +659,30 @@ private fun EmptyProfilesCard(onAdd: () -> Unit) {
             .padding(horizontal = 20.dp, vertical = 22.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        ProxyBadge(iconRes = R.drawable.ic_subscribe_add, size = 48.dp)
+        ProxyBadge(iconRes = Res.drawable.ic_subscribe_add, size = 48.dp)
         Spacer(Modifier.height(12.dp))
         Text(
-            text = stringResource(R.string.proxy_empty_title),
+            text = stringResource(Res.string.proxy_empty_title),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
         Spacer(Modifier.height(4.dp))
         Text(
-            text = stringResource(R.string.proxy_empty_hint),
+            text = stringResource(Res.string.proxy_empty_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
         Spacer(Modifier.height(16.dp))
         Button(onClick = onAdd, shape = RoundedCornerShape(50)) {
-            Text(stringResource(R.string.proxy_empty_action))
+            Text(stringResource(Res.string.proxy_empty_action))
         }
     }
 }
 
 private data class ProxySheetAction(
-    @DrawableRes val iconRes: Int,
-    @StringRes val titleRes: Int,
+    val iconRes: DrawableResource?,
+    val titleRes: StringResource,
     val destructive: Boolean = false,
     /** 会接着打开另一个弹层时置 true：等本层收完再执行，否则新弹层会被单槽宿主顶掉。 */
     val deferDismiss: Boolean = false,
@@ -694,22 +701,22 @@ private fun ProfileActionsSheet(
 ) {
     val actions = buildList {
         if (!active) {
-            add(ProxySheetAction(R.drawable.ic_check, R.string.proxy_profile_select) { onSelect() })
+            add(ProxySheetAction(Res.drawable.ic_check, Res.string.proxy_profile_select) { onSelect() })
         }
         add(
             ProxySheetAction(
-                iconRes = R.drawable.ic_edit,
-                titleRes = R.string.proxy_profile_edit,
+                iconRes = Res.drawable.ic_edit,
+                titleRes = Res.string.proxy_profile_edit,
                 deferDismiss = true,
             ) { onEdit() },
         )
         if (!profile.sourceUrl.isNullOrBlank()) {
-            add(ProxySheetAction(R.drawable.ic_settings_sync, R.string.proxy_profile_refresh) { onRefresh() })
+            add(ProxySheetAction(Res.drawable.ic_settings_sync, Res.string.proxy_profile_refresh) { onRefresh() })
         }
         add(
             ProxySheetAction(
-                iconRes = R.drawable.ic_delete,
-                titleRes = R.string.proxy_profile_delete,
+                iconRes = Res.drawable.ic_delete,
+                titleRes = Res.string.proxy_profile_delete,
                 destructive = true,
             ) { onDelete() },
         )
@@ -725,7 +732,7 @@ private fun ProfileActionsSheet(
                     .padding(horizontal = 20.dp, vertical = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                ProxyBadge(iconRes = R.drawable.ic_subscribe_source, size = 44.dp)
+                ProxyBadge(iconRes = Res.drawable.ic_subscribe_source, size = 44.dp)
                 Spacer(Modifier.width(14.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
@@ -831,7 +838,7 @@ private fun ProxyConfirmSheet(
                         .height(44.dp),
                     shape = RoundedCornerShape(50),
                 ) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
                 Button(
                     onClick = { dismissThen { onConfirm() } },
@@ -844,7 +851,7 @@ private fun ProxyConfirmSheet(
                         contentColor = MaterialTheme.colorScheme.onError,
                     ),
                 ) {
-                    Text(stringResource(R.string.common_delete))
+                    Text(stringResource(Res.string.common_delete))
                 }
             }
         }
@@ -887,7 +894,7 @@ private fun ProxyPickerSheet(
                     query = query,
                     onQueryChange = { query = it },
                     onSearch = { keyboard?.hide() },
-                    hint = stringResource(R.string.proxy_node_search),
+                    hint = stringResource(Res.string.proxy_node_search),
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp),
@@ -898,7 +905,7 @@ private fun ProxyPickerSheet(
                     text = if (options.isEmpty()) {
                         emptyText
                     } else {
-                        stringResource(R.string.proxy_node_search_empty)
+                        stringResource(Res.string.proxy_node_search_empty)
                     },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -973,14 +980,14 @@ private fun DelayBadge(
 ) {
     when {
         delayKnown && delayMs != null -> Text(
-            text = stringResource(R.string.proxy_delay_ok, delayMs),
+            text = stringResource(Res.string.proxy_delay_ok, delayMs),
             style = MaterialTheme.typography.bodyMedium,
             color = SuccessGreen,
             modifier = Modifier.padding(end = 10.dp),
         )
 
         delayKnown -> Text(
-            text = stringResource(R.string.proxy_delay_failed),
+            text = stringResource(Res.string.proxy_delay_failed),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(end = 10.dp),
@@ -1005,12 +1012,12 @@ private fun AddProfileSheet(
     onConfirm: () -> Unit,
 ) {
     ProfileFormSheet(
-        title = stringResource(R.string.proxy_add_title),
+        title = stringResource(Res.string.proxy_add_title),
         url = url,
         name = name,
-        urlLabel = stringResource(R.string.proxy_add_url),
-        hint = stringResource(R.string.proxy_add_hint),
-        confirmLabel = stringResource(R.string.proxy_confirm_add),
+        urlLabel = stringResource(Res.string.proxy_add_url),
+        hint = stringResource(Res.string.proxy_add_hint),
+        confirmLabel = stringResource(Res.string.proxy_confirm_add),
         confirmEnabled = url.isNotBlank(),
         onUrlChange = onUrlChange,
         onNameChange = onNameChange,
@@ -1046,7 +1053,7 @@ private fun EditProfileSheet(
     }
 
     ProfileFormSheet(
-        title = stringResource(R.string.proxy_edit_title),
+        title = stringResource(Res.string.proxy_edit_title),
         url = input,
         name = name,
         urlLabel = stringResource(
@@ -1055,7 +1062,7 @@ private fun EditProfileSheet(
         hint = stringResource(
             if (fromUrl) R.string.proxy_edit_hint_url else R.string.proxy_edit_hint_content,
         ),
-        confirmLabel = stringResource(R.string.common_save),
+        confirmLabel = stringResource(Res.string.common_save),
         confirmEnabled = !loading && input.isNotBlank(),
         onUrlChange = { input = it },
         onNameChange = { name = it },
@@ -1105,7 +1112,7 @@ private fun ProfileFormSheet(
                 onValueChange = onNameChange,
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                label = { Text(stringResource(R.string.proxy_add_name)) },
+                label = { Text(stringResource(Res.string.proxy_add_name)) },
                 shape = SheetFieldShape,
             )
             Text(
@@ -1119,7 +1126,7 @@ private fun ProfileFormSheet(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(onClick = dismiss) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
                 Spacer(Modifier.width(8.dp))
                 Button(
@@ -1193,7 +1200,7 @@ private fun DirectManageSheet(
                     enabled = input.isNotBlank(),
                     shape = RoundedCornerShape(50),
                 ) {
-                    Text(stringResource(R.string.proxy_direct_confirm))
+                    Text(stringResource(Res.string.proxy_direct_confirm))
                 }
             }
             if (items.isEmpty()) {
@@ -1222,7 +1229,7 @@ private fun DirectManageSheet(
                                         contentAlignment = Alignment.Center,
                                     ) {
                                         Icon(
-                                            painter = painterResource(R.drawable.ic_delete),
+                                            painter = painterResource(Res.drawable.ic_delete),
                                             contentDescription = deleteDesc,
                                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                                             modifier = Modifier.size(20.dp),
@@ -1242,7 +1249,7 @@ private fun ProxyLogSheet(log: String, onDismiss: () -> Unit) {
     val empty = log.isBlank()
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.proxy_log_title),
+        title = stringResource(Res.string.proxy_log_title),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Box(
@@ -1256,7 +1263,7 @@ private fun ProxyLogSheet(log: String, onDismiss: () -> Unit) {
         ) {
             SelectionContainer {
                 Text(
-                    text = if (empty) stringResource(R.string.proxy_log_empty) else log,
+                    text = if (empty) stringResource(Res.string.proxy_log_empty) else log,
                     style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
                     color = if (empty) {
                         MaterialTheme.colorScheme.onSurfaceVariant
@@ -1272,27 +1279,27 @@ private fun ProxyLogSheet(log: String, onDismiss: () -> Unit) {
 @Composable
 private fun proxyStatusText(state: ProxyState): String {
     return when (state) {
-        ProxyState.Disabled -> stringResource(R.string.proxy_state_disabled)
-        ProxyState.Starting -> stringResource(R.string.proxy_state_starting)
-        is ProxyState.Running -> stringResource(R.string.proxy_state_running, state.port)
-        ProxyState.Stopping -> stringResource(R.string.proxy_state_stopping)
-        is ProxyState.Failed -> stringResource(R.string.proxy_state_failed, failureText(state.reason))
+        ProxyState.Disabled -> stringResource(Res.string.proxy_state_disabled)
+        ProxyState.Starting -> stringResource(Res.string.proxy_state_starting)
+        is ProxyState.Running -> stringResource(Res.string.proxy_state_running, state.port)
+        ProxyState.Stopping -> stringResource(Res.string.proxy_state_stopping)
+        is ProxyState.Failed -> stringResource(Res.string.proxy_state_failed, failureText(state.reason))
     }
 }
 
 @Composable
 private fun failureText(reason: String): String {
     return when (reason) {
-        "no_profile" -> stringResource(R.string.proxy_state_no_profile)
-        "core_missing" -> stringResource(R.string.proxy_state_core_missing)
-        "config_invalid" -> stringResource(R.string.proxy_state_config_invalid)
-        "core_start_failed" -> stringResource(R.string.proxy_state_core_start_failed)
-        "start_timeout" -> stringResource(R.string.proxy_state_start_timeout)
-        "engine_exited" -> stringResource(R.string.proxy_state_engine_exited)
-        "port_unavailable" -> stringResource(R.string.proxy_state_port_unavailable)
-        "profile_missing" -> stringResource(R.string.proxy_state_profile_missing)
-        "no_proxy" -> stringResource(R.string.proxy_state_no_proxy)
-        "start_error" -> stringResource(R.string.proxy_state_start_error)
+        "no_profile" -> stringResource(Res.string.proxy_state_no_profile)
+        "core_missing" -> stringResource(Res.string.proxy_state_core_missing)
+        "config_invalid" -> stringResource(Res.string.proxy_state_config_invalid)
+        "core_start_failed" -> stringResource(Res.string.proxy_state_core_start_failed)
+        "start_timeout" -> stringResource(Res.string.proxy_state_start_timeout)
+        "engine_exited" -> stringResource(Res.string.proxy_state_engine_exited)
+        "port_unavailable" -> stringResource(Res.string.proxy_state_port_unavailable)
+        "profile_missing" -> stringResource(Res.string.proxy_state_profile_missing)
+        "no_proxy" -> stringResource(Res.string.proxy_state_no_proxy)
+        "start_error" -> stringResource(Res.string.proxy_state_start_error)
         else -> reason
     }
 }
@@ -1300,7 +1307,7 @@ private fun failureText(reason: String): String {
 @Composable
 private fun profileSubtitle(profile: ProxyProfile): String {
     val parts = ArrayList<String>()
-    parts.add(stringResource(R.string.proxy_updated, formatTime(profile.updatedAt)))
+    parts.add(stringResource(Res.string.proxy_updated, formatTime(profile.updatedAt)))
     val info = profile.userInfo
     if (info != null && info.hasTraffic) {
         parts.add(
@@ -1312,7 +1319,7 @@ private fun profileSubtitle(profile: ProxyProfile): String {
         )
     }
     if (info != null && info.hasExpire) {
-        parts.add(stringResource(R.string.proxy_expire, formatDate(info.expire * 1000L)))
+        parts.add(stringResource(Res.string.proxy_expire, formatDate(info.expire * 1000L)))
     }
     return parts.joinToString(" · ")
 }

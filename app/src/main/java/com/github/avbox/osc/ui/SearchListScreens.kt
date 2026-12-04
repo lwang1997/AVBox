@@ -41,6 +41,8 @@ import com.github.avbox.osc.ui.components.VodCardStyle
 import com.github.avbox.osc.ui.components.cardAspectRatio
 import com.github.avbox.osc.ui.components.clearFocusOnDrag
 import com.github.avbox.osc.ui.theme.filterChipColors
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun SearchListResults(
@@ -84,7 +86,7 @@ internal fun SearchListResults(
                                 FilterChip(
                                     selected = selectedSource == null,
                                     onClick = { onSelectSource(null) },
-                                    label = { Text(stringResource(R.string.common_all)) },
+                                    label = { Text(stringResource(Res.string.common_all)) },
                                     shape = RoundedCornerShape(20.dp),
                                     colors = MaterialTheme.colorScheme.filterChipColors(),
                                 )
@@ -132,7 +134,7 @@ internal fun SearchListResults(
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
-                            text = stringResource(R.string.common_all),
+                            text = stringResource(Res.string.common_all),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )

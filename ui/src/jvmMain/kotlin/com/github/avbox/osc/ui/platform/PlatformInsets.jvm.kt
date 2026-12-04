@@ -9,3 +9,9 @@ actual fun statusBarInsetsIgnoringVisibility(): WindowInsets = WindowInsets(0, 0
 
 @Composable
 actual fun navigationBarInsetsIgnoringVisibility(): WindowInsets = WindowInsets(0, 0, 0, 0)
+
+// 桌面窗口没有软键盘：输入法相关逻辑走"未显示"分支
+@Composable
+actual fun isImeVisibleNow(): Boolean = false
+
+actual fun systemUptimeMillis(): Long = System.nanoTime() / 1_000_000L

@@ -81,6 +81,8 @@ import com.github.avbox.osc.ui.page.jumpToSearch
 import com.github.avbox.osc.ui.platform.GlassBackdrop
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private const val EntrySlideDurationMs = 300
 
@@ -326,7 +328,7 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
                         is DetailViewModel.PageState.Empty -> {
                             LoadStateBox(
                                 state = LoadState.Empty,
-                                emptyText = state.msg ?: stringResource(R.string.detail_empty_source),
+                                emptyText = state.msg ?: stringResource(Res.string.detail_empty_source),
                                 errorText = "",
                                 retryText = "",
                                 modifier = Modifier.fillMaxSize(),
@@ -461,7 +463,7 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
             AVBoxAlertDialog(
                 onDismissRequest = {},
                 dismissible = false,
-                title = { Text(stringResource(R.string.download_title)) },
+                title = { Text(stringResource(Res.string.download_title)) },
                 text = {
                     Text(
                         stringResource(
@@ -473,7 +475,7 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
                 },
                 confirmButton = {
                     TextButton(onClick = batch.onCancel) {
-                        Text(stringResource(R.string.download_batch_cancel))
+                        Text(stringResource(Res.string.download_batch_cancel))
                     }
                 },
             )

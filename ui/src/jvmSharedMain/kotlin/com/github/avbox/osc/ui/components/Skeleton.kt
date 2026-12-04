@@ -48,7 +48,7 @@ fun Modifier.shimmer(
     }
 }
 
-internal fun shimmerStartX(width: Float, height: Float, progress: Float): Float {
+fun shimmerStartX(width: Float, height: Float, progress: Float): Float {
     val diagonal = hypot(width, height)
     if (width <= 0f || diagonal <= 0f) return 0f
     val travel = diagonal * diagonal / width

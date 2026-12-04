@@ -1,12 +1,13 @@
 package com.github.avbox.osc.ui.components
 
-import android.graphics.Color
+
+import com.github.avbox.osc.ui.theme.HsvColor
 
 private const val MAX_SATURATION = 0.14f
 private const val LIGHT_VALUE = 0.96f
 private const val DARK_VALUE = 0.24f
 
-internal object HomeBackdrop {
+object HomeBackdrop {
 
     private val seeds = PosterSeedCache()
 
@@ -20,10 +21,7 @@ internal object HomeBackdrop {
     }
 
     fun surfaceOf(seedArgb: Int, isDark: Boolean): Int {
-        val hsv = FloatArray(3)
-        Color.colorToHSV(seedArgb, hsv)
-        hsv[1] = hsv[1].coerceAtMost(MAX_SATURATION)
-        hsv[2] = if (isDark) DARK_VALUE else LIGHT_VALUE
-        return Color.HSVToColor(hsv)
+        val hsv = HsvColor.toHsv(seedArgb)
+        return HsvColor.toArgb(hsv[0], hsv[1].coerceAtMost(MAX_SATURATION), if (isDark) DARK_VALUE else LIGHT_VALUE)
     }
 }

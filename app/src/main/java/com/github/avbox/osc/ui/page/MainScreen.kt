@@ -89,9 +89,9 @@ import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.DrawableResource
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
 
 private enum class AppTab(val labelRes: StringResource, val icon: DrawableResource) {
     HOME(Res.string.tab_home, Res.drawable.ic_tab_home),
@@ -125,13 +125,13 @@ fun MainScreen() {
                     when (UpdateManager.install(context.applicationContext, file)) {
                         InstallResult.NeedPermission -> Toast.makeText(
                             context,
-                            R.string.update_permission_needed,
+                            context.getString(R.string.update_permission_needed),
                             Toast.LENGTH_LONG,
                         ).show()
 
                         InstallResult.Failed -> Toast.makeText(
                             context,
-                            R.string.update_install_failed,
+                            context.getString(R.string.update_install_failed),
                             Toast.LENGTH_LONG,
                         ).show()
 

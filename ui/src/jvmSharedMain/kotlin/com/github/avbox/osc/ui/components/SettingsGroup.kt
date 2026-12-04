@@ -30,10 +30,8 @@ import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.MaterialShapes
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Slider
@@ -41,7 +39,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.toShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,14 +53,17 @@ import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.theme.cardContainer
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import com.github.avbox.osc.ui.platform.PlatformMorphButton
+import com.github.avbox.osc.ui.platform.platformCookieShape
 
 private val RowLeadingIconSize = 24.dp
 
@@ -139,8 +139,8 @@ fun SettingsRow(
     subtitle: String? = null,
     valueText: String? = null,
     enabled: Boolean = true,
-    iconRes: Int? = null,
-    leadingIconRes: Int? = null,
+    iconRes: DrawableResource? = null,
+    leadingIconRes: DrawableResource? = null,
     onClick: (() -> Unit)? = null,
     valueColor: Color? = null,
     showChevron: Boolean = true,
@@ -185,13 +185,12 @@ fun SettingsRow(
     }
 }
 
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun SettingsIconBadge(@DrawableRes iconRes: Int, contentDescription: String? = null) {
+fun SettingsIconBadge(iconRes: DrawableResource, contentDescription: String? = null) {
     Box(
         modifier = Modifier
             .size(40.dp)
-            .clip(MaterialShapes.Cookie7Sided.toShape())
+            .clip(platformCookieShape())
             .background(MaterialTheme.colorScheme.primaryContainer),
         contentAlignment = Alignment.Center,
     ) {
@@ -214,7 +213,7 @@ fun SettingsSliderRow(
     valueRange: ClosedFloatingPointRange<Float> = 0f..1f,
     steps: Int = 0,
     valueText: String? = null,
-    leadingIconRes: Int? = null,
+    leadingIconRes: DrawableResource? = null,
 ) {
     Column(
         modifier = modifier
@@ -291,7 +290,7 @@ fun SettingsSwitchRow(
     subtitleMaxLines: Int = Int.MAX_VALUE,
     valueText: String? = null,
     enabled: Boolean = true,
-    leadingIconRes: Int? = null,
+    leadingIconRes: DrawableResource? = null,
 ) {
     Row(
         modifier = modifier
@@ -354,7 +353,7 @@ fun SettingsOptionRow(
 }
 
 @Composable
-internal fun RowLeadingIcon(@DrawableRes iconRes: Int, enabled: Boolean) {
+fun RowLeadingIcon(iconRes: DrawableResource, enabled: Boolean) {
     Icon(
         painter = painterResource(iconRes),
         contentDescription = null,
@@ -497,7 +496,7 @@ fun SettingsTextFieldRow(
                 } else if (clearable && value.isNotEmpty()) {
                     TextFieldIcon(
                         imageVector = Icons.Filled.Close,
-                        contentDescription = stringResource(R.string.common_clear),
+                        contentDescription = stringResource(Res.string.common_clear),
                         enabled = enabled,
                         onClick = { onValueChange("") },
                     )
@@ -534,7 +533,6 @@ private fun TextFieldIcon(
     )
 }
 
-@OptIn(androidx.compose.material3.ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun SettingsTestButton(
     text: String,
@@ -544,16 +542,11 @@ fun SettingsTestButton(
     enabled: Boolean = true,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
-    Button(
+    PlatformMorphButton(
         onClick = onClick,
         modifier = modifier.pressScale(interactionSource),
         enabled = enabled && !loading,
-        shapes = PressMorphButtonShapes,
         contentPadding = TestButtonContentPadding,
-        colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
-        ),
         interactionSource = interactionSource,
     ) {
         if (loading) {

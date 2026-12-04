@@ -18,7 +18,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import com.github.avbox.osc.R
@@ -29,6 +30,9 @@ import com.github.avbox.osc.player.effect.anime4k.Anime4kMode
 import com.github.avbox.osc.player.effect.anime4k.Anime4kSettings
 import com.github.avbox.osc.player.state.PictureParamsState
 import java.util.Locale
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
 
 @Composable
 internal fun PictureParams(state: PictureParamsState) {
@@ -46,13 +50,13 @@ internal fun PictureParams(state: PictureParamsState) {
             )
             Spacer(Modifier.height(playerDim(R.dimen.vs_15)))
         }
-        ParamsSection(R.string.player_picture_preset, R.drawable.player_ic_params_preset) {
+        ParamsSection(Res.string.player_picture_preset, Res.drawable.player_ic_params_preset) {
             PresetPills(state)
         }
         ParamsCard {
             ParamsSwitchRow(
-                label = stringResource(R.string.player_anime4k_title),
-                iconRes = R.drawable.ic_play_anime4k,
+                label = stringResource(Res.string.player_anime4k_title),
+                iconRes = Res.drawable.ic_play_anime4k,
                 checked = state.anime4kEnabled,
                 onCheckedChange = { state.onAnime4kToggled(it) },
                 valueText = state.anime4kTierText,
@@ -61,7 +65,7 @@ internal fun PictureParams(state: PictureParamsState) {
                 // 与链共用判据：真人模式忽略去模糊，UI 同步隐藏以免误导与空重启。
                 if (Anime4kSettings.deblurApplicable(state.anime4kMode)) {
                     ParamsSwitchRow(
-                        label = stringResource(R.string.player_anime4k_deblur),
+                        label = stringResource(Res.string.player_anime4k_deblur),
                         checked = state.anime4kDeblur,
                         onCheckedChange = { state.onAnime4kDeblurToggled(it) },
                     )
@@ -70,7 +74,7 @@ internal fun PictureParams(state: PictureParamsState) {
                 Anime4kModePills(state)
                 var sharpen by remember(state) { mutableStateOf(state.anime4kSharpen) }
                 ParamsSubHeader(
-                    label = stringResource(R.string.player_anime4k_sharpen),
+                    label = stringResource(Res.string.player_anime4k_sharpen),
                     valueText = String.format(Locale.US, "%.2f", sharpen),
                 )
                 Slider(
@@ -85,7 +89,7 @@ internal fun PictureParams(state: PictureParamsState) {
                 if (state.anime4kMode == Anime4kMode.RealMovie) {
                     Spacer(Modifier.height(playerDim(R.dimen.vs_8)))
                     Text(
-                        text = stringResource(R.string.player_anime4k_sharpen_real_movie_hint),
+                        text = stringResource(Res.string.player_anime4k_sharpen_real_movie_hint),
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         fontSize = playerTextSize(R.dimen.ts_18),
                         textAlign = TextAlign.Center,
@@ -96,7 +100,7 @@ internal fun PictureParams(state: PictureParamsState) {
             if (state.anime4kUnavailable) {
                 Spacer(Modifier.height(playerDim(R.dimen.vs_15)))
                 Text(
-                    text = stringResource(R.string.player_anime4k_unavailable),
+                    text = stringResource(Res.string.player_anime4k_unavailable),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = playerTextSize(R.dimen.ts_18),
                     fontWeight = FontWeight.Medium,
@@ -108,7 +112,7 @@ internal fun PictureParams(state: PictureParamsState) {
         if (state.preset.adjustable) {
             ParamsCard {
                 TuningSlider(
-                    R.string.player_picture_saturation,
+                    Res.string.player_picture_saturation,
                     tuning.saturation,
                     PictureProfile.MIN_SATURATION..PictureProfile.MAX_SATURATION,
                     "%.2f",
@@ -117,7 +121,7 @@ internal fun PictureParams(state: PictureParamsState) {
                     state.onTuningChanged(tuning)
                 }
                 TuningSlider(
-                    R.string.player_picture_contrast,
+                    Res.string.player_picture_contrast,
                     tuning.contrast,
                     PictureProfile.MIN_CONTRAST..PictureProfile.MAX_CONTRAST,
                     "%.2f",
@@ -126,7 +130,7 @@ internal fun PictureParams(state: PictureParamsState) {
                     state.onTuningChanged(tuning)
                 }
                 TuningSlider(
-                    R.string.player_picture_brightness,
+                    Res.string.player_picture_brightness,
                     tuning.brightness,
                     PictureProfile.MIN_BRIGHTNESS..PictureProfile.MAX_BRIGHTNESS,
                     "%+.3f",
@@ -135,7 +139,7 @@ internal fun PictureParams(state: PictureParamsState) {
                     state.onTuningChanged(tuning)
                 }
                 TuningSlider(
-                    R.string.player_picture_gamma,
+                    Res.string.player_picture_gamma,
                     tuning.gamma,
                     PictureProfile.MIN_GAMMA..PictureProfile.MAX_GAMMA,
                     "%.2f",
@@ -144,7 +148,7 @@ internal fun PictureParams(state: PictureParamsState) {
                     state.onTuningChanged(tuning)
                 }
                 TuningSlider(
-                    R.string.player_picture_hue,
+                    Res.string.player_picture_hue,
                     tuning.hue,
                     PictureProfile.MIN_HUE..PictureProfile.MAX_HUE,
                     "%+.0f",
@@ -153,7 +157,7 @@ internal fun PictureParams(state: PictureParamsState) {
                     state.onTuningChanged(tuning)
                 }
                 TuningSlider(
-                    R.string.player_picture_temperature,
+                    Res.string.player_picture_temperature,
                     tuning.temperature,
                     PictureProfile.MIN_TEMPERATURE..PictureProfile.MAX_TEMPERATURE,
                     "%+.0f",
@@ -162,7 +166,7 @@ internal fun PictureParams(state: PictureParamsState) {
                     state.onTuningChanged(tuning)
                 }
                 TuningSlider(
-                    R.string.player_picture_sharpness,
+                    Res.string.player_picture_sharpness,
                     tuning.sharpness,
                     PictureProfile.MIN_SHARPNESS..PictureProfile.MAX_SHARPNESS,
                     "%.2f",
@@ -171,7 +175,7 @@ internal fun PictureParams(state: PictureParamsState) {
                     state.onTuningChanged(tuning)
                 }
                 TuningSlider(
-                    R.string.player_picture_shadow,
+                    Res.string.player_picture_shadow,
                     tuning.shadowLift,
                     PictureProfile.MIN_SHADOW_LIFT..PictureProfile.MAX_SHADOW_LIFT,
                     "%.2f",
@@ -186,28 +190,28 @@ internal fun PictureParams(state: PictureParamsState) {
             horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
         ) {
             ParamsPill(
-                text = stringResource(R.string.player_picture_compare),
+                text = stringResource(Res.string.player_picture_compare),
                 selected = comparing,
                 onClick = {
                     val next = !comparing
                     comparing = next
                     state.onCompareChanged(next)
                 },
-                iconRes = R.drawable.player_ic_params_compare,
+                iconRes = Res.drawable.player_ic_params_compare,
                 modifier = Modifier.weight(1f),
             )
             ParamsPill(
-                text = stringResource(R.string.player_picture_reset),
+                text = stringResource(Res.string.player_picture_reset),
                 selected = false,
                 onClick = state.onReset,
-                iconRes = R.drawable.player_ic_params_reset,
+                iconRes = Res.drawable.player_ic_params_reset,
                 modifier = Modifier.weight(1f),
             )
         }
         val compareHintRes = when {
-            comparing -> R.string.player_picture_compare_hint
+            comparing -> Res.string.player_picture_compare_hint
             !state.anime4kEnabled && state.preset == PicturePreset.Original ->
-                R.string.player_picture_compare_empty
+                Res.string.player_picture_compare_empty
             else -> null
         }
         compareHintRes?.let { hintRes ->
@@ -235,7 +239,7 @@ private fun PresetPills(state: PictureParamsState) {
                 text = stringResource(preset.labelRes()),
                 selected = state.preset == preset,
                 onClick = { state.onPresetSelected(preset) },
-                iconRes = if (preset == PicturePreset.Custom) R.drawable.ic_edit else null,
+                iconRes = if (preset == PicturePreset.Custom) Res.drawable.ic_edit else null,
             )
         }
     }
@@ -250,7 +254,7 @@ private fun Anime4kModePills(state: PictureParamsState) {
     ) {
         Anime4kMode.entries.forEach { mode ->
             ParamsPill(
-                text = stringResource(mode.labelRes),
+                text = LocalContext.current.getString(mode.labelRes),
                 selected = state.anime4kMode == mode,
                 onClick = { state.onAnime4kModeChanged(mode) },
             )
@@ -261,7 +265,7 @@ private fun Anime4kModePills(state: PictureParamsState) {
 
 @Composable
 private fun TuningSlider(
-    @StringRes labelRes: Int,
+    labelRes: StringResource,
     value: Float,
     range: ClosedFloatingPointRange<Float>,
     format: String,
@@ -280,27 +284,26 @@ private fun TuningSlider(
     Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
 }
 
-private fun PictureEffectUnavailableReason.hintRes(): Int? = when (this) {
+private fun PictureEffectUnavailableReason.hintRes(): StringResource? = when (this) {
     PictureEffectUnavailableReason.None -> null
-    PictureEffectUnavailableReason.Tunneling -> R.string.player_picture_unavailable_tunnel
-    PictureEffectUnavailableReason.Hdr -> R.string.player_picture_unavailable_hdr
-    PictureEffectUnavailableReason.DecoderUnsupported -> R.string.player_picture_unavailable_decoder
+    PictureEffectUnavailableReason.Tunneling -> Res.string.player_picture_unavailable_tunnel
+    PictureEffectUnavailableReason.Hdr -> Res.string.player_picture_unavailable_hdr
+    PictureEffectUnavailableReason.DecoderUnsupported -> Res.string.player_picture_unavailable_decoder
 }
 
-@StringRes
-private fun PicturePreset.labelRes(): Int = when (this) {
-    PicturePreset.Original -> R.string.player_scale_origin
-    PicturePreset.Natural -> R.string.player_picture_preset_natural
-    PicturePreset.Vivid -> R.string.player_picture_preset_vivid
-    PicturePreset.Clear -> R.string.player_picture_preset_clear
-    PicturePreset.Bright -> R.string.player_picture_preset_bright
-    PicturePreset.Cinema -> R.string.player_picture_preset_cinema
-    PicturePreset.Soft -> R.string.player_picture_preset_soft
-    PicturePreset.Warm -> R.string.player_picture_preset_warm
-    PicturePreset.Cool -> R.string.player_picture_preset_cool
-    PicturePreset.Comfort -> R.string.player_picture_preset_comfort
-    PicturePreset.Anime -> R.string.player_picture_preset_anime
-    PicturePreset.Sport -> R.string.player_picture_preset_sport
-    PicturePreset.Game -> R.string.player_picture_preset_game
-    PicturePreset.Custom -> R.string.player_picture_preset_custom
+private fun PicturePreset.labelRes(): StringResource = when (this) {
+    PicturePreset.Original -> Res.string.player_scale_origin
+    PicturePreset.Natural -> Res.string.player_picture_preset_natural
+    PicturePreset.Vivid -> Res.string.player_picture_preset_vivid
+    PicturePreset.Clear -> Res.string.player_picture_preset_clear
+    PicturePreset.Bright -> Res.string.player_picture_preset_bright
+    PicturePreset.Cinema -> Res.string.player_picture_preset_cinema
+    PicturePreset.Soft -> Res.string.player_picture_preset_soft
+    PicturePreset.Warm -> Res.string.player_picture_preset_warm
+    PicturePreset.Cool -> Res.string.player_picture_preset_cool
+    PicturePreset.Comfort -> Res.string.player_picture_preset_comfort
+    PicturePreset.Anime -> Res.string.player_picture_preset_anime
+    PicturePreset.Sport -> Res.string.player_picture_preset_sport
+    PicturePreset.Game -> Res.string.player_picture_preset_game
+    PicturePreset.Custom -> Res.string.player_picture_preset_custom
 }

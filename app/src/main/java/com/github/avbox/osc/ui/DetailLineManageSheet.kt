@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.R
 import com.github.avbox.osc.data.LineRule
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun DetailLineManageSheet(
@@ -65,7 +67,7 @@ internal fun DetailLineManageSheet(
 
     AVBoxBottomSheet(
         onDismissRequest = onDismissRequest,
-        title = stringResource(R.string.detail_line_manage_title),
+        title = stringResource(Res.string.detail_line_manage_title),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         val editing = renameTarget
@@ -80,7 +82,7 @@ internal fun DetailLineManageSheet(
                     value = renameText,
                     onValueChange = { renameText = it },
                     singleLine = true,
-                    placeholder = { Text(stringResource(R.string.detail_line_rename_hint)) },
+                    placeholder = { Text(stringResource(Res.string.detail_line_rename_hint)) },
                     modifier = Modifier.weight(1f),
                 )
                 TextButton(
@@ -94,10 +96,10 @@ internal fun DetailLineManageSheet(
                         renameTarget = null
                     },
                 ) {
-                    Text(stringResource(R.string.common_confirm))
+                    Text(stringResource(Res.string.common_confirm))
                 }
                 TextButton(onClick = { renameTarget = null }) {
-                    Text(stringResource(R.string.common_cancel))
+                    Text(stringResource(Res.string.common_cancel))
                 }
             }
         }
@@ -119,7 +121,7 @@ internal fun DetailLineManageSheet(
                     )
                     if (rule.isDefault) {
                         Text(
-                            text = stringResource(R.string.detail_line_default),
+                            text = stringResource(Res.string.detail_line_default),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -131,16 +133,16 @@ internal fun DetailLineManageSheet(
                         renameTarget = flag
                     },
                 ) {
-                    Text(stringResource(R.string.detail_line_rename))
+                    Text(stringResource(Res.string.detail_line_rename))
                 }
                 TextButton(onClick = { reorder(index, index - 1) }, enabled = index > 0) {
-                    Text(stringResource(R.string.detail_line_move_up))
+                    Text(stringResource(Res.string.detail_line_move_up))
                 }
                 TextButton(
                     onClick = { reorder(index, index + 1) },
                     enabled = index < ordered.lastIndex,
                 ) {
-                    Text(stringResource(R.string.detail_line_move_down))
+                    Text(stringResource(Res.string.detail_line_move_down))
                 }
                 Switch(
                     checked = !rule.hidden,
@@ -157,7 +159,7 @@ internal fun DetailLineManageSheet(
                         )
                     },
                 ) {
-                    Text(stringResource(R.string.detail_line_set_default))
+                    Text(stringResource(Res.string.detail_line_set_default))
                 }
             }
         }
@@ -170,11 +172,11 @@ internal fun DetailLineManageSheet(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TextButton(onClick = onRestore) {
-                Text(stringResource(R.string.detail_line_restore))
+                Text(stringResource(Res.string.detail_line_restore))
             }
             Spacer(Modifier.width(8.dp))
             TextButton(onClick = onDismissRequest) {
-                Text(stringResource(R.string.detail_line_manage_done))
+                Text(stringResource(Res.string.detail_line_manage_done))
             }
         }
     }

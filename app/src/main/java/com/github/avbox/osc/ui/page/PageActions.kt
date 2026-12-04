@@ -29,6 +29,10 @@ import com.github.avbox.osc.ui.components.LocalSheetDismissThen
 import com.github.avbox.osc.ui.components.glassTopBarSurface
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
+import org.jetbrains.compose.resources.DrawableResource
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun SelectCircle(
@@ -44,7 +48,7 @@ internal fun SelectCircle(
     ) {
         if (selected) {
             Icon(
-                painter = painterResource(R.drawable.ic_check),
+                painter = painterResource(Res.drawable.ic_check),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onPrimary,
                 modifier = Modifier.size(14.dp),
@@ -55,7 +59,7 @@ internal fun SelectCircle(
 
 @Composable
 internal fun ManageActionIcon(
-    iconRes: Int,
+    iconRes: DrawableResource,
     contentDescription: String,
     onClick: () -> Unit,
     enabled: Boolean = true,
@@ -91,12 +95,12 @@ internal fun ConfirmDeleteDialog(
         confirmButton = {
             val dismissThen = LocalSheetDismissThen.current
             TextButton(onClick = { dismissThen { onConfirm(); onDismiss() } }) {
-                Text(stringResource(R.string.common_delete))
+                Text(stringResource(Res.string.common_delete))
             }
         },
         dismissButton = {
             val dismissAnimated = LocalSheetDismiss.current
-            TextButton(onClick = { dismissAnimated() }) { Text(stringResource(R.string.common_cancel)) }
+            TextButton(onClick = { dismissAnimated() }) { Text(stringResource(Res.string.common_cancel)) }
         },
     )
 }

@@ -102,6 +102,10 @@ import kotlin.math.sin
 import com.github.avbox.osc.ui.platform.GlassBackdrop
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.DrawableResource
 
 @Composable
 fun MusicPlayerScreen(
@@ -219,7 +223,7 @@ fun MusicPlayerScreen(
         if (queueVisible) {
             AVBoxBottomSheet(
                 onDismissRequest = { queueVisible = false },
-                title = stringResource(R.string.music_queue),
+                title = stringResource(Res.string.music_queue),
                 containerColor = MaterialTheme.colorScheme.surfaceContainer,
                 isScrollable = false,
             ) {
@@ -249,7 +253,7 @@ fun MusicPlayerScreen(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = name.ifEmpty { stringResource(R.string.music_song_index, index + 1) },
+                                text = name.ifEmpty { stringResource(Res.string.music_song_index, index + 1) },
                                 style = MaterialTheme.typography.bodyLarge,
                                 color = if (current) {
                                     MaterialTheme.colorScheme.primary
@@ -294,7 +298,7 @@ private fun MusicTopBar(sourceName: String, onBack: () -> Unit) {
             .padding(horizontal = 12.dp, vertical = 6.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        TopBarActionBox(R.drawable.ic_arrow_left, stringResource(R.string.common_back), onClick = onBack)
+        TopBarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back), onClick = onBack)
         if (sourceName.isNotEmpty()) {
             Spacer(Modifier.weight(1f))
             MusicSourcePill(sourceName)
@@ -332,9 +336,9 @@ private fun MusicBottomActions(
     onOpenQueue: () -> Unit,
 ) {
     val modeIcon = when (playMode) {
-        MusicPlayMode.SINGLE -> R.drawable.ic_repeat_one
-        MusicPlayMode.LIST -> R.drawable.ic_repeat
-        MusicPlayMode.ORDER -> R.drawable.ic_order_play
+        MusicPlayMode.SINGLE -> Res.drawable.ic_repeat_one
+        MusicPlayMode.LIST -> Res.drawable.ic_repeat
+        MusicPlayMode.ORDER -> Res.drawable.ic_order_play
     }
     val segmentCount = 4
     Box(
@@ -365,7 +369,7 @@ private fun MusicBottomActions(
                     modifier = Modifier.weight(1f),
                 )
                 BottomActionItem(
-                    iconRes = if (collected) R.drawable.ic_tab_collect_filled else R.drawable.ic_tab_collect,
+                    iconRes = if (collected) Res.drawable.ic_tab_collect_filled else Res.drawable.ic_tab_collect,
                     label = stringResource(if (collected) R.string.detail_uncollect else R.string.common_collect),
                     active = collected,
                     activeColor = MaterialTheme.colorScheme.tertiary,
@@ -375,8 +379,8 @@ private fun MusicBottomActions(
                     modifier = Modifier.weight(1f),
                 )
                 BottomActionItem(
-                    iconRes = R.drawable.ic_detail_cast,
-                    label = stringResource(R.string.common_cast),
+                    iconRes = Res.drawable.ic_detail_cast,
+                    label = stringResource(Res.string.common_cast),
                     active = false,
                     activeColor = MaterialTheme.colorScheme.primary,
                     onActiveColor = MaterialTheme.colorScheme.onPrimary,
@@ -385,8 +389,8 @@ private fun MusicBottomActions(
                     modifier = Modifier.weight(1f),
                 )
                 BottomActionItem(
-                    iconRes = R.drawable.ic_music_queue,
-                    label = stringResource(R.string.music_episodes),
+                    iconRes = Res.drawable.ic_music_queue,
+                    label = stringResource(Res.string.music_episodes),
                     active = false,
                     activeColor = MaterialTheme.colorScheme.primary,
                     onActiveColor = MaterialTheme.colorScheme.onPrimary,
@@ -401,7 +405,7 @@ private fun MusicBottomActions(
 
 @Composable
 private fun BottomActionItem(
-    @DrawableRes iconRes: Int,
+    iconRes: DrawableResource?,
     label: String,
     active: Boolean,
     activeColor: Color,
@@ -435,12 +439,14 @@ private fun BottomActionItem(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = if (active) onActiveColor else MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.size(24.dp),
-        )
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                tint = if (active) onActiveColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(24.dp),
+            )
+        }
     }
 }
 
@@ -712,8 +718,8 @@ private fun MusicControls(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         ScallopControlButton(
-            iconRes = R.drawable.player_ic_prev,
-            label = stringResource(R.string.music_previous),
+            iconRes = Res.drawable.player_ic_prev,
+            label = stringResource(Res.string.music_previous),
             onClick = onPrevious,
         )
         Spacer(Modifier.width(SkipToPlayGap))
@@ -734,7 +740,7 @@ private fun MusicControls(
             } else {
                 Icon(
                     painter = painterResource(
-                        if (playing) R.drawable.player_ic_pause else R.drawable.player_ic_play,
+                        if (playing) Res.drawable.player_ic_pause else Res.drawable.player_ic_play,
                     ),
                     contentDescription = stringResource(if (playing) R.string.common_pause else R.string.common_play),
                     tint = MaterialTheme.colorScheme.onPrimary,
@@ -744,8 +750,8 @@ private fun MusicControls(
         }
         Spacer(Modifier.width(PlayToSkipGap))
         ScallopControlButton(
-            iconRes = R.drawable.player_ic_next,
-            label = stringResource(R.string.music_next),
+            iconRes = Res.drawable.player_ic_next,
+            label = stringResource(Res.string.music_next),
             onClick = onNext,
         )
     }
@@ -753,7 +759,7 @@ private fun MusicControls(
 
 @Composable
 private fun ScallopControlButton(
-    @DrawableRes iconRes: Int,
+    iconRes: DrawableResource?,
     label: String,
     onClick: () -> Unit,
 ) {
@@ -765,12 +771,14 @@ private fun ScallopControlButton(
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center,
     ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = label,
-            tint = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.size(28.dp),
-        )
+        if (iconRes != null) {
+            Icon(
+                painter = painterResource(iconRes),
+                contentDescription = label,
+                tint = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.size(28.dp),
+            )
+        }
     }
 }
 

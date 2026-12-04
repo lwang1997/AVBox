@@ -40,6 +40,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.material3.ButtonShapes
 
 enum class SegmentStyle { Connected, Track, Separated }
 
@@ -51,9 +52,17 @@ private val CapsuleToggleShapes = ToggleButtonShapes(
     checkedShape = TrackShape,
 )
 
+/** 胶囊 ↔ 方角：按下时圆角从 50% 收到 8dp（Expressive 的"形变"语言） */
+internal val MorphPressCornerRadius = 8.dp
+
+internal val PressMorphButtonShapes = ButtonShapes(
+    shape = RoundedCornerShape(percent = 50),
+    pressedShape = RoundedCornerShape(MorphPressCornerRadius),
+)
+
 private val PressMorphCapsuleShapes = ToggleButtonShapes(
     shape = TrackShape,
-    pressedShape = RoundedCornerShape(PressMorphCornerRadius),
+    pressedShape = RoundedCornerShape(MorphPressCornerRadius),
     checkedShape = TrackShape,
 )
 
@@ -259,7 +268,7 @@ private fun <T> CapsuleToggleButton(
                     }
                     ToggleButtonShapes(
                         shape = base.shape,
-                        pressedShape = RoundedCornerShape(PressMorphCornerRadius),
+                        pressedShape = RoundedCornerShape(MorphPressCornerRadius),
                         checkedShape = base.checkedShape,
                     )
                 }

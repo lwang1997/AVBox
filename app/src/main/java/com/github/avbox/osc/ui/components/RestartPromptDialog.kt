@@ -7,6 +7,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import com.github.avbox.osc.R
 import com.github.avbox.osc.util.restartApp
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 设置写入（手动下载设置 / 恢复备份）后提示重启。
@@ -20,11 +22,11 @@ fun RestartPromptDialog(messageRes: Int, onDismiss: () -> Unit) {
     val context = LocalContext.current
     AVBoxAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.settings_restart_title)) },
+        title = { Text(stringResource(Res.string.settings_restart_title)) },
         text = { Text(stringResource(messageRes)) },
         dismissButton = {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.settings_restart_later))
+                Text(stringResource(Res.string.settings_restart_later))
             }
         },
         confirmButton = {
@@ -32,7 +34,7 @@ fun RestartPromptDialog(messageRes: Int, onDismiss: () -> Unit) {
                 onDismiss()
                 restartApp(context.applicationContext)
             }) {
-                Text(stringResource(R.string.settings_restart_now))
+                Text(stringResource(Res.string.settings_restart_now))
             }
         },
     )

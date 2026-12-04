@@ -42,6 +42,8 @@ import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.theme.cardContainer
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private val DownloadCardCorner = 22.dp
 
@@ -50,13 +52,13 @@ fun DownloadScreen(vm: DownloadViewModel, onNavigateBack: () -> Unit) {
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.download_title),
+                text = stringResource(Res.string.download_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
-            TopBarActionBox(R.drawable.ic_arrow_left, stringResource(R.string.common_back), onClick = onNavigateBack)
+            TopBarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back), onClick = onNavigateBack)
         },
     ) { topPad, bottomPad ->
         DownloadTaskList(
@@ -114,10 +116,10 @@ private fun DownloadTaskList(
             )
             LoadStateBox(
                 state = LoadState.Empty,
-                emptyText = stringResource(R.string.download_empty),
+                emptyText = stringResource(Res.string.download_empty),
                 errorText = "",
                 retryText = "",
-                emptyIconRes = R.drawable.ic_empty_record,
+                emptyIconRes = Res.drawable.ic_empty_record,
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(start = 16.dp, end = 16.dp, bottom = emptyBottomPadding),
@@ -145,7 +147,7 @@ private fun DownloadTaskList(
                 item {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                         TextButton(onClick = { pendingClear = true }) {
-                            Text(stringResource(R.string.download_clear_completed))
+                            Text(stringResource(Res.string.download_clear_completed))
                         }
                     }
                 }
@@ -153,7 +155,7 @@ private fun DownloadTaskList(
             if (active.isNotEmpty()) {
                     item {
                         Text(
-                            text = stringResource(R.string.download_group_active),
+                            text = stringResource(Res.string.download_group_active),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -174,7 +176,7 @@ private fun DownloadTaskList(
                 if (unfinished.isNotEmpty()) {
                     item {
                         Text(
-                            text = stringResource(R.string.download_group_unfinished),
+                            text = stringResource(Res.string.download_group_unfinished),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -195,7 +197,7 @@ private fun DownloadTaskList(
                 if (completed.isNotEmpty()) {
                     item {
                         Text(
-                            text = stringResource(R.string.download_group_finished),
+                            text = stringResource(Res.string.download_group_finished),
                             style = MaterialTheme.typography.titleMedium,
                             modifier = Modifier.padding(top = 8.dp),
                         )
@@ -218,14 +220,14 @@ private fun DownloadTaskList(
     pendingDelete?.let { task ->
         AVBoxAlertDialog(
             onDismissRequest = { pendingDelete = null },
-            title = { Text(stringResource(R.string.download_delete_title)) },
-            text = { Text(stringResource(R.string.download_delete_message, task.fileName)) },
+            title = { Text(stringResource(Res.string.download_delete_title)) },
+            text = { Text(stringResource(Res.string.download_delete_message, task.fileName)) },
             dismissButton = {
                 TextButton(onClick = {
                     pendingDelete = null
                     vm.delete(task.id, false)
                 }) {
-                    Text(stringResource(R.string.download_delete_record))
+                    Text(stringResource(Res.string.download_delete_record))
                 }
             },
             confirmButton = {
@@ -233,7 +235,7 @@ private fun DownloadTaskList(
                     pendingDelete = null
                     vm.delete(task.id, true)
                 }) {
-                    Text(stringResource(R.string.download_delete_file))
+                    Text(stringResource(Res.string.download_delete_file))
                 }
             },
         )
@@ -241,11 +243,11 @@ private fun DownloadTaskList(
     if (pendingClear) {
         AVBoxAlertDialog(
             onDismissRequest = { pendingClear = false },
-            title = { Text(stringResource(R.string.download_clear_title)) },
-            text = { Text(stringResource(R.string.download_clear_message, clearable)) },
+            title = { Text(stringResource(Res.string.download_clear_title)) },
+            text = { Text(stringResource(Res.string.download_clear_message, clearable)) },
             dismissButton = {
                 TextButton(onClick = { pendingClear = false }) {
-                    Text(stringResource(R.string.download_batch_cancel))
+                    Text(stringResource(Res.string.download_batch_cancel))
                 }
             },
             confirmButton = {
@@ -253,7 +255,7 @@ private fun DownloadTaskList(
                     pendingClear = false
                     vm.clearCompleted()
                 }) {
-                    Text(stringResource(R.string.download_delete_file))
+                    Text(stringResource(Res.string.download_delete_file))
                 }
             },
         )
@@ -270,12 +272,12 @@ private fun DownloadStorageCard(freeBytes: Long, modifier: Modifier = Modifier) 
     ) {
         Column(Modifier.padding(horizontal = 12.dp, vertical = 12.dp)) {
             Text(
-                text = stringResource(R.string.download_storage_summary),
+                text = stringResource(Res.string.download_storage_summary),
                 style = MaterialTheme.typography.titleMedium,
             )
             Spacer(Modifier.height(4.dp))
             Text(
-                text = formatBytes(freeBytes) + " " + stringResource(R.string.download_free_space),
+                text = formatBytes(freeBytes) + " " + stringResource(Res.string.download_free_space),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
@@ -365,24 +367,24 @@ private fun DownloadItemCard(
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 when (task.status) {
                     DownloadStatus.DOWNLOADING, DownloadStatus.MERGING, DownloadStatus.QUEUED -> {
-                        TextButton(onClick = onPause) { Text(stringResource(R.string.download_pause)) }
-                        TextButton(onClick = onCancel) { Text(stringResource(R.string.download_cancel)) }
+                        TextButton(onClick = onPause) { Text(stringResource(Res.string.download_pause)) }
+                        TextButton(onClick = onCancel) { Text(stringResource(Res.string.download_cancel)) }
                     }
                     DownloadStatus.PAUSED -> {
-                        TextButton(onClick = onResume) { Text(stringResource(R.string.download_resume)) }
-                        TextButton(onClick = onDelete) { Text(stringResource(R.string.download_delete)) }
+                        TextButton(onClick = onResume) { Text(stringResource(Res.string.download_resume)) }
+                        TextButton(onClick = onDelete) { Text(stringResource(Res.string.download_delete)) }
                     }
                     DownloadStatus.FAILED -> {
-                        TextButton(onClick = onRetry) { Text(stringResource(R.string.download_retry)) }
-                        TextButton(onClick = onDelete) { Text(stringResource(R.string.download_delete)) }
+                        TextButton(onClick = onRetry) { Text(stringResource(Res.string.download_retry)) }
+                        TextButton(onClick = onDelete) { Text(stringResource(Res.string.download_delete)) }
                     }
                     DownloadStatus.COMPLETED -> {
-                        TextButton(onClick = onPlay) { Text(stringResource(R.string.download_play)) }
-                        TextButton(onClick = onOpen) { Text(stringResource(R.string.download_open_external)) }
-                        TextButton(onClick = onDelete) { Text(stringResource(R.string.download_delete)) }
+                        TextButton(onClick = onPlay) { Text(stringResource(Res.string.download_play)) }
+                        TextButton(onClick = onOpen) { Text(stringResource(Res.string.download_open_external)) }
+                        TextButton(onClick = onDelete) { Text(stringResource(Res.string.download_delete)) }
                     }
                     DownloadStatus.CANCELED -> {
-                        TextButton(onClick = onDelete) { Text(stringResource(R.string.download_delete)) }
+                        TextButton(onClick = onDelete) { Text(stringResource(Res.string.download_delete)) }
                     }
                 }
             }
@@ -396,7 +398,7 @@ private fun progressDetail(task: DownloadTask): String {
         return formatBytes(task.downloadedBytes) + " / " + formatBytes(task.totalBytes)
     }
     if (task.segmentsTotal <= 0) return ""
-    val segments = stringResource(R.string.download_segments, task.segmentsDone, task.segmentsTotal)
+    val segments = stringResource(Res.string.download_segments, task.segmentsDone, task.segmentsTotal)
     return if (task.downloadedBytes > 0) {
         formatBytes(task.downloadedBytes) + " · " + segments
     } else {
@@ -422,7 +424,7 @@ private fun speedText(task: DownloadTask): String {
             formatDuration(remaining / task.speedBytesPerSec),
         )
     } else {
-        stringResource(R.string.download_speed, speed)
+        stringResource(Res.string.download_speed, speed)
     }
 }
 
@@ -449,13 +451,13 @@ private fun formatDuration(seconds: Long): String {
 
 @Composable
 private fun statusText(task: DownloadTask): String = when (task.status) {
-    DownloadStatus.QUEUED -> stringResource(R.string.download_status_queued)
-    DownloadStatus.DOWNLOADING -> stringResource(R.string.download_status_downloading)
-    DownloadStatus.MERGING -> stringResource(R.string.download_status_merging)
-    DownloadStatus.PAUSED -> stringResource(R.string.download_status_paused)
-    DownloadStatus.COMPLETED -> stringResource(R.string.download_status_completed)
-    DownloadStatus.FAILED -> task.error ?: stringResource(R.string.download_status_failed)
-    DownloadStatus.CANCELED -> stringResource(R.string.download_status_canceled)
+    DownloadStatus.QUEUED -> stringResource(Res.string.download_status_queued)
+    DownloadStatus.DOWNLOADING -> stringResource(Res.string.download_status_downloading)
+    DownloadStatus.MERGING -> stringResource(Res.string.download_status_merging)
+    DownloadStatus.PAUSED -> stringResource(Res.string.download_status_paused)
+    DownloadStatus.COMPLETED -> stringResource(Res.string.download_status_completed)
+    DownloadStatus.FAILED -> task.error ?: stringResource(Res.string.download_status_failed)
+    DownloadStatus.CANCELED -> stringResource(Res.string.download_status_canceled)
 }
 
 private fun formatBytes(bytes: Long): String {

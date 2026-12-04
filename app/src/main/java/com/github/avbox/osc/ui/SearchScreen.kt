@@ -54,6 +54,9 @@ import com.github.avbox.osc.ui.components.rememberVodCardMenuState
 import com.github.avbox.osc.ui.page.jumpToSearch
 import com.github.avbox.osc.ui.page.openVodCardOrDetail
 import kotlinx.coroutines.delay
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private const val SuggestDebounceMs = 120L
 
@@ -142,8 +145,8 @@ fun SearchScreen(vm: SearchViewModel = rememberSearchViewModel()) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_arrow_left),
-                    contentDescription = stringResource(R.string.common_back),
+                    painter = painterResource(Res.drawable.ic_arrow_left),
+                    contentDescription = stringResource(Res.string.common_back),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp),
                 )
@@ -158,7 +161,7 @@ fun SearchScreen(vm: SearchViewModel = rememberSearchViewModel()) {
                 },
         ) {
             if (results.isEmpty() && !running && sitesEmpty) {
-                SearchEmptyBox(topPad = topPad, text = stringResource(R.string.search_no_site))
+                SearchEmptyBox(topPad = topPad, text = stringResource(Res.string.search_no_site))
             } else if (results.isEmpty() && !running) {
                 SearchIdleContent(
                     history = history,
@@ -234,9 +237,9 @@ private fun SearchResultsContent(
         SearchEmptyBox(
             topPad = topPad,
             text = if (exactMatch) {
-                stringResource(R.string.search_no_exact_result, searchedTitle)
+                stringResource(Res.string.search_no_exact_result, searchedTitle)
             } else {
-                stringResource(R.string.search_no_result, searchedTitle)
+                stringResource(Res.string.search_no_result, searchedTitle)
             },
         )
         return

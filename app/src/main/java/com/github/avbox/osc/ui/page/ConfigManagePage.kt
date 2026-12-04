@@ -83,6 +83,9 @@ import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.components.glassSurface
 import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.util.HistoryHelper
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private fun badgeText(name: String, url: String, emptyText: String): String = when {
     name.isNotEmpty() -> name
@@ -142,7 +145,7 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
 
     val focusManager = LocalFocusManager.current
 
-    val noSourceText = stringResource(R.string.config_no_source)
+    val noSourceText = stringResource(Res.string.config_no_source)
     val vodBadge = remember(vodItems, activeUrl, noSourceText) {
         badgeText(
             vodItems.firstOrNull { parseSubscribe(it).url == activeUrl }?.let { parseSubscribe(it).name }.orEmpty(),
@@ -153,15 +156,15 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.settings_config_manage),
+                text = stringResource(Res.string.settings_config_manage),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
             TopBarActionBox(
-                R.drawable.ic_arrow_left,
-                stringResource(R.string.common_back),
+                Res.drawable.ic_arrow_left,
+                stringResource(Res.string.common_back),
                 onClick = { if (manageMode) vm.exitManageMode() else onNavigateBack() },
             )
         },
@@ -181,14 +184,14 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         ManageActionIcon(
-                            iconRes = R.drawable.ic_edit,
-                            contentDescription = stringResource(R.string.common_edit),
+                            iconRes = Res.drawable.ic_edit,
+                            contentDescription = stringResource(Res.string.common_edit),
                             enabled = selected.size == 1,
                             onClick = { vm.openEdit(selected.firstOrNull()?.let { parseSubscribe(it) }) },
                         )
                         ManageActionIcon(
-                            iconRes = R.drawable.ic_delete,
-                            contentDescription = stringResource(R.string.common_delete),
+                            iconRes = Res.drawable.ic_delete,
+                            contentDescription = stringResource(Res.string.common_delete),
                             enabled = selected.isNotEmpty(),
                             onClick = {
                                 vm.deleteSelected(
@@ -205,17 +208,17 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
                         if (!isTmdb) {
                             if (canSwitchRepo) {
                                 TopBarActionBox(
-                                    iconRes = R.drawable.ic_switch_repo,
-                                    contentDescription = stringResource(R.string.config_switch_repo),
+                                    iconRes = Res.drawable.ic_switch_repo,
+                                    contentDescription = stringResource(Res.string.config_switch_repo),
                                     onClick = { repoSheetOpen = true },
                                 )
                             }
                             TopBarActionBox(
-                                iconRes = R.drawable.ic_subscribe_add,
+                                iconRes = Res.drawable.ic_subscribe_add,
                                 contentDescription = if (isVod) {
-                                    stringResource(R.string.config_add_subscribe)
+                                    stringResource(Res.string.config_add_subscribe)
                                 } else {
-                                    stringResource(R.string.config_add_live_source)
+                                    stringResource(Res.string.config_add_live_source)
                                 },
                                 onClick = { addDialogOpen = true },
                             )
@@ -235,19 +238,19 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
             CapsuleSegmentedButton(
                 options = listOf(
                     SegmentOption(
-                        label = stringResource(R.string.common_vod),
+                        label = stringResource(Res.string.common_vod),
                         value = ConfigMode.Vod,
-                        iconPainter = painterResource(R.drawable.ic_config_vod),
+                        iconPainter = painterResource(Res.drawable.ic_config_vod),
                     ),
                     SegmentOption(
-                        label = stringResource(R.string.common_tmdb),
+                        label = stringResource(Res.string.common_tmdb),
                         value = ConfigMode.Tmdb,
-                        iconPainter = painterResource(R.drawable.ic_config_tmdb),
+                        iconPainter = painterResource(Res.drawable.ic_config_tmdb),
                     ),
                     SegmentOption(
-                        label = stringResource(R.string.common_live),
+                        label = stringResource(Res.string.common_live),
                         value = ConfigMode.Live,
-                        iconPainter = painterResource(R.drawable.ic_config_live),
+                        iconPainter = painterResource(Res.drawable.ic_config_live),
                     ),
                 ),
                 selectedValue = mode,
@@ -288,9 +291,9 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
                             FollowVodCard(
                                 checked = liveFollow,
                                 subtitle = if (activeUrl.isEmpty()) {
-                                    stringResource(R.string.config_no_vod_source)
+                                    stringResource(Res.string.config_no_vod_source)
                                 } else {
-                                    stringResource(R.string.config_current_vod_source, vodBadge)
+                                    stringResource(Res.string.config_current_vod_source, vodBadge)
                                 },
                                 onFollow = { vm.followLiveNow() },
                                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 12.dp),
@@ -304,7 +307,7 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
                             ),
                             errorText = "",
                             retryText = "",
-                            emptyIconRes = R.drawable.ic_empty_record,
+                            emptyIconRes = Res.drawable.ic_empty_record,
                             modifier = Modifier.fillMaxWidth().weight(1f),
                         )
                     }
@@ -333,9 +336,9 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
                                 FollowVodCard(
                                     checked = liveFollow,
                                     subtitle = if (activeUrl.isEmpty()) {
-                                        stringResource(R.string.config_no_vod_source)
+                                        stringResource(Res.string.config_no_vod_source)
                                     } else {
-                                        stringResource(R.string.config_current_vod_source, vodBadge)
+                                        stringResource(Res.string.config_current_vod_source, vodBadge)
                                     },
                                     onFollow = { vm.followLiveNow() },
                                     modifier = Modifier.animateItem(),
@@ -388,11 +391,11 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
     if (addDialogOpen || editing != null) {
         AddSubscribeDialog(
             title = if (editing != null) {
-                if (isVod) stringResource(R.string.config_edit_subscribe) else stringResource(R.string.config_edit_live_source)
+                if (isVod) stringResource(Res.string.config_edit_subscribe) else stringResource(Res.string.config_edit_live_source)
             } else {
-                if (isVod) stringResource(R.string.config_add_subscribe) else stringResource(R.string.config_add_live_source)
+                if (isVod) stringResource(Res.string.config_add_subscribe) else stringResource(Res.string.config_add_live_source)
             },
-            urlSupportingText = if (isVod) "" else stringResource(R.string.config_live_source_hint),
+            urlSupportingText = if (isVod) "" else stringResource(Res.string.config_live_source_hint),
             initialName = editing?.name.orEmpty(),
             initialUrl = editing?.url.orEmpty(),
             onDismiss = {
@@ -415,19 +418,19 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
     if (pending != null) {
         AVBoxAlertDialog(
             onDismissRequest = { vm.cancelPendingSwitch() },
-            title = { Text(stringResource(R.string.dialog_source_disabled_title)) },
+            title = { Text(stringResource(Res.string.dialog_source_disabled_title)) },
             text = {
-                Text(stringResource(R.string.dialog_source_disabled_message, pending.item.name))
+                Text(stringResource(Res.string.dialog_source_disabled_message, pending.item.name))
             },
             confirmButton = {
                 val dismissThen = LocalSheetDismissThen.current
                 TextButton(onClick = { dismissThen { vm.enableAndSwitch() } }) {
-                    Text(stringResource(R.string.dialog_source_disabled_confirm))
+                    Text(stringResource(Res.string.dialog_source_disabled_confirm))
                 }
             },
             dismissButton = {
                 val dismissAnimated = LocalSheetDismiss.current
-                TextButton(onClick = { dismissAnimated() }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { dismissAnimated() }) { Text(stringResource(Res.string.common_cancel)) }
             },
         )
     }
@@ -461,7 +464,7 @@ private fun RepoSwitchSheet(
     var accepted by remember { mutableStateOf(false) }
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.config_switch_repo),
+        title = stringResource(Res.string.config_switch_repo),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         SettingsGroup(
@@ -520,8 +523,8 @@ private fun FollowVodCard(
 ) {
     SettingsCard(position = SettingsCardPosition.SINGLE, modifier = modifier) {
         SettingsSwitchRow(
-            title = stringResource(R.string.live_follow_vod_source),
-            leadingIconRes = R.drawable.ic_subscribe_source,
+            title = stringResource(Res.string.live_follow_vod_source),
+            leadingIconRes = Res.drawable.ic_subscribe_source,
             subtitle = subtitle,
             subtitleMaxLines = 1,
             checked = checked,
@@ -557,7 +560,7 @@ private fun SubscribeCard(
                 .padding(horizontal = 16.dp, vertical = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            RowLeadingIcon(R.drawable.ic_subscribe_source, enabled = true)
+            RowLeadingIcon(Res.drawable.ic_subscribe_source, enabled = true)
             Column(modifier = Modifier.weight(1f)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -609,7 +612,7 @@ private fun DisabledSourceTag() {
         color = MaterialTheme.colorScheme.errorContainer,
     ) {
         Text(
-            text = stringResource(R.string.config_source_disabled_tag),
+            text = stringResource(Res.string.config_source_disabled_tag),
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onErrorContainer,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
@@ -664,8 +667,8 @@ private fun AddSubscribeDialog(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_file_choose),
-                        contentDescription = stringResource(R.string.config_pick_local),
+                        painter = painterResource(Res.drawable.ic_file_choose),
+                        contentDescription = stringResource(Res.string.config_pick_local),
                         tint = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier.size(22.dp),
                     )
@@ -679,7 +682,7 @@ private fun AddSubscribeDialog(
                     onValueChange = { name = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text(stringResource(R.string.config_field_name)) },
+                    label = { Text(stringResource(Res.string.config_field_name)) },
                 )
                 Spacer(Modifier.height(12.dp))
                 OutlinedTextField(
@@ -687,7 +690,7 @@ private fun AddSubscribeDialog(
                     onValueChange = { url = it },
                     modifier = Modifier.fillMaxWidth(),
                     singleLine = true,
-                    label = { Text(stringResource(R.string.config_field_url)) },
+                    label = { Text(stringResource(Res.string.config_field_url)) },
                     supportingText = urlHint,
                 )
             }
@@ -697,7 +700,7 @@ private fun AddSubscribeDialog(
             TextButton(
                 onClick = { dismissThen { onSave(name.trim(), url.trim()) } },
                 enabled = url.isNotBlank(),
-            ) { Text(stringResource(R.string.common_save)) }
+            ) { Text(stringResource(Res.string.common_save)) }
         },
     )
 }

@@ -17,27 +17,27 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.theme.cardContainer
+import com.github.avbox.ui.resources.*
 
-internal val WeekdayRes = listOf(
-    R.string.weekday_mon,
-    R.string.weekday_tue,
-    R.string.weekday_wed,
-    R.string.weekday_thu,
-    R.string.weekday_fri,
-    R.string.weekday_sat,
-    R.string.weekday_sun,
+val WeekdayRes = listOf(
+    Res.string.weekday_mon,
+    Res.string.weekday_tue,
+    Res.string.weekday_wed,
+    Res.string.weekday_thu,
+    Res.string.weekday_fri,
+    Res.string.weekday_sat,
+    Res.string.weekday_sun,
 )
 
-internal fun formatReminderTime(hour: Int): String =
+fun formatReminderTime(hour: Int): String =
     hour.toString().padStart(2, '0') + ":00"
 
-internal fun joinedDaysText(labels: List<String>, days: Set<Int>, separator: String): String =
+fun joinedDaysText(labels: List<String>, days: Set<Int>, separator: String): String =
     labels.filterIndexed { index, _ -> index in days }.joinToString(separator)
 
 @Composable
-internal fun WeekdayChip(
+fun WeekdayChip(
     label: String,
     selected: Boolean,
     onClick: () -> Unit,

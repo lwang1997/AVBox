@@ -1,11 +1,11 @@
 package com.github.avbox.osc.ui.components
 
-import android.graphics.Bitmap
 import coil3.Image
 import coil3.toBitmap
 import kotlin.math.abs
+import com.github.avbox.osc.ui.platform.PlatformGraphics
 
-internal data class SeedSample(val r: Int, val g: Int, val b: Int, val count: Int)
+data class SeedSample(val r: Int, val g: Int, val b: Int, val count: Int)
 
 private const val HUE_BUCKETS = 360
 private const val HUE_WINDOW_BACK = 14
@@ -16,7 +16,7 @@ private const val CUTOFF_PROPORTION = 0.01f
 private const val WEIGHT_PROPORTION = 0.7f
 private const val WEIGHT_CHROMA = 0.2f
 
-internal fun pickSeedColor(samples: List<SeedSample>): Int? {
+fun pickSeedColor(samples: List<SeedSample>): Int? {
     if (samples.isEmpty()) return null
     var total = 0
     for (sample in samples) total += sample.count
@@ -85,25 +85,15 @@ object ImagePalette {
     private const val BUCKET_SHIFT = 4
 
     fun seedOf(image: Image?): Int? = runCatching {
-        val raw = image?.toBitmap() ?: return null
-        val bitmap = if (raw.config == Bitmap.Config.HARDWARE) {
-            raw.copy(Bitmap.Config.ARGB_8888, false) ?: return null
-        } else {
-            raw
-        }
-        try {
-            dominantArgb(bitmap)
-        } finally {
-            if (bitmap !== raw) bitmap.recycle()
-        }
+        if (image == null) return null
+        // 取样交给平台：Android 走 Bitmap 缩放，桌面走 Skiko 位图；返回空数组表示失败
+        val pixels = PlatformGraphics.imageSamplePixels(image, SAMPLE_SIZE)
+        if (pixels.isEmpty()) return null
+        dominantArgb(pixels)
     }.getOrNull()
 
-    private fun dominantArgb(source: Bitmap): Int? {
-        if (source.width <= 0 || source.height <= 0) return null
-        val scaled = Bitmap.createScaledBitmap(source, SAMPLE_SIZE, SAMPLE_SIZE, false)
-        val pixels = IntArray(SAMPLE_SIZE * SAMPLE_SIZE)
-        scaled.getPixels(pixels, 0, SAMPLE_SIZE, 0, 0, SAMPLE_SIZE, SAMPLE_SIZE)
-        if (scaled !== source) scaled.recycle()
+    private fun dominantArgb(pixels: IntArray): Int? {
+        if (pixels.isEmpty()) return null
 
         val bucketCount = 1 shl (3 * (8 - BUCKET_SHIFT))
         val counts = IntArray(bucketCount)

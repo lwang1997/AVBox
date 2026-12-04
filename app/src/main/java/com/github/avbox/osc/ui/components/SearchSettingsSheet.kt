@@ -38,6 +38,9 @@ import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.util.SearchSettingsState
 import com.github.avbox.osc.util.HomeSettings
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private val SourceCardShapeLeft = RoundedCornerShape(
     topStart = 28.dp,
@@ -70,12 +73,12 @@ fun SearchSettingsSheet(
 
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.search_settings),
+        title = stringResource(Res.string.search_settings),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         modifier = Modifier.heightIn(max = maxSheetHeight),
         headerContent = {
             Text(
-                text = stringResource(R.string.search_home_poster),
+                text = stringResource(Res.string.search_home_poster),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
@@ -83,14 +86,14 @@ fun SearchSettingsSheet(
             CapsuleSegmentedButton(
                 options = listOf(
                     SegmentOption(
-                        label = stringResource(R.string.search_layout_horizontal),
+                        label = stringResource(Res.string.search_layout_horizontal),
                         value = HomeSettings.HomeLayout.Horizontal,
-                        iconPainter = painterResource(R.drawable.ic_layout_horizontal),
+                        iconPainter = painterResource(Res.drawable.ic_layout_horizontal),
                     ),
                     SegmentOption(
-                        label = stringResource(R.string.search_layout_vertical),
+                        label = stringResource(Res.string.search_layout_vertical),
                         value = HomeSettings.HomeLayout.Vertical,
-                        iconPainter = painterResource(R.drawable.ic_layout_vertical),
+                        iconPainter = painterResource(Res.drawable.ic_layout_vertical),
                     ),
                 ),
                 selectedValue = homeLayout,
@@ -112,7 +115,7 @@ fun SearchSettingsSheet(
                     shape = ExactCardShape,
                 ) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.search_exact),
+                        title = stringResource(Res.string.search_exact),
                         checked = exactMatch,
                         onCheckedChange = {
                             exactMatch = it
@@ -127,26 +130,26 @@ fun SearchSettingsSheet(
             ) {
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.search_sites),
+                        text = stringResource(Res.string.search_sites),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
                         text = if (selected.isEmpty()) {
-                            stringResource(R.string.search_sites_none_hint)
+                            stringResource(Res.string.search_sites_none_hint)
                         } else {
-                            stringResource(R.string.search_sites_selected_hint, selected.size, allKeys.size)
+                            stringResource(Res.string.search_sites_selected_hint, selected.size, allKeys.size)
                         },
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                 }
-                TextButton(onClick = { onApplySelection(allKeys) }) { Text(stringResource(R.string.common_select_all)) }
-                TextButton(onClick = { onApplySelection(allKeys - selected) }) { Text(stringResource(R.string.common_invert_selection)) }
+                TextButton(onClick = { onApplySelection(allKeys) }) { Text(stringResource(Res.string.common_select_all)) }
+                TextButton(onClick = { onApplySelection(allKeys - selected) }) { Text(stringResource(Res.string.common_invert_selection)) }
             }
             if (sources.isEmpty()) {
                 Text(
-                    text = stringResource(R.string.search_sites_empty),
+                    text = stringResource(Res.string.search_sites_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(vertical = 12.dp),

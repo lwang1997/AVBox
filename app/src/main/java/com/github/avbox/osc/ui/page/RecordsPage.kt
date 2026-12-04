@@ -46,6 +46,9 @@ import com.github.avbox.osc.ui.components.ProvideTmdbPosterLookup
 import com.github.avbox.osc.ui.components.SegmentOption
 import com.github.avbox.osc.ui.download.DownloadTab
 import kotlinx.coroutines.flow.drop
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private enum class RecordsMode {
     History,
@@ -146,7 +149,7 @@ fun RecordsPage(
         topBarStartInset = navStart,
         titleContent = {
             Text(
-                text = stringResource(R.string.tab_records),
+                text = stringResource(Res.string.tab_records),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -168,13 +171,13 @@ fun RecordsPage(
                     ) {
                         if (managing) {
                             ManageActionIcon(
-                                iconRes = R.drawable.ic_check,
-                                contentDescription = stringResource(R.string.common_done),
+                                iconRes = Res.drawable.ic_check,
+                                contentDescription = stringResource(Res.string.common_done),
                                 onClick = { exitEdit() },
                             )
                             ManageActionIcon(
-                                iconRes = R.drawable.ic_delete,
-                                contentDescription = stringResource(R.string.common_delete_selected),
+                                iconRes = Res.drawable.ic_delete,
+                                contentDescription = stringResource(Res.string.common_delete_selected),
                                 enabled = selectedCount > 0,
                                 onClick = {
                                     dialog = if (isHistory) {
@@ -187,19 +190,19 @@ fun RecordsPage(
                         } else {
                             if (canEdit) {
                                 ManageActionIcon(
-                                    iconRes = R.drawable.ic_edit,
-                                    contentDescription = stringResource(R.string.common_edit),
+                                    iconRes = Res.drawable.ic_edit,
+                                    contentDescription = stringResource(Res.string.common_edit),
                                     onClick = {
                                         if (isHistory) historyVm.enterEdit() else collectVm.enterEdit()
                                     },
                                 )
                             }
                             ManageActionIcon(
-                                iconRes = R.drawable.ic_delete,
+                                iconRes = Res.drawable.ic_delete,
                                 contentDescription = if (isHistory) {
-                                    stringResource(R.string.history_clear)
+                                    stringResource(Res.string.history_clear)
                                 } else {
-                                    stringResource(R.string.collect_clear)
+                                    stringResource(Res.string.collect_clear)
                                 },
                                 onClick = {
                                     dialog = if (isHistory) {
@@ -219,19 +222,19 @@ fun RecordsPage(
             CapsuleSegmentedButton(
                 options = listOf(
                     SegmentOption(
-                        label = stringResource(R.string.history_title),
+                        label = stringResource(Res.string.history_title),
                         value = RecordsMode.History,
-                        iconPainter = painterResource(R.drawable.ic_tab_history),
+                        iconPainter = painterResource(Res.drawable.ic_tab_history),
                     ),
                     SegmentOption(
-                        label = stringResource(R.string.common_collect),
+                        label = stringResource(Res.string.common_collect),
                         value = RecordsMode.Collect,
-                        iconPainter = painterResource(R.drawable.ic_tab_collect),
+                        iconPainter = painterResource(Res.drawable.ic_tab_collect),
                     ),
                     SegmentOption(
-                        label = stringResource(R.string.tab_download),
+                        label = stringResource(Res.string.tab_download),
                         value = RecordsMode.Download,
-                        iconPainter = painterResource(R.drawable.ic_download),
+                        iconPainter = painterResource(Res.drawable.ic_download),
                     ),
                 ),
                 selectedValue = mode,
@@ -298,22 +301,22 @@ fun RecordsPage(
         null -> Unit
 
         RecordsDialog.ClearHistory -> ConfirmDeleteDialog(
-            title = stringResource(R.string.history_clear),
-            text = stringResource(R.string.history_clear_message),
+            title = stringResource(Res.string.history_clear),
+            text = stringResource(Res.string.history_clear_message),
             onConfirm = { historyVm.deleteAll() },
             onDismiss = { dialog = null },
         )
 
         RecordsDialog.ClearCollect -> ConfirmDeleteDialog(
-            title = stringResource(R.string.collect_clear),
-            text = stringResource(R.string.collect_clear_message),
+            title = stringResource(Res.string.collect_clear),
+            text = stringResource(Res.string.collect_clear_message),
             onConfirm = { collectVm.deleteAll() },
             onDismiss = { dialog = null },
         )
 
         RecordsDialog.DeleteSelectedHistory -> ConfirmDeleteDialog(
-            title = stringResource(R.string.common_delete_selected),
-            text = stringResource(R.string.history_delete_selected_message, historySelected.size),
+            title = stringResource(Res.string.common_delete_selected),
+            text = stringResource(Res.string.history_delete_selected_message, historySelected.size),
             onConfirm = {
                 val targets = historyItems.filter { HistoryViewModel.key(it) in historySelected }
                 historyVm.deleteSelected(targets)
@@ -323,8 +326,8 @@ fun RecordsPage(
         )
 
         RecordsDialog.DeleteSelectedCollect -> ConfirmDeleteDialog(
-            title = stringResource(R.string.common_delete_selected),
-            text = stringResource(R.string.collect_delete_selected_message, collectSelected.size),
+            title = stringResource(Res.string.common_delete_selected),
+            text = stringResource(Res.string.collect_delete_selected_message, collectSelected.size),
             onConfirm = {
                 val targets = collectItems.filter { it.id in collectSelected }
                 collectVm.deleteSelected(targets)
@@ -334,20 +337,20 @@ fun RecordsPage(
         )
 
         is RecordsDialog.DeleteHistoryItem -> ConfirmDeleteDialog(
-            title = stringResource(R.string.history_delete_title),
+            title = stringResource(Res.string.history_delete_title),
             text = stringResource(
                 R.string.history_delete_message,
-                current.item.name ?: stringResource(R.string.common_unnamed),
+                current.item.name ?: stringResource(Res.string.common_unnamed),
             ),
             onConfirm = { historyVm.deleteSelected(listOf(current.item)) },
             onDismiss = { dialog = null },
         )
 
         is RecordsDialog.DeleteCollectItem -> ConfirmDeleteDialog(
-            title = stringResource(R.string.detail_uncollect),
+            title = stringResource(Res.string.detail_uncollect),
             text = stringResource(
                 R.string.collect_uncollect_message,
-                current.item.name ?: stringResource(R.string.common_unnamed),
+                current.item.name ?: stringResource(Res.string.common_unnamed),
             ),
             onConfirm = { collectVm.deleteSelected(listOf(current.item)) },
             onDismiss = { dialog = null },

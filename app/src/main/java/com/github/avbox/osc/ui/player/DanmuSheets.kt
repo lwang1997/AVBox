@@ -41,6 +41,8 @@ import com.github.avbox.osc.player.state.DanmuSettingSheetState
 import com.github.avbox.osc.util.DanmuSettingsState
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private val DANMU_SPEEDS = listOf(2.4f, 1.8f, 1.5f, 1.0f)
 
@@ -65,9 +67,9 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
             var shownIdx by remember { mutableIntStateOf(if (sheet.danmuShown) 0 else 1) }
             var timeOffset by remember { mutableIntStateOf(DanmuSettingsState.config.timeOffsetSeconds) }
             Spacer(Modifier.height(playerDim(R.dimen.vs_24)))
-            SheetHeaderRow(title = stringResource(R.string.danmu_settings)) {
+            SheetHeaderRow(title = stringResource(Res.string.danmu_settings)) {
                 SheetTextAction(
-                    text = stringResource(R.string.theme_reset),
+                    text = stringResource(Res.string.theme_reset),
                     padding = 0.dp,
                     fontSizeRes = R.dimen.ts_22,
                     onClick = {
@@ -92,11 +94,11 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                 postSettings(false)
             }
 
-            SheetLabelRow(stringResource(R.string.settings_danmu_switch)) {
+            SheetLabelRow(stringResource(Res.string.settings_danmu_switch)) {
                 SheetChipRow(
                     listOf(
-                        stringResource(R.string.common_on),
-                        stringResource(R.string.common_off),
+                        stringResource(Res.string.common_on),
+                        stringResource(Res.string.common_off),
                     ),
                     shownIdx,
                     onSelect = { idx ->
@@ -104,20 +106,20 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                         sheet.onShownChange(idx == 0)
                     })
             }
-            SheetLabelRow(stringResource(R.string.danmu_online)) {
+            SheetLabelRow(stringResource(Res.string.danmu_online)) {
                 SheetButton(
-                    text = stringResource(R.string.common_search),
+                    text = stringResource(Res.string.common_search),
                     onClick = {
                         dismissThen { sheet.onOpenSearch() }
                     },
                     modifier = Modifier.weight(1f),
                 )
             }
-                SheetLabelRow(stringResource(R.string.danmu_auto_search)) {
+                SheetLabelRow(stringResource(Res.string.danmu_auto_search)) {
                     SheetChipRow(
                         listOf(
-                            stringResource(R.string.common_on),
-                            stringResource(R.string.common_off),
+                            stringResource(Res.string.common_on),
+                            stringResource(Res.string.common_off),
                         ),
                         autoSearchIdx,
                         onSelect = { idx ->
@@ -128,11 +130,11 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                             if (enabled && !wasEnabled) sheet.onAutoSearchEnabled()
                         })
                 }
-                SheetLabelRow(stringResource(R.string.danmu_color)) {
+                SheetLabelRow(stringResource(Res.string.danmu_color)) {
                     SheetChipRow(
                         listOf(
-                            stringResource(R.string.common_default),
-                            stringResource(R.string.danmu_color_random),
+                            stringResource(Res.string.common_default),
+                            stringResource(Res.string.danmu_color_random),
                         ),
                         colorIdx,
                         onSelect = { idx ->
@@ -141,13 +143,13 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                         postSettings(true)
                     })
                 }
-                SheetLabelRow(stringResource(R.string.danmu_speed)) {
+                SheetLabelRow(stringResource(Res.string.danmu_speed)) {
                     SheetChipRow(
                         listOf(
-                            stringResource(R.string.danmu_speed_very_slow),
-                            stringResource(R.string.danmu_speed_slow),
-                            stringResource(R.string.danmu_speed_normal),
-                            stringResource(R.string.danmu_speed_fast),
+                            stringResource(Res.string.danmu_speed_very_slow),
+                            stringResource(Res.string.danmu_speed_slow),
+                            stringResource(Res.string.danmu_speed_normal),
+                            stringResource(Res.string.danmu_speed_fast),
                         ),
                         speedIdx,
                         onSelect = { idx ->
@@ -156,9 +158,9 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                         postSettings(false)
                     })
                 }
-                SheetLabelRow(stringResource(R.string.danmu_size)) {
+                SheetLabelRow(stringResource(Res.string.danmu_size)) {
                     SheetStepper(
-                        stringResource(R.string.danmu_size_value, size),
+                        stringResource(Res.string.danmu_size_value, size),
                         onMinus = {
                             if (size > 6) {
                                 size--
@@ -175,9 +177,9 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                         },
                     )
                 }
-                SheetLabelRow(stringResource(R.string.danmu_lines)) {
+                SheetLabelRow(stringResource(Res.string.danmu_lines)) {
                     SheetStepper(
-                        stringResource(R.string.danmu_lines_value, line),
+                        stringResource(Res.string.danmu_lines_value, line),
                         onMinus = {
                             if (line > 1) {
                                 line--
@@ -194,7 +196,7 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                         },
                     )
                 }
-                SheetLabelRow(stringResource(R.string.danmu_alpha)) {
+                SheetLabelRow(stringResource(Res.string.danmu_alpha)) {
                     SheetStepper(
                         "$alpha%",
                         onMinus = {
@@ -220,7 +222,7 @@ fun DanmuSettingSheet(sheet: DanmuSettingSheetState, onDismiss: () -> Unit) {
                 ) {
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Text(
-                            text = stringResource(R.string.danmu_time_offset),
+                            text = stringResource(Res.string.danmu_time_offset),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = playerTextSize(R.dimen.ts_20),
                             fontWeight = FontWeight.Medium,
@@ -327,13 +329,13 @@ fun DanmuSearchSheet(sheet: DanmuSearchSheetState, onDismiss: () -> Unit) {
                     SheetInput(
                         value = word,
                         onValueChange = { word = it },
-                        hint = stringResource(R.string.danmu_search_hint),
+                        hint = stringResource(Res.string.danmu_search_hint),
                         modifier = Modifier.weight(1f),
                         onSubmit = { search(word) },
                     )
                     Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
                     SheetButton(
-                        text = stringResource(R.string.common_search),
+                        text = stringResource(Res.string.common_search),
                         onClick = { search(word) },
                         contentPadding = playerDim(R.dimen.vs_20),
                     )
@@ -347,7 +349,7 @@ fun DanmuSearchSheet(sheet: DanmuSearchSheetState, onDismiss: () -> Unit) {
                     when {
                         loading -> SheetLoading(size = playerDim(R.dimen.vs_50))
                         results.isEmpty() -> Text(
-                            text = stringResource(R.string.danmu_search_empty),
+                            text = stringResource(Res.string.danmu_search_empty),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = playerTextSize(R.dimen.ts_20),
                             modifier = Modifier.align(Alignment.Center),

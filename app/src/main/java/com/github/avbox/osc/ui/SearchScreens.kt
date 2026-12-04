@@ -76,6 +76,10 @@ import com.github.avbox.osc.ui.WindowSize
 import com.github.avbox.osc.ui.theme.ContinuousMenuContainer
 import com.github.avbox.osc.ui.theme.ContinuousMenuItem
 import com.github.avbox.osc.ui.theme.cardContainer
+import org.jetbrains.compose.resources.DrawableResource
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -117,8 +121,8 @@ internal fun LayoutSwitchAction(
     var expanded by remember { mutableStateOf(false) }
     Box {
         Icon(
-            painter = painterResource(R.drawable.ic_more_vert),
-            contentDescription = stringResource(R.string.search_result_layout),
+            painter = painterResource(Res.drawable.ic_more_vert),
+            contentDescription = stringResource(Res.string.search_result_layout),
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
@@ -140,8 +144,8 @@ internal fun LayoutSwitchAction(
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 LayoutSwitchCard(
-                    iconRes = R.drawable.ic_layout_horizontal,
-                    label = stringResource(R.string.search_result_layout_horizontal),
+                    iconRes = Res.drawable.ic_layout_horizontal,
+                    label = stringResource(Res.string.search_result_layout_horizontal),
                     selected = selected == SearchSettingsState.SearchLayout.Horizontal,
                     onClick = {
                         expanded = false
@@ -149,8 +153,8 @@ internal fun LayoutSwitchAction(
                     },
                 )
                 LayoutSwitchCard(
-                    iconRes = R.drawable.ic_layout_vertical,
-                    label = stringResource(R.string.search_result_layout_vertical),
+                    iconRes = Res.drawable.ic_layout_vertical,
+                    label = stringResource(Res.string.search_result_layout_vertical),
                     selected = selected == SearchSettingsState.SearchLayout.Vertical,
                     onClick = {
                         expanded = false
@@ -164,7 +168,7 @@ internal fun LayoutSwitchAction(
 
 @Composable
 internal fun LayoutSwitchCard(
-    iconRes: Int,
+    iconRes: DrawableResource,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -273,10 +277,10 @@ internal fun RailResults(
             }
             item(key = "rail_all") {
                 SearchRailItem(
-                    name = stringResource(R.string.common_all),
+                    name = stringResource(Res.string.common_all),
                     selected = selectedSource == null,
                     onClick = { onSelectSource(null) },
-                    iconRes = R.drawable.ic_apps,
+                    iconRes = Res.drawable.ic_apps,
                 )
             }
             items(visibleSites, key = { "rail_${it.sourceKey}" }) { result ->
@@ -308,7 +312,7 @@ internal fun RailResults(
                 if (expandedTitles.isNotEmpty()) {
                     item(key = "rail_variant_hint") {
                         Text(
-                            text = stringResource(R.string.search_variant_hint, expandedTitles.joinToString("、")),
+                            text = stringResource(Res.string.search_variant_hint, expandedTitles.joinToString("、")),
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.padding(vertical = 4.dp),
@@ -367,7 +371,7 @@ internal fun RailResults(
                 if (rows.isEmpty() && !running) {
                     item(key = "rail_empty") {
                         Text(
-                            text = stringResource(R.string.search_site_empty),
+                            text = stringResource(Res.string.search_site_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -405,7 +409,7 @@ private fun RailSiteFilterField(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(
-                painter = painterResource(R.drawable.ic_filter_alt),
+                painter = painterResource(Res.drawable.ic_filter_alt),
                 contentDescription = null,
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(18.dp),
@@ -429,7 +433,7 @@ private fun RailSiteFilterField(
                     Box(contentAlignment = Alignment.CenterStart) {
                         if (query.isEmpty()) {
                             Text(
-                                text = stringResource(R.string.search_site_filter_hint),
+                                text = stringResource(Res.string.search_site_filter_hint),
                                 style = MaterialTheme.typography.bodyMedium,
                                 fontWeight = FontWeight.Medium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -444,7 +448,7 @@ private fun RailSiteFilterField(
             if (query.isNotEmpty()) {
                 Icon(
                     imageVector = Icons.Filled.Close,
-                    contentDescription = stringResource(R.string.common_clear),
+                    contentDescription = stringResource(Res.string.common_clear),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
@@ -462,7 +466,7 @@ internal fun SearchRailItem(
     name: String,
     selected: Boolean,
     onClick: () -> Unit,
-    iconRes: Int? = null,
+    iconRes: DrawableResource? = null,
     modifier: Modifier = Modifier,
 ) {
     val contentColor = if (selected) {

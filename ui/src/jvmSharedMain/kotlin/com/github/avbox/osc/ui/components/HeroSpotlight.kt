@@ -33,26 +33,26 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.TMDB_SOURCE_KEY
 import com.github.avbox.osc.util.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.github.avbox.osc.ui.platform.screenHeightDp
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private const val HERO_SPOTLIGHT_PAGES_PER_SET = 100_000
 
 private const val HERO_SPOTLIGHT_HEIGHT_RATIO = 0.58f
 
-internal val HeroSpotlightFadeStops = arrayOf(
+val HeroSpotlightFadeStops = arrayOf(
     0.45f to 0f,
     0.55f to 0.22f,
     0.65f to 0.47f,
@@ -66,7 +66,7 @@ private val HeroSpotlightMinHeight = 360.dp
 
 private val HeroSpotlightMaxHeight = 560.dp
 
-internal fun heroSpotlightHeight(screenHeightDp: Int): Dp =
+fun heroSpotlightHeight(screenHeightDp: Int): Dp =
     (screenHeightDp * HERO_SPOTLIGHT_HEIGHT_RATIO).dp
         .coerceIn(HeroSpotlightMinHeight, HeroSpotlightMaxHeight)
 
@@ -86,7 +86,7 @@ fun HeroSpotlight(
         initialPage = count * (HERO_SPOTLIGHT_PAGES_PER_SET / 2),
         pageCount = { count * HERO_SPOTLIGHT_PAGES_PER_SET },
     )
-    val heroHeight = heroSpotlightHeight(LocalConfiguration.current.screenHeightDp)
+    val heroHeight = heroSpotlightHeight(screenHeightDp())
     val current = videos[pagerState.currentPage % count]
     val scope = rememberCoroutineScope()
     var pendingPic by remember { mutableStateOf<String?>(null) }
@@ -230,7 +230,7 @@ private fun HeroSpotlightCaption(video: Movie.Video) {
     val rating = ratingBadgeText(video.note)
     if (!rating.isNullOrBlank()) {
         Text(
-            text = if (rating != video.note?.trim()) stringResource(R.string.detail_rating, rating) else rating,
+            text = if (rating != video.note?.trim()) stringResource(Res.string.detail_rating, rating) else rating,
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.SemiBold,
             color = MaterialTheme.colorScheme.onSurface,

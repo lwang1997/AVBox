@@ -33,8 +33,8 @@ import androidx.compose.ui.layout.positionInWindow
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -42,6 +42,10 @@ import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.R
 import com.github.avbox.osc.player.state.PlayerActions
 import com.github.avbox.osc.player.state.PlayerUiState
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.DrawableResource
 
 private val TopBarLineHeight = 36.dp
 
@@ -67,16 +71,16 @@ internal val TopBarActionIconSize = 28.dp
  * 现在按「接近原始尺寸 + 高度略收」取值：宽扁类 0.96~0.97、窄高类 0.96、画中画 0.92。
  * 换图标或调大小只改这里，不用逐个按钮传尺寸。
  */
-private val ActionIconScale: Map<Int, Float> = mapOf(
-    R.drawable.ic_detail_cast to 0.97f,          // 墨迹 83.3% × 66.7%
-    R.drawable.player_ic_menu_subtitle to 0.97f, // 同上
-    R.drawable.player_ic_menu_danmu to 0.90f,    // 83.3% × 77.1%
-    R.drawable.player_ic_menu_audio to 0.96f,    // 66.7% × 83.3%（窄高，不能按高度归一）
-    R.drawable.player_ic_menu_video to 0.96f,    // 同上
-    R.drawable.player_ic_pip to 0.92f,           // 75% × 75%
+private val ActionIconScale: Map<DrawableResource, Float> = mapOf(
+    Res.drawable.ic_detail_cast to 0.97f,          // 墨迹 83.3% × 66.7%
+    Res.drawable.player_ic_menu_subtitle to 0.97f, // 同上
+    Res.drawable.player_ic_menu_danmu to 0.90f,    // 83.3% × 77.1%
+    Res.drawable.player_ic_menu_audio to 0.96f,    // 66.7% × 83.3%（窄高，不能按高度归一）
+    Res.drawable.player_ic_menu_video to 0.96f,    // 同上
+    Res.drawable.player_ic_pip to 0.92f,           // 75% × 75%
 )
 
-private fun actionIconSize(@DrawableRes iconRes: Int, base: Dp): Dp =
+private fun actionIconSize(iconRes: DrawableResource, base: Dp): Dp =
     base * (ActionIconScale[iconRes] ?: 1f)
 
 @Composable
@@ -93,16 +97,16 @@ internal fun PlayerActionIcons(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         PlayerActionIconButton(
-            iconRes = R.drawable.ic_detail_cast,
-            contentDescription = stringResource(R.string.common_cast),
+            iconRes = Res.drawable.ic_detail_cast,
+            contentDescription = stringResource(Res.string.common_cast),
             box = size,
             iconSize = iconSize,
             expand = spread,
             onClick = actions::onCastClicked,
         )
         PlayerActionIconButton(
-            iconRes = R.drawable.player_ic_menu_subtitle,
-            contentDescription = stringResource(R.string.player_menu_subtitle),
+            iconRes = Res.drawable.player_ic_menu_subtitle,
+            contentDescription = stringResource(Res.string.player_menu_subtitle),
             box = size,
             iconSize = iconSize,
             expand = spread,
@@ -110,8 +114,8 @@ internal fun PlayerActionIcons(
             onLongClick = actions::onSubtitleLongClicked,
         )
         PlayerActionIconButton(
-            iconRes = R.drawable.player_ic_menu_danmu,
-            contentDescription = stringResource(R.string.player_menu_danmu),
+            iconRes = Res.drawable.player_ic_menu_danmu,
+            contentDescription = stringResource(Res.string.player_menu_danmu),
             box = size,
             iconSize = iconSize,
             expand = spread,
@@ -119,24 +123,24 @@ internal fun PlayerActionIcons(
             onLongClick = actions::onDanmuSettingLongClicked,
         )
         PlayerActionIconButton(
-            iconRes = R.drawable.player_ic_menu_audio,
-            contentDescription = stringResource(R.string.player_menu_audio_track),
+            iconRes = Res.drawable.player_ic_menu_audio,
+            contentDescription = stringResource(Res.string.player_menu_audio_track),
             box = size,
             iconSize = iconSize,
             expand = spread,
             onClick = actions::onAudioTrackClicked,
         )
         PlayerActionIconButton(
-            iconRes = R.drawable.player_ic_menu_video,
-            contentDescription = stringResource(R.string.player_menu_video_track),
+            iconRes = Res.drawable.player_ic_menu_video,
+            contentDescription = stringResource(Res.string.player_menu_video_track),
             box = size,
             iconSize = iconSize,
             expand = spread,
             onClick = actions::onVideoTrackClicked,
         )
         PlayerActionIconButton(
-            iconRes = R.drawable.player_ic_pip,
-            contentDescription = stringResource(R.string.player_picture_in_picture),
+            iconRes = Res.drawable.player_ic_pip,
+            contentDescription = stringResource(Res.string.player_picture_in_picture),
             box = size,
             iconSize = iconSize,
             expand = spread,
@@ -147,7 +151,7 @@ internal fun PlayerActionIcons(
 
 @Composable
 private fun RowScope.PlayerActionIconButton(
-    @DrawableRes iconRes: Int,
+    iconRes: DrawableResource,
     contentDescription: String,
     box: Dp,
     iconSize: Dp,
@@ -239,8 +243,8 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
                             contentAlignment = Alignment.Center,
                         ) {
                             Image(
-                                painter = painterResource(R.drawable.player_ic_close),
-                                contentDescription = stringResource(R.string.common_back),
+                                painter = painterResource(Res.drawable.player_ic_close),
+                                contentDescription = stringResource(Res.string.common_back),
                                 modifier = Modifier
                                     .size(30.dp)
                                     .testTag(TOP_BAR_BACK_TAG),
@@ -318,12 +322,12 @@ fun PlayerTopBar(state: PlayerUiState, actions: PlayerActions) {
     }
 }
 
-private fun batteryIcon(state: PlayerUiState): Int = when {
-    state.batteryCharging -> R.drawable.ic_battery_charging
-    state.batteryPercent <= 16 -> R.drawable.ic_battery_1
-    state.batteryPercent <= 33 -> R.drawable.ic_battery_2
-    state.batteryPercent <= 50 -> R.drawable.ic_battery_3
-    state.batteryPercent <= 66 -> R.drawable.ic_battery_4
-    state.batteryPercent <= 83 -> R.drawable.ic_battery_5
-    else -> R.drawable.ic_battery_6
+private fun batteryIcon(state: PlayerUiState): DrawableResource = when {
+    state.batteryCharging -> Res.drawable.ic_battery_charging
+    state.batteryPercent <= 16 -> Res.drawable.ic_battery_1
+    state.batteryPercent <= 33 -> Res.drawable.ic_battery_2
+    state.batteryPercent <= 50 -> Res.drawable.ic_battery_3
+    state.batteryPercent <= 66 -> Res.drawable.ic_battery_4
+    state.batteryPercent <= 83 -> Res.drawable.ic_battery_5
+    else -> Res.drawable.ic_battery_6
 }

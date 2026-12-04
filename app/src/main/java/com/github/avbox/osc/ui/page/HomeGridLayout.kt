@@ -72,6 +72,9 @@ import com.github.avbox.osc.ui.components.cardAspectRatio
 import com.github.avbox.osc.ui.components.cardLayout
 import kotlinx.coroutines.flow.first
 import com.github.avbox.osc.ui.theme.ContinuousCapsule
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 internal val HomeGridTabRowHeight = 52.dp
 
@@ -215,11 +218,11 @@ fun HomeGridLayout(
                         item(key = "no_sort", span = { GridItemSpan(maxLineSpan) }) {
                             if (sortLoadFailed) {
                                 HomeGridHint(
-                                    text = stringResource(R.string.common_load_failed_network),
+                                    text = stringResource(Res.string.common_load_failed_network),
                                     onRetry = { vm.retrySort() },
                                 )
                             } else {
-                                HomeGridHint(text = stringResource(R.string.common_empty_content))
+                                HomeGridHint(text = stringResource(Res.string.common_empty_content))
                             }
                         }
                     } else {
@@ -234,7 +237,7 @@ fun HomeGridLayout(
                         key = "empty_$tabId",
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
-                        HomeGridHint(text = stringResource(R.string.common_empty_content))
+                        HomeGridHint(text = stringResource(Res.string.common_empty_content))
                     }
 
                     HomeViewModel.PartitionState.Error -> item(
@@ -242,7 +245,7 @@ fun HomeGridLayout(
                         span = { GridItemSpan(maxLineSpan) },
                     ) {
                         HomeGridHint(
-                            text = stringResource(R.string.common_load_failed_network),
+                            text = stringResource(Res.string.common_load_failed_network),
                             onRetry = { vm.retryPartition(tabPartition) },
                         )
                     }
@@ -340,7 +343,7 @@ private fun HomeGridHint(text: String, onRetry: (() -> Unit)? = null) {
         )
         if (onRetry != null) {
             TextButton(onClick = onRetry) {
-                Text(text = stringResource(R.string.common_retry))
+                Text(text = stringResource(Res.string.common_retry))
             }
         }
     }
@@ -414,8 +417,8 @@ private fun HomeSortTabRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_filter),
-                    contentDescription = stringResource(R.string.common_filter),
+                    painter = painterResource(Res.drawable.ic_filter),
+                    contentDescription = stringResource(Res.string.common_filter),
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(22.dp),
                 )

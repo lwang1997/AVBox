@@ -13,14 +13,14 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.io.FileUtils
 import com.github.avbox.osc.util.update.DownloadState
 import com.github.avbox.osc.util.update.UpdateInfo
 import java.io.File
 import kotlin.math.roundToInt
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 新版本信息弹窗：启动提示与设置页手动检查共用。
@@ -42,14 +42,14 @@ fun UpdateAvailableDialog(
     } else {
         {
             TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.update_later))
+                Text(stringResource(Res.string.update_later))
             }
         }
     }
     AVBoxAlertDialog(
         onDismissRequest = { if (busy) onCancelDownload() else onDismiss() },
         dismissible = !busy,
-        title = { Text(stringResource(R.string.update_available_title, info.versionName)) },
+        title = { Text(stringResource(Res.string.update_available_title, info.versionName)) },
         text = {
             UpdateDialogBody(info = info, download = download, checking = checking)
         },
@@ -58,25 +58,25 @@ fun UpdateAvailableDialog(
             when (download) {
                 is DownloadState.Preparing, is DownloadState.Downloading -> {
                     TextButton(onClick = onCancelDownload) {
-                        Text(stringResource(R.string.update_cancel_download))
+                        Text(stringResource(Res.string.update_cancel_download))
                     }
                 }
 
                 is DownloadState.Ready -> {
                     TextButton(onClick = { onInstall(download.file) }) {
-                        Text(stringResource(R.string.update_install))
+                        Text(stringResource(Res.string.update_install))
                     }
                 }
 
                 is DownloadState.Failed -> {
                     TextButton(onClick = onUpdate) {
-                        Text(stringResource(R.string.update_retry))
+                        Text(stringResource(Res.string.update_retry))
                     }
                 }
 
                 else -> {
                     TextButton(onClick = onUpdate, enabled = !checking) {
-                        Text(stringResource(R.string.update_now))
+                        Text(stringResource(Res.string.update_now))
                     }
                 }
             }
@@ -97,13 +97,13 @@ private fun UpdateDialogBody(
             .verticalScroll(rememberScrollState()),
     ) {
         Text(
-            text = stringResource(R.string.update_size, FileUtils.formatCacheSize(info.sizeBytes)),
+            text = stringResource(Res.string.update_size, FileUtils.formatCacheSize(info.sizeBytes)),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(12.dp))
         Text(
-            text = info.notes.ifBlank { stringResource(R.string.update_notes_empty) },
+            text = info.notes.ifBlank { stringResource(Res.string.update_notes_empty) },
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -111,7 +111,7 @@ private fun UpdateDialogBody(
             is DownloadState.Preparing -> {
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = stringResource(R.string.update_preparing),
+                    text = stringResource(Res.string.update_preparing),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -135,7 +135,7 @@ private fun UpdateDialogBody(
                 Spacer(Modifier.height(8.dp))
                 Text(
                     text = stringResource(
-                        R.string.update_downloading,
+                        Res.string.update_downloading,
                         (fraction * 100).roundToInt(),
                     ),
                     style = MaterialTheme.typography.bodySmall,
@@ -146,7 +146,7 @@ private fun UpdateDialogBody(
             is DownloadState.Failed -> {
                 Spacer(Modifier.height(16.dp))
                 Text(
-                    text = stringResource(R.string.update_download_failed, download.message),
+                    text = stringResource(Res.string.update_download_failed, download.message),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
@@ -156,7 +156,7 @@ private fun UpdateDialogBody(
                 if (checking) {
                     Spacer(Modifier.height(16.dp))
                     Text(
-                        text = stringResource(R.string.update_checking),
+                        text = stringResource(Res.string.update_checking),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

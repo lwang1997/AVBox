@@ -7,12 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.res.stringResource
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.VodInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Stable
 class VodCardMenuState internal constructor(
@@ -46,9 +46,9 @@ fun rememberVodCardMenuState(
 @Composable
 fun VodCardMenu(state: VodCardMenuState, onSearchSimilar: (String) -> Unit) {
     state.menu?.let { (video, collected) ->
-        val collectLabel = stringResource(R.string.detail_collect)
-        val uncollectLabel = stringResource(R.string.detail_uncollect)
-        val searchSimilarLabel = stringResource(R.string.vodcard_search_similar)
+        val collectLabel = stringResource(Res.string.detail_collect)
+        val uncollectLabel = stringResource(Res.string.detail_uncollect)
+        val searchSimilarLabel = stringResource(Res.string.vodcard_search_similar)
         AVBoxOptionSheet(
             onDismissRequest = { state.menu = null },
             title = video.name,
@@ -69,6 +69,6 @@ fun VodCardMenu(state: VodCardMenuState, onSearchSimilar: (String) -> Unit) {
     }
 }
 
-internal fun toVodInfo(video: Movie.Video): VodInfo {
+fun toVodInfo(video: Movie.Video): VodInfo {
     return VodInfo(id = video.id, name = video.name, pic = video.pic, sourceKey = video.sourceKey)
 }

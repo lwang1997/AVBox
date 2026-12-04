@@ -2,7 +2,6 @@ package com.github.avbox.osc.ui.components
 
 import com.github.avbox.osc.ui.theme.GLASS_BACKDROP_BAND_MARGIN_DP
 
-import android.os.Build
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -20,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -47,13 +45,16 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.ContentDrawScope
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.theme.LiquidGlassState
 import com.github.avbox.osc.ui.platform.GlassBackdrop
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import com.github.avbox.osc.ui.platform.statusBarInsetsIgnoringVisibility
+import com.github.avbox.osc.ui.platform.isPlatformGlassSupported
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,8 +83,7 @@ fun AppTopBarScaffold(
         }
     }
     val glassConfig = LiquidGlassState.config
-    val glassEnabled = glassConfig.controlsEnabled &&
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+    val glassEnabled = glassConfig.controlsEnabled && isPlatformGlassSupported()
     val glassColor by rememberUpdatedState(containerColor)
     val glassOnDraw: ContentDrawScope.() -> Unit = remember {
         { drawRect(glassColor); drawContent() }
@@ -100,7 +100,7 @@ fun AppTopBarScaffold(
             ) {
                 TopAppBar(
                     modifier = Modifier
-                        .windowInsetsPadding(WindowInsets.statusBarsIgnoringVisibility)
+                        .windowInsetsPadding(statusBarInsetsIgnoringVisibility())
                         .padding(start = topBarStartInset),
                     windowInsets = WindowInsets(0, 0, 0, 0),
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -158,7 +158,7 @@ fun TopScrim(
     modifier: Modifier = Modifier,
     color: Color = MaterialTheme.colorScheme.surfaceContainer,
     height: Dp = with(androidx.compose.ui.platform.LocalDensity.current) {
-        (WindowInsets.statusBarsIgnoringVisibility.getTop(this) * 1.2f).toDp()
+        (statusBarInsetsIgnoringVisibility().getTop(this) * 1.2f).toDp()
     },
 ) {
     Box(
@@ -177,7 +177,7 @@ fun TopScrim(
 
 @Composable
 fun TopBarActionBox(
-    @DrawableRes iconRes: Int,
+    iconRes: DrawableResource,
     contentDescription: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,

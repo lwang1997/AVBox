@@ -37,6 +37,8 @@ import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.ui.components.VodPoster
 import kotlin.math.roundToInt
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private val ContinueCardWidth = 110.dp
 
@@ -65,13 +67,13 @@ internal fun HomeContinueRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text(
-                text = stringResource(R.string.home_continue_watching),
+                text = stringResource(Res.string.home_continue_watching),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
             )
             HomeCapsule(
-                text = stringResource(R.string.common_all),
+                text = stringResource(Res.string.common_all),
                 onClick = onOpenAll,
                 trailingArrow = true,
             )
@@ -102,7 +104,7 @@ private fun ContinueCard(
     val numberedEpisode = item.playNote.isNullOrEmpty() || EpisodeTotals.isNumberedEpisode(item.playNote)
     val episodeLabel = when {
         item.playNote.isNullOrEmpty() -> item.note ?: ""
-        numberedEpisode -> stringResource(R.string.history_episode_num, item.playIndex + 1)
+        numberedEpisode -> stringResource(Res.string.history_episode_num, item.playIndex + 1)
         else -> item.playNote
     }
     val eps = if (numberedEpisode) {

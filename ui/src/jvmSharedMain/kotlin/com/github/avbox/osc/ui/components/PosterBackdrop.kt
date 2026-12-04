@@ -22,7 +22,7 @@ private val BackdropBlurRadius = 40.dp
 private val BackdropScrimAlphas = listOf(0.22f, 0.48f, 0.80f)
 
 @Composable
-internal fun PosterBackdrop(
+fun PosterBackdrop(
     pic: String?,
     modifier: Modifier = Modifier,
     onImage: ((Image) -> Unit)? = null,

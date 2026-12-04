@@ -48,6 +48,8 @@ import com.github.avbox.osc.util.LanguageManager
 import com.github.avbox.osc.util.SearchSettingsState
 import com.github.avbox.osc.util.restartApp
 import kotlin.math.roundToInt
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
@@ -71,13 +73,13 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.settings_preference_title),
+                text = stringResource(Res.string.settings_preference_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
-            TopBarActionBox(R.drawable.ic_arrow_left, stringResource(R.string.common_back), onClick = onNavigateBack)
+            TopBarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back), onClick = onNavigateBack)
         },
     ) { topPad, _ ->
         Column(
@@ -89,7 +91,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
         ) {
             Spacer(Modifier.height(topPad + 8.dp))
 
-            SettingsGroup(title = stringResource(R.string.settings_group_language_layout)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_language_layout)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     LanguageRow()
                 }
@@ -101,12 +103,12 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     val detailPlayLabels = listOf(
-                        stringResource(R.string.settings_detail_play_fullscreen),
-                        stringResource(R.string.settings_detail_play_inline),
+                        stringResource(Res.string.settings_detail_play_fullscreen),
+                        stringResource(Res.string.settings_detail_play_inline),
                     )
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_detail_play),
-                        leadingIconRes = R.drawable.ic_pref_detail_play,
+                        title = stringResource(Res.string.settings_detail_play),
+                        leadingIconRes = Res.drawable.ic_pref_detail_play,
                         valueText = detailPlayLabels[if (playbackConfig.detailPlayFullscreen) 0 else 1],
                         options = detailPlayLabels,
                         selectedIndex = if (playbackConfig.detailPlayFullscreen) 0 else 1,
@@ -115,9 +117,9 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_continue_watching),
-                        leadingIconRes = R.drawable.ic_tab_history,
-                        subtitle = stringResource(R.string.settings_continue_watching_subtitle),
+                        title = stringResource(Res.string.settings_continue_watching),
+                        leadingIconRes = Res.drawable.ic_tab_history,
+                        subtitle = stringResource(Res.string.settings_continue_watching_subtitle),
                         checked = continueWatchingEnabled,
                         onCheckedChange = { HomeSettings.continueWatchingEnabled = it },
                     )
@@ -126,11 +128,11 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.settings_group_privacy)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_privacy)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_history_merge),
-                        leadingIconRes = R.drawable.ic_pref_history_merge,
+                        title = stringResource(Res.string.settings_history_merge),
+                        leadingIconRes = Res.drawable.ic_pref_history_merge,
                         checked = searchConfig.historyMerge,
                         onCheckedChange = {
                             SearchSettingsState.historyMerge = it
@@ -140,8 +142,8 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_incognito),
-                        leadingIconRes = R.drawable.ic_pref_incognito,
+                        title = stringResource(Res.string.settings_incognito),
+                        leadingIconRes = Res.drawable.ic_pref_incognito,
                         checked = uiConfig.incognito,
                         onCheckedChange = {
                             UiSettingsState.incognito = it
@@ -151,34 +153,34 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_hide_status_bar),
-                        leadingIconRes = R.drawable.ic_pref_hide_status_bar,
-                        subtitle = stringResource(R.string.settings_hide_status_bar_subtitle),
+                        title = stringResource(Res.string.settings_hide_status_bar),
+                        leadingIconRes = Res.drawable.ic_pref_hide_status_bar,
+                        subtitle = stringResource(Res.string.settings_hide_status_bar_subtitle),
                         checked = uiConfig.hideStatusBar,
                         onCheckedChange = { UiSettingsState.hideStatusBar = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_gesture_disable),
-                        leadingIconRes = R.drawable.ic_pref_gesture,
-                        subtitle = stringResource(R.string.settings_gesture_disable_subtitle),
+                        title = stringResource(Res.string.settings_gesture_disable),
+                        leadingIconRes = Res.drawable.ic_pref_gesture,
+                        subtitle = stringResource(Res.string.settings_gesture_disable_subtitle),
                         checked = uiConfig.gestureControlDisabled,
                         onCheckedChange = { UiSettingsState.gestureControlDisabled = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_nav_animation_disable),
-                        leadingIconRes = R.drawable.ic_pref_nav_animation,
+                        title = stringResource(Res.string.settings_nav_animation_disable),
+                        leadingIconRes = Res.drawable.ic_pref_nav_animation,
                         checked = uiConfig.navAnimationDisabled,
                         onCheckedChange = { UiSettingsState.navAnimationDisabled = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_nav_live_hidden),
-                        leadingIconRes = R.drawable.ic_pref_nav_live_hidden,
+                        title = stringResource(Res.string.settings_nav_live_hidden),
+                        leadingIconRes = Res.drawable.ic_pref_nav_live_hidden,
                         checked = uiConfig.navLiveHidden,
                         onCheckedChange = { UiSettingsState.navLiveHidden = it },
                     )
@@ -187,21 +189,21 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.settings_group_follow_reminder)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_follow_reminder)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_follow_align_tmdb),
-                        subtitle = stringResource(R.string.settings_follow_align_tmdb_desc),
-                        leadingIconRes = R.drawable.ic_tab_following,
+                        title = stringResource(Res.string.settings_follow_align_tmdb),
+                        subtitle = stringResource(Res.string.settings_follow_align_tmdb_desc),
+                        leadingIconRes = Res.drawable.ic_tab_following,
                         checked = FollowReminderSettingsState.alignToTmdbAirDate,
                         onCheckedChange = { FollowReminderSettingsState.alignToTmdbAirDate = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_follow_skip_caught_up),
-                        subtitle = stringResource(R.string.settings_follow_skip_caught_up_desc),
-                        leadingIconRes = R.drawable.ic_tab_following,
+                        title = stringResource(Res.string.settings_follow_skip_caught_up),
+                        subtitle = stringResource(Res.string.settings_follow_skip_caught_up_desc),
+                        leadingIconRes = Res.drawable.ic_tab_following,
                         checked = FollowReminderSettingsState.skipCaughtUp,
                         onCheckedChange = { FollowReminderSettingsState.skipCaughtUp = it },
                     )
@@ -210,61 +212,61 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.settings_group_play_search)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_play_search)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_auto_switch_line),
-                        leadingIconRes = R.drawable.ic_pref_auto_switch_line,
+                        title = stringResource(Res.string.settings_auto_switch_line),
+                        leadingIconRes = Res.drawable.ic_pref_auto_switch_line,
                         checked = playbackConfig.autoSwitchLine,
                         onCheckedChange = { PlaybackSettingsState.autoSwitchLine = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_picture_in_picture_auto),
-                        leadingIconRes = R.drawable.player_ic_pip,
+                        title = stringResource(Res.string.settings_picture_in_picture_auto),
+                        leadingIconRes = Res.drawable.player_ic_pip,
                         checked = playbackConfig.pictureInPictureAuto,
                         onCheckedChange = { PlaybackSettingsState.pictureInPictureAuto = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_m3u8_purify),
-                        leadingIconRes = R.drawable.ic_pref_m3u8_purify,
+                        title = stringResource(Res.string.settings_m3u8_purify),
+                        leadingIconRes = Res.drawable.ic_pref_m3u8_purify,
                         checked = playbackConfig.m3u8Purify,
                         onCheckedChange = { PlaybackSettingsState.m3u8Purify = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_danmu_switch),
-                        leadingIconRes = R.drawable.ic_pref_danmu,
+                        title = stringResource(Res.string.settings_danmu_switch),
+                        leadingIconRes = Res.drawable.ic_pref_danmu,
                         checked = danmuConfig.open,
                         onCheckedChange = { DanmuSettingsState.open = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_danmu_auto_search),
-                        subtitle = stringResource(R.string.settings_danmu_auto_search_desc),
-                        leadingIconRes = R.drawable.ic_pref_danmu,
+                        title = stringResource(Res.string.settings_danmu_auto_search),
+                        subtitle = stringResource(Res.string.settings_danmu_auto_search_desc),
+                        leadingIconRes = Res.drawable.ic_pref_danmu,
                         checked = danmuConfig.autoSearch,
                         onCheckedChange = { DanmuSettingsState.autoSearch = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_danmu_api),
-                        subtitle = stringResource(R.string.settings_danmu_api_desc),
-                        leadingIconRes = R.drawable.ic_pref_danmu_api,
+                        title = stringResource(Res.string.settings_danmu_api),
+                        subtitle = stringResource(Res.string.settings_danmu_api_desc),
+                        leadingIconRes = Res.drawable.ic_pref_danmu_api,
                         valueText = stringResource(danmuApiStatusRes),
                         onClick = { danmuApiDialog = true },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSliderRow(
-                        title = stringResource(R.string.settings_long_press_speed),
-                        leadingIconRes = R.drawable.ic_pref_long_press_speed,
+                        title = stringResource(Res.string.settings_long_press_speed),
+                        leadingIconRes = Res.drawable.ic_pref_long_press_speed,
                         value = sliderSpeed.toFloat(),
                         valueText = "${sliderSpeed}x",
                         valueRange = 2f..10f,
@@ -279,8 +281,8 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSliderRow(
-                        title = stringResource(R.string.settings_buffer_time),
-                        leadingIconRes = R.drawable.ic_pref_buffer_time,
+                        title = stringResource(Res.string.settings_buffer_time),
+                        leadingIconRes = Res.drawable.ic_pref_buffer_time,
                         value = sliderBuffer.toFloat(),
                         valueText = "${sliderBuffer}x",
                         valueRange = 1f..10f,
@@ -295,8 +297,8 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSliderRow(
-                        title = stringResource(R.string.settings_search_threads),
-                        leadingIconRes = R.drawable.ic_pref_search_threads,
+                        title = stringResource(Res.string.settings_search_threads),
+                        leadingIconRes = Res.drawable.ic_pref_search_threads,
                         value = sliderThreads.toFloat(),
                         valueText = "$sliderThreads",
                         valueRange = 16f..64f,
@@ -320,7 +322,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
         val followLine = danmuConfig.api.isBlank()
         val initialApi = if (followLine) danmuLineApi else danmuConfig.api
         TextEditDialog(
-            title = stringResource(R.string.settings_danmu_api),
+            title = stringResource(Res.string.settings_danmu_api),
             initialText = initialApi,
             onDismiss = { danmuApiDialog = false },
             onConfirm = { text ->
@@ -334,13 +336,13 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
 @Composable
 private fun CollectColumnsRow(columns: Int, onSelect: (Int) -> Unit) {
     val options = listOf(
-        stringResource(R.string.settings_collect_columns_three),
-        stringResource(R.string.settings_collect_columns_two),
+        stringResource(Res.string.settings_collect_columns_three),
+        stringResource(Res.string.settings_collect_columns_two),
     )
     val selectedIndex = if (columns == 3) 0 else 1
     SettingsOptionMenuRow(
-        title = stringResource(R.string.settings_collect_columns),
-        leadingIconRes = R.drawable.ic_pref_collect_columns,
+        title = stringResource(Res.string.settings_collect_columns),
+        leadingIconRes = Res.drawable.ic_pref_collect_columns,
         valueText = options[selectedIndex],
         options = options,
         selectedIndex = selectedIndex,
@@ -357,8 +359,8 @@ private fun LanguageRow() {
     var rollback by remember { mutableStateOf(AppLanguage.System) }
     var restarting by remember { mutableStateOf(false) }
     SettingsOptionMenuRow(
-        title = stringResource(R.string.settings_language),
-        leadingIconRes = R.drawable.ic_pref_language,
+        title = stringResource(Res.string.settings_language),
+        leadingIconRes = Res.drawable.ic_pref_language,
         valueText = stringResource(languageLabelRes(current)),
         options = available.map { stringResource(languageLabelRes(it)) },
         selectedIndex = available.indexOf(current),
@@ -378,10 +380,10 @@ private fun LanguageRow() {
     pending?.let {
         AVBoxAlertDialog(
             onDismissRequest = cancel,
-            text = { Text(stringResource(R.string.settings_language_restart_message)) },
+            text = { Text(stringResource(Res.string.settings_language_restart_message)) },
             dismissButton = {
                 val dismissAnimated = LocalSheetDismiss.current
-                TextButton(onClick = { dismissAnimated() }) { Text(stringResource(R.string.common_cancel)) }
+                TextButton(onClick = { dismissAnimated() }) { Text(stringResource(Res.string.common_cancel)) }
             },
             confirmButton = {
                 val dismissThen = LocalSheetDismissThen.current
@@ -390,7 +392,7 @@ private fun LanguageRow() {
                         pending = null
                         restarting = true
                     }
-                }) { Text(stringResource(R.string.common_confirm)) }
+                }) { Text(stringResource(Res.string.common_confirm)) }
             },
         )
     }

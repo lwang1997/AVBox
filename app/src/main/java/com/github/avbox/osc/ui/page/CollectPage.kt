@@ -56,6 +56,8 @@ import com.github.avbox.osc.ui.components.VodPoster
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import com.github.avbox.osc.util.SubscribeList
 import kotlinx.coroutines.launch
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -99,10 +101,10 @@ internal fun CollectTab(
             if (list.isEmpty()) {
                 LoadStateBox(
                     state = LoadState.Empty,
-                    emptyText = stringResource(R.string.collect_empty),
+                    emptyText = stringResource(Res.string.collect_empty),
                     errorText = "",
                     retryText = "",
-                    emptyIconRes = R.drawable.ic_empty_record,
+                    emptyIconRes = Res.drawable.ic_empty_record,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = navBottom),
@@ -211,7 +213,7 @@ private fun CollectCard(
             }
             if (unavailable) {
                 Text(
-                    text = stringResource(R.string.source_unavailable),
+                    text = stringResource(Res.string.source_unavailable),
                     style = MaterialTheme.typography.labelSmall,
                     color = Color.White,
                     maxLines = 1,

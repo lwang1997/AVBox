@@ -46,6 +46,8 @@ import com.github.avbox.osc.ui.theme.AVBoxTheme
 import com.github.avbox.osc.util.PermissionHelper
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun CastSheet(sheet: CastSheetState, onDismiss: () -> Unit) {
@@ -170,10 +172,10 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
         val dismiss = LocalPlayerSheetDismiss.current
         SheetPanel(width = playerDim(R.dimen.vs_520)) {
                 Spacer(Modifier.height(playerDim(R.dimen.vs_24)))
-                SheetTitle(stringResource(R.string.cast_title))
+                SheetTitle(stringResource(Res.string.cast_title))
                 Spacer(Modifier.height(playerDim(R.dimen.vs_15)))
                 Text(
-                    text = stringResource(R.string.cast_hint),
+                    text = stringResource(Res.string.cast_hint),
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = playerTextSize(R.dimen.ts_18),
                     fontWeight = FontWeight.Medium,
@@ -200,7 +202,7 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                     }
                     if (!canScan) {
                         Text(
-                            text = stringResource(R.string.cast_permission_hint),
+                            text = stringResource(Res.string.cast_permission_hint),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = playerTextSize(R.dimen.ts_20),
                             fontWeight = FontWeight.Medium,
@@ -215,7 +217,7 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                             ContainedLoadingIndicator(Modifier.size(64.dp))
                             Spacer(Modifier.height(playerDim(R.dimen.vs_10)))
                             Text(
-                                text = stringResource(R.string.cast_searching),
+                                text = stringResource(Res.string.cast_searching),
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = playerTextSize(R.dimen.ts_20),
                                 fontWeight = FontWeight.Medium,
@@ -223,7 +225,7 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                         }
                     } else if (deviceList.isEmpty() && searchFinished) {
                         Text(
-                            text = stringResource(R.string.cast_no_device),
+                            text = stringResource(Res.string.cast_no_device),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             fontSize = playerTextSize(R.dimen.ts_20),
                             fontWeight = FontWeight.Medium,
@@ -239,7 +241,7 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                         .height(playerDim(R.dimen.vs_50)),
                     horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_20)),
                 ) {
-                    SheetButton(text = stringResource(R.string.common_refresh), onClick = {
+                    SheetButton(text = stringResource(Res.string.common_refresh), onClick = {
                         tvboxDevices = emptyList()
                         if (PermissionHelper.isLocalNetworkGranted(context)) {
                             applyGranted(true)
@@ -252,7 +254,7 @@ private fun CastSheetContent(sheet: CastSheetState, onDismiss: () -> Unit) {
                             }
                         }
                     }, modifier = Modifier.weight(1f))
-                    SheetButton(text = stringResource(R.string.common_cancel), onClick = dismiss, modifier = Modifier.weight(1f))
+                    SheetButton(text = stringResource(Res.string.common_cancel), onClick = dismiss, modifier = Modifier.weight(1f))
                 }
                 Spacer(Modifier.height(playerDim(R.dimen.vs_24)))
             }

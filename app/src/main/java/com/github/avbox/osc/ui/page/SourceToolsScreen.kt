@@ -29,6 +29,9 @@ import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.CapsuleSegmentedButton
 import com.github.avbox.osc.ui.components.SegmentOption
 import com.github.avbox.osc.ui.components.TopBarActionBox
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 /** 源诊断：单源调试与批量体检共用一个入口，用顶部分段控件切换。 */
 @Composable
@@ -37,15 +40,15 @@ fun SourceToolsScreen(onNavigateBack: () -> Unit) {
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.source_tools_title),
+                text = stringResource(Res.string.source_tools_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
             TopBarActionBox(
-                R.drawable.ic_arrow_left,
-                stringResource(R.string.common_back),
+                Res.drawable.ic_arrow_left,
+                stringResource(Res.string.common_back),
                 onClick = onNavigateBack,
             )
         },
@@ -54,14 +57,14 @@ fun SourceToolsScreen(onNavigateBack: () -> Unit) {
             CapsuleSegmentedButton(
                 options = listOf(
                     SegmentOption(
-                        label = stringResource(R.string.source_tools_tab_health),
+                        label = stringResource(Res.string.source_tools_tab_health),
                         value = 0,
-                        iconPainter = painterResource(R.drawable.ic_settings_source_health),
+                        iconPainter = painterResource(Res.drawable.ic_settings_source_health),
                     ),
                     SegmentOption(
-                        label = stringResource(R.string.source_tools_tab_debug),
+                        label = stringResource(Res.string.source_tools_tab_debug),
                         value = 1,
-                        iconPainter = painterResource(R.drawable.ic_settings_source_debug),
+                        iconPainter = painterResource(Res.drawable.ic_settings_source_debug),
                     ),
                 ),
                 selectedValue = tab,

@@ -8,20 +8,20 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.SiteHealth
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /** 三色状态：良好绿、偏慢黄、异常红；未采样不显示，避免出现第四种颜色。 */
 @Composable
 fun SiteHealthBadge(health: SiteHealth?, modifier: Modifier = Modifier) {
     val state = health?.state ?: return
     val label = when (state) {
-        SiteHealth.State.GOOD -> stringResource(R.string.site_health_ok)
-        SiteHealth.State.SLOW -> stringResource(R.string.site_health_warn)
-        SiteHealth.State.BAD -> stringResource(R.string.site_health_bad)
-        SiteHealth.State.NO_LIST -> stringResource(R.string.site_health_no_list)
+        SiteHealth.State.GOOD -> stringResource(Res.string.site_health_ok)
+        SiteHealth.State.SLOW -> stringResource(Res.string.site_health_warn)
+        SiteHealth.State.BAD -> stringResource(Res.string.site_health_bad)
+        SiteHealth.State.NO_LIST -> stringResource(Res.string.site_health_no_list)
         SiteHealth.State.UNKNOWN -> return
     }
     val colors = when (state) {

@@ -25,12 +25,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.ui.platform.continuousRoundedShape
+import com.github.avbox.osc.ui.platform.screenHeightDp
+import com.github.avbox.osc.ui.platform.screenWidthDp
 
 private val MockupScaleBase = 480.dp
 
@@ -40,19 +41,19 @@ private const val MockupMinScale = 1f
 
 private const val MockupHeightBudgetRatio = 0.5f
 
-internal const val MockupWideMinWidthDp = 600
+const val MockupWideMinWidthDp = 600
 
 private val MockupFramePortrait = DpSize(168.dp, 308.dp)
 
 private val MockupFrameLandscape = DpSize(308.dp, 190.dp)
 
-internal fun phoneMockupLandscape(screenWidthDp: Int, screenHeightDp: Int): Boolean =
+fun phoneMockupLandscape(screenWidthDp: Int, screenHeightDp: Int): Boolean =
     screenWidthDp >= MockupWideMinWidthDp && screenWidthDp > screenHeightDp
 
-internal fun phoneMockupFrame(landscape: Boolean): DpSize =
+fun phoneMockupFrame(landscape: Boolean): DpSize =
     if (landscape) MockupFrameLandscape else MockupFramePortrait
 
-internal fun phoneMockupScale(containerWidth: Dp, screenHeightDp: Int, frame: DpSize): Float {
+fun phoneMockupScale(containerWidth: Dp, screenHeightDp: Int, frame: DpSize): Float {
     val byWidth = containerWidth / MockupScaleBase
     val byHeight = (screenHeightDp * MockupHeightBudgetRatio).dp / frame.height
     return minOf(byWidth, byHeight).coerceIn(MockupMinScale, MockupMaxScale)
@@ -118,11 +119,10 @@ private val NavShadow = 4.dp
 
 @Composable
 fun PhoneMockupPreview(modifier: Modifier = Modifier) {
-    val configuration = LocalConfiguration.current
-    val landscape = phoneMockupLandscape(configuration.screenWidthDp, configuration.screenHeightDp)
+    val landscape = phoneMockupLandscape(screenWidthDp(), screenHeightDp())
     val frame = phoneMockupFrame(landscape)
     BoxWithConstraints(modifier = modifier, contentAlignment = Alignment.Center) {
-        val scale = phoneMockupScale(maxWidth, configuration.screenHeightDp, frame)
+        val scale = phoneMockupScale(maxWidth, screenHeightDp(), frame)
         Box(
             modifier = Modifier.size(frame.width * scale, frame.height * scale),
             contentAlignment = Alignment.Center,

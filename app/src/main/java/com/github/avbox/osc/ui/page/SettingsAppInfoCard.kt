@@ -29,6 +29,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.github.avbox.osc.R
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private val HeaderCardShape = RoundedCornerShape(32.dp)
 
@@ -65,7 +68,7 @@ internal fun AppInfoHeaderCard(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_launcher_foreground),
+                    painter = painterResource(Res.drawable.ic_launcher_foreground),
                     contentDescription = null,
                     tint = contentColor,
                     modifier = Modifier
@@ -83,7 +86,7 @@ internal fun AppInfoHeaderCard(
                     color = contentColor,
                 )
                 Text(
-                    text = stringResource(R.string.settings_app_tagline),
+                    text = stringResource(Res.string.settings_app_tagline),
                     style = MaterialTheme.typography.bodyMedium,
                     color = contentColor.copy(alpha = 0.75f),
                 )
@@ -108,8 +111,8 @@ private fun VersionPill(
     val scheme = MaterialTheme.colorScheme
     val contentColor = scheme.onPrimaryContainer
     val statusText = when {
-        checking -> stringResource(R.string.update_checking)
-        availableVersion != null -> stringResource(R.string.update_pill_new_version, availableVersion)
+        checking -> stringResource(Res.string.update_checking)
+        availableVersion != null -> stringResource(Res.string.update_pill_new_version, availableVersion)
         else -> null
     }
     Row(
@@ -128,7 +131,7 @@ private fun VersionPill(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(
-            painter = painterResource(R.drawable.ic_play_decode),
+            painter = painterResource(Res.drawable.ic_play_decode),
             contentDescription = null,
             tint = contentColor,
             modifier = Modifier.size(28.dp),
@@ -136,7 +139,7 @@ private fun VersionPill(
         Spacer(Modifier.width(16.dp))
         Column(modifier = Modifier.weight(1f)) {
             Text(
-                text = stringResource(R.string.settings_app_version),
+                text = stringResource(Res.string.settings_app_version),
                 style = MaterialTheme.typography.bodyMedium,
                 color = contentColor.copy(alpha = 0.75f),
             )

@@ -58,7 +58,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
+import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -70,6 +70,7 @@ import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.theme.ContinuousPlayerPanel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
 
 private val PanelShape = ContinuousPlayerPanel
 private val ItemShape = RoundedCornerShape(12.dp)
@@ -228,7 +229,7 @@ internal fun SheetButton(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
     contentPadding: Dp = 0.dp,
-    @DrawableRes iconRes: Int? = null,
+    iconRes: DrawableResource? = null,
     onPressChange: ((Boolean) -> Unit)? = null,
 ) {
     val container = if (selected) {
@@ -366,7 +367,7 @@ internal fun SheetActionButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    @DrawableRes iconRes: Int? = null,
+    iconRes: DrawableResource? = null,
 ) {
     var flashing by remember { mutableStateOf(false) }
     LaunchedEffect(flashing) {

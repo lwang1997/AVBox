@@ -49,6 +49,8 @@ import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun LogViewScreen(onNavigateBack: () -> Unit) {
@@ -73,15 +75,15 @@ fun LogViewScreen(onNavigateBack: () -> Unit) {
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.settings_logs_title),
+                text = stringResource(Res.string.settings_logs_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
             TopBarActionBox(
-                R.drawable.ic_arrow_left,
-                stringResource(R.string.common_back),
+                Res.drawable.ic_arrow_left,
+                stringResource(Res.string.common_back),
                 onClick = onNavigateBack,
             )
         },
@@ -95,8 +97,8 @@ fun LogViewScreen(onNavigateBack: () -> Unit) {
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.log_level),
-                        iconRes = R.drawable.ic_settings_log,
+                        title = stringResource(Res.string.log_level),
+                        iconRes = Res.drawable.ic_settings_log,
                         valueText = stringResource(
                             when (level) {
                                 1 -> R.string.log_level_error
@@ -105,9 +107,9 @@ fun LogViewScreen(onNavigateBack: () -> Unit) {
                             },
                         ),
                         options = listOf(
-                            stringResource(R.string.log_level_debug),
-                            stringResource(R.string.log_level_error),
-                            stringResource(R.string.log_level_none),
+                            stringResource(Res.string.log_level_debug),
+                            stringResource(Res.string.log_level_error),
+                            stringResource(Res.string.log_level_none),
                         ),
                         selectedIndex = level.coerceIn(0, 2),
                         onSelect = { idx ->
@@ -118,10 +120,10 @@ fun LogViewScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.log_file_save),
+                        title = stringResource(Res.string.log_file_save),
                         subtitle = logFilePath.takeIf { it.isNotEmpty() }
-                            ?.let { stringResource(R.string.log_file_path, it) },
-                        leadingIconRes = R.drawable.ic_settings_log,
+                            ?.let { stringResource(Res.string.log_file_path, it) },
+                        leadingIconRes = Res.drawable.ic_settings_log,
                         checked = fileEnabled,
                         onCheckedChange = { enabled ->
                             fileEnabled = enabled
@@ -140,8 +142,8 @@ fun LogViewScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.log_clear),
-                        leadingIconRes = R.drawable.ic_delete,
+                        title = stringResource(Res.string.log_clear),
+                        leadingIconRes = Res.drawable.ic_delete,
                         onClick = {
                             AppLog.clearAll()
                             lines = AppLog.snapshot()
@@ -151,8 +153,8 @@ fun LogViewScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
-                        title = stringResource(R.string.log_export),
-                        leadingIconRes = R.drawable.ic_export,
+                        title = stringResource(Res.string.log_export),
+                        leadingIconRes = Res.drawable.ic_export,
                         onClick = { exportLogs(context) },
                     )
                 }
@@ -169,7 +171,7 @@ fun LogViewScreen(onNavigateBack: () -> Unit) {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.log_empty),
+                        text = stringResource(Res.string.log_empty),
                         style = MaterialTheme.typography.bodyLarge,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )

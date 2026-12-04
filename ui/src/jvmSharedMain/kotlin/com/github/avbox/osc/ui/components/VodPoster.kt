@@ -17,9 +17,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -29,47 +27,46 @@ import coil3.compose.AsyncImage
 import coil3.compose.AsyncImagePainter
 import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
-import coil3.request.crossfade
-import coil3.request.transitionFactory
-import coil3.transition.Transition
 import com.github.avbox.osc.bean.TMDB_SOURCE_KEY
 import com.github.avbox.osc.bean.TmdbPosterCache
-import com.github.avbox.osc.util.VodImages
+import com.github.avbox.osc.util.VodPicUrls
 import com.github.avbox.osc.util.TmdbImages
+import com.github.avbox.osc.ui.platform.platformCrossfade
+import com.github.avbox.osc.ui.platform.platformTextStyleNoFontPadding
+import com.github.avbox.osc.ui.platform.screenWidthDp
 
 private const val UnnamedPosterKey = "！"
 
-internal val LocalTmdbPosterLookup = staticCompositionLocalOf<(String?, Int, String?) -> String?> {
+val LocalTmdbPosterLookup = staticCompositionLocalOf<(String?, Int, String?) -> String?> {
     { _, _, _ -> null }
 }
 
 @Composable
-internal fun ProvideTmdbPosterLookup(cache: TmdbPosterCache, content: @Composable () -> Unit) {
+fun ProvideTmdbPosterLookup(cache: TmdbPosterCache, content: @Composable () -> Unit) {
     val lookup = remember(cache) {
         { name: String?, year: Int, altName: String? -> cache.tmdbCachedPoster(name, year, altName) }
     }
     CompositionLocalProvider(LocalTmdbPosterLookup provides lookup, content = content)
 }
 
-internal enum class PosterSize { THUMB, LARGE, WIDE, FULL }
+enum class PosterSize { THUMB, LARGE, WIDE, FULL }
 
-internal const val HERO_IMAGE_LARGE_MAX_WIDTH_PX = 800
+const val HERO_IMAGE_LARGE_MAX_WIDTH_PX = 800
 
-internal data class HeroImageSizes(val poster: PosterSize, val backdrop: PosterSize)
+data class HeroImageSizes(val poster: PosterSize, val backdrop: PosterSize)
 
-internal fun heroPosterSize(widthPx: Int): PosterSize =
+fun heroPosterSize(widthPx: Int): PosterSize =
     if (widthPx <= HERO_IMAGE_LARGE_MAX_WIDTH_PX) PosterSize.LARGE else PosterSize.FULL
 
-internal fun heroBackdropSize(widthPx: Int): PosterSize = when {
+fun heroBackdropSize(widthPx: Int): PosterSize = when {
     widthPx <= HERO_IMAGE_LARGE_MAX_WIDTH_PX -> PosterSize.LARGE
     else -> PosterSize.WIDE
 }
 
 @Composable
-internal fun rememberHeroImageSizes(): HeroImageSizes {
-    val configuration = LocalConfiguration.current
+fun rememberHeroImageSizes(): HeroImageSizes {
     val density = LocalDensity.current
-    val widthPx = with(density) { configuration.screenWidthDp.dp.roundToPx() }
+    val widthPx = with(density) { screenWidthDp().dp.roundToPx() }
     return remember(widthPx) {
         HeroImageSizes(heroPosterSize(widthPx), heroBackdropSize(widthPx))
     }
@@ -99,19 +96,19 @@ private val PosterPalette = intArrayOf(
     0xFF78909C.toInt(),
 )
 
-internal fun posterSeedColor(name: String?): Int {
+fun posterSeedColor(name: String?): Int {
     val key = posterFirstChar(name)
     return PosterPalette[(key.hashCode() and Int.MAX_VALUE) % PosterPalette.size]
 }
 
-internal fun posterFirstChar(name: String?): String {
+fun posterFirstChar(name: String?): String {
     val text = name?.trim().orEmpty()
     if (text.isEmpty()) return UnnamedPosterKey
     return text.take(if (text[0].isHighSurrogate()) 2 else 1)
 }
 
 @Composable
-internal fun VodPoster(
+fun VodPoster(
     name: String?,
     pic: String?,
     modifier: Modifier = Modifier,
@@ -131,7 +128,7 @@ internal fun VodPoster(
     } else {
         null
     }
-    val siteUrl = if (preferLarge) VodImages.largePosterUrl(pic) else pic
+    val siteUrl = if (preferLarge) VodPicUrls.largePosterUrl(pic) else pic
     var showFallback by remember(pic) { mutableStateOf(false) }
     var posterUrl by remember(pic, siteUrl, tmdbUrl) {
         mutableStateOf(tmdbUrl ?: siteUrl)
@@ -141,14 +138,14 @@ internal fun VodPoster(
         ImageRequest.Builder(context)
             .data(posterUrl)
             .apply {
-                if (preferLarge) crossfade(true) else transitionFactory(Transition.Factory.NONE)
+                platformCrossfade(preferLarge)
             }
             .build()
     }
     val baseRequest = remember(context, pic) {
         ImageRequest.Builder(context)
             .data(pic)
-            .transitionFactory(Transition.Factory.NONE)
+            .platformCrossfade(false)
             .build()
     }
     val baseUnderlay = preferLarge && !pic.isNullOrEmpty() && posterUrl != pic && !showFallback
@@ -185,7 +182,7 @@ internal fun VodPoster(
     }
 }
 
-internal fun tmdbUrlOf(posterPath: String, size: PosterSize): String = when (size) {
+fun tmdbUrlOf(posterPath: String, size: PosterSize): String = when (size) {
     PosterSize.THUMB -> TmdbImages.imageUrl(posterPath, false)
     PosterSize.LARGE -> TmdbImages.imageUrl(posterPath, true)
     PosterSize.WIDE -> TmdbImages.backdropUrl(posterPath)
@@ -210,7 +207,7 @@ private fun PosterFallback(name: String?) {
                 lineHeight = charSize,
                 fontWeight = FontWeight.Bold,
                 textAlign = TextAlign.Center,
-                platformStyle = PlatformTextStyle(includeFontPadding = false),
+                platformStyle = platformTextStyleNoFontPadding(),
             ),
             maxLines = 1,
             modifier = Modifier.padding(2.dp),

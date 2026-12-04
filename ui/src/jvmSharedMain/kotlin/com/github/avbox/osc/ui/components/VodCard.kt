@@ -275,7 +275,7 @@ private fun RemarkBadge(note: String?, modifier: Modifier = Modifier) {
 private val RATING_SCORE_REGEX = Regex("评分[:：]?\\s*(\\d+(?:\\.\\d+)?)") // i18n: keep(源备注评分提取)
 private val RATING_SCORE_SUFFIX_REGEX = Regex("^(\\d+(?:\\.\\d+)?)\\s*分$") // i18n: keep(源备注评分提取)
 
-internal fun ratingBadgeText(note: String?): String? {
+fun ratingBadgeText(note: String?): String? {
     val scoreText = note?.trim().orEmpty()
     if (scoreText.isEmpty()) return null
     val scoreMatch = RATING_SCORE_REGEX.find(scoreText)
@@ -287,7 +287,7 @@ internal fun ratingBadgeText(note: String?): String? {
     return scoreText.takeIf { it.toFloatOrNull() != 0f }
 }
 
-internal fun isRatingNote(note: String?): Boolean {
+fun isRatingNote(note: String?): Boolean {
     val scoreText = note?.trim().orEmpty()
     if (scoreText.isEmpty()) return false
     if (scoreText.toFloatOrNull() != null) return true

@@ -48,7 +48,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.R
@@ -74,6 +73,9 @@ import com.github.avbox.osc.ui.theme.ThemeSource
 import com.github.avbox.osc.ui.theme.filterChipColors
 import com.materialkolor.PaletteStyle
 import kotlin.math.roundToInt
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.StringResource
 
 private const val DisabledAlpha = 0.45f
 
@@ -103,13 +105,13 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.settings_theme),
+                text = stringResource(Res.string.settings_theme),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
-            TopBarActionBox(R.drawable.ic_arrow_left, stringResource(R.string.common_back), onClick = onNavigateBack)
+            TopBarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back), onClick = onNavigateBack)
         },
     ) { topPad, _ ->
         Column(
@@ -133,7 +135,7 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
-            SettingsGroup(title = stringResource(R.string.theme_color)) {
+            SettingsGroup(title = stringResource(Res.string.theme_color)) {
                 ThemeCard(SettingsCardPosition.FIRST) {
                     CustomThemeSwitchRow(
                         checked = isCustom,
@@ -145,7 +147,7 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.theme_pure_black),
+                        title = stringResource(Res.string.theme_pure_black),
                         checked = config.pureBlack,
                         onCheckedChange = { AppThemeState.pureBlack = it },
                     )
@@ -180,7 +182,7 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                 }
             }
 
-            SettingsGroup(title = stringResource(R.string.theme_app_effects)) {
+            SettingsGroup(title = stringResource(Res.string.theme_app_effects)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     Column(
                         modifier = Modifier
@@ -188,19 +190,19 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                             .padding(horizontal = 16.dp, vertical = 12.dp),
                     ) {
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            RowLeadingIcon(R.drawable.ic_theme_liquid_glass, enabled = true)
+                            RowLeadingIcon(Res.drawable.ic_theme_liquid_glass, enabled = true)
                             Text(
-                                text = stringResource(R.string.theme_liquid_glass),
+                                text = stringResource(Res.string.theme_liquid_glass),
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = { LiquidGlassState.restoreDefaults() }) {
-                                Text(stringResource(R.string.theme_reset))
+                                Text(stringResource(Res.string.theme_reset))
                             }
                         }
                         Text(
-                            text = stringResource(R.string.theme_liquid_glass_hint),
+                            text = stringResource(Res.string.theme_liquid_glass_hint),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
@@ -214,21 +216,21 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.theme_nav_bar),
+                        title = stringResource(Res.string.theme_nav_bar),
                         checked = glassConfig.navbarEnabled,
                         onCheckedChange = { LiquidGlassState.navbarEnabled = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.theme_app_controls),
+                        title = stringResource(Res.string.theme_app_controls),
                         checked = glassConfig.controlsEnabled,
                         onCheckedChange = { LiquidGlassState.controlsEnabled = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     GlassSliderRow(
-                        title = stringResource(R.string.theme_blur),
+                        title = stringResource(Res.string.theme_blur),
                         value = blurValue,
                         valueRange = LiquidGlassState.BLUR_RANGE,
                         onValueChange = { blurValue = it },
@@ -237,7 +239,7 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     GlassSliderRow(
-                        title = stringResource(R.string.theme_distortion),
+                        title = stringResource(Res.string.theme_distortion),
                         value = distortionValue,
                         valueRange = LiquidGlassState.DISTORTION_RANGE,
                         onValueChange = { distortionValue = it },
@@ -246,7 +248,7 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     GlassSliderRow(
-                        title = stringResource(R.string.theme_translucency),
+                        title = stringResource(Res.string.theme_translucency),
                         value = translucencyValue,
                         valueRange = LiquidGlassState.TRANSLUCENCY_RANGE,
                         onValueChange = { translucencyValue = it },
@@ -256,7 +258,7 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.theme_dispersion),
+                        title = stringResource(Res.string.theme_dispersion),
                         checked = glassConfig.dispersion,
                         onCheckedChange = { LiquidGlassState.dispersion = it },
                     )
@@ -269,7 +271,7 @@ fun ThemeSettingsScreen(onNavigateBack: () -> Unit) {
 
     if (seedPickerOpen) {
         ThemeColorPickerSheet(
-            title = stringResource(R.string.theme_custom_color),
+            title = stringResource(Res.string.theme_custom_color),
             initialColor = config.seedArgb,
             onConfirm = { argb ->
                 AppThemeState.seed = argb
@@ -307,9 +309,9 @@ private fun CustomThemeSwitchRow(checked: Boolean, onCheckedChange: (Boolean) ->
         modifier = Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        RowLeadingIcon(R.drawable.ic_theme_custom, enabled = true)
+        RowLeadingIcon(Res.drawable.ic_theme_custom, enabled = true)
         Text(
-            text = stringResource(R.string.theme_custom_theme),
+            text = stringResource(Res.string.theme_custom_theme),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
@@ -324,10 +326,10 @@ private fun GlassPresetRow(
     current: LiquidGlassPreset,
     onSelected: (LiquidGlassPreset) -> Unit,
 ) {
-    val qualityLabel = stringResource(R.string.theme_glass_preset_quality)
-    val balancedLabel = stringResource(R.string.theme_glass_preset_balanced)
-    val smoothLabel = stringResource(R.string.theme_glass_preset_smooth)
-    val customLabel = stringResource(R.string.theme_glass_preset_custom)
+    val qualityLabel = stringResource(Res.string.theme_glass_preset_quality)
+    val balancedLabel = stringResource(Res.string.theme_glass_preset_balanced)
+    val smoothLabel = stringResource(Res.string.theme_glass_preset_smooth)
+    val customLabel = stringResource(Res.string.theme_glass_preset_custom)
     val options = remember(qualityLabel, balancedLabel, smoothLabel) {
         listOf(
             SegmentOption(qualityLabel, LiquidGlassPreset.QUALITY),
@@ -342,7 +344,7 @@ private fun GlassPresetRow(
     ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text(
-                text = stringResource(R.string.theme_glass_preset),
+                text = stringResource(Res.string.theme_glass_preset),
                 style = MaterialTheme.typography.titleMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.weight(1f),
@@ -368,7 +370,7 @@ private fun GlassPresetRow(
         )
         Spacer(Modifier.height(8.dp))
         Text(
-            text = stringResource(R.string.theme_glass_preset_hint),
+            text = stringResource(Res.string.theme_glass_preset_hint),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -432,7 +434,7 @@ private fun GlassSliderRow(
 private fun ThemeModeRow(currentMode: Int, onModeSelected: (Int) -> Unit) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = stringResource(R.string.theme_mode),
+            text = stringResource(Res.string.theme_mode),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )
@@ -440,19 +442,19 @@ private fun ThemeModeRow(currentMode: Int, onModeSelected: (Int) -> Unit) {
         CapsuleSegmentedButton(
             options = listOf(
                 SegmentOption(
-                    label = stringResource(R.string.theme_mode_auto),
+                    label = stringResource(Res.string.theme_mode_auto),
                     value = ThemeMode.FOLLOW_SYSTEM,
-                    iconPainter = painterResource(R.drawable.ic_brightness_auto),
+                    iconPainter = painterResource(Res.drawable.ic_brightness_auto),
                 ),
                 SegmentOption(
-                    label = stringResource(R.string.theme_mode_light),
+                    label = stringResource(Res.string.theme_mode_light),
                     value = ThemeMode.LIGHT,
-                    iconPainter = painterResource(R.drawable.ic_light_mode),
+                    iconPainter = painterResource(Res.drawable.ic_light_mode),
                 ),
                 SegmentOption(
-                    label = stringResource(R.string.theme_mode_dark),
+                    label = stringResource(Res.string.theme_mode_dark),
                     value = ThemeMode.DARK,
-                    iconPainter = painterResource(R.drawable.ic_dark_mode),
+                    iconPainter = painterResource(Res.drawable.ic_dark_mode),
                 ),
             ),
             selectedValue = currentMode,
@@ -471,7 +473,7 @@ private fun CustomSeedRow(seedArgb: Int, enabled: Boolean, onClick: () -> Unit) 
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.theme_custom_color),
+            text = stringResource(Res.string.theme_custom_color),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.weight(1f),
@@ -498,7 +500,7 @@ private fun VariantSelectorRow(
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Text(
-            text = stringResource(R.string.theme_palette_style),
+            text = stringResource(Res.string.theme_palette_style),
             style = MaterialTheme.typography.titleMedium,
             color = MaterialTheme.colorScheme.onSurface,
         )

@@ -31,11 +31,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.theme.cardContainer
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.StringResource
 
 private val ReminderHours = 0..23
 
@@ -64,7 +65,7 @@ fun FollowReminderSheet(
         if (!userEditedDays && !autoDays.isNullOrEmpty()) selectedDays = autoDays
     }
 
-    val separator = stringResource(R.string.follow_days_separator)
+    val separator = stringResource(Res.string.follow_days_separator)
     val timeText = formatReminderTime(selectedHour)
     val hourOptions = remember { ReminderHours.map { formatReminderTime(it) } }
     val dayLabels = WeekdayRes.map { stringResource(it) }
@@ -82,14 +83,14 @@ fun FollowReminderSheet(
                     .padding(horizontal = 20.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_tab_following),
+                    painter = painterResource(Res.drawable.ic_tab_following),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(28.dp),
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = stringResource(R.string.follow_reminder_title),
+                    text = stringResource(Res.string.follow_reminder_title),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -98,7 +99,7 @@ fun FollowReminderSheet(
     ) {
         if (showAutofillHint) {
             Text(
-                text = stringResource(R.string.follow_autofill_hint),
+                text = stringResource(Res.string.follow_autofill_hint),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier
@@ -106,7 +107,7 @@ fun FollowReminderSheet(
                     .padding(start = 20.dp, end = 20.dp, top = 12.dp),
             )
         }
-        ReminderSectionTitle(titleRes = R.string.follow_update_day)
+        ReminderSectionTitle(titleRes = Res.string.follow_update_day)
         Row(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier
@@ -131,7 +132,7 @@ fun FollowReminderSheet(
         }
 
         ReminderGroupDivider()
-        ReminderSectionTitle(titleRes = R.string.follow_reminder_time)
+        ReminderSectionTitle(titleRes = Res.string.follow_reminder_time)
         Box(
             modifier = Modifier
                 .fillMaxWidth()
@@ -148,7 +149,7 @@ fun FollowReminderSheet(
                     modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 12.dp),
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_follow_update_time),
+                        painter = painterResource(Res.drawable.ic_follow_update_time),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(22.dp),
@@ -198,7 +199,7 @@ fun FollowReminderSheet(
                 modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_tab_following),
+                    painter = painterResource(Res.drawable.ic_tab_following),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.size(20.dp),
@@ -206,12 +207,12 @@ fun FollowReminderSheet(
                 Spacer(Modifier.width(12.dp))
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = stringResource(R.string.follow_reminder_switch_title),
+                        text = stringResource(Res.string.follow_reminder_switch_title),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.onSurface,
                     )
                     Text(
-                        text = stringResource(R.string.follow_reminder_switch_desc),
+                        text = stringResource(Res.string.follow_reminder_switch_desc),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -235,14 +236,14 @@ fun FollowReminderSheet(
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 14.dp),
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_follow_update_week),
+                    painter = painterResource(Res.drawable.ic_follow_update_week),
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
-                    text = stringResource(R.string.follow_summary, daysText, timeText),
+                    text = stringResource(Res.string.follow_summary, daysText, timeText),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                 )
@@ -258,13 +259,13 @@ fun FollowReminderSheet(
                 .fillMaxWidth()
                 .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 24.dp),
         ) {
-            Text(stringResource(R.string.follow_save_settings))
+            Text(stringResource(Res.string.follow_save_settings))
         }
     }
 }
 
 @Composable
-private fun ReminderSectionTitle(titleRes: Int) {
+private fun ReminderSectionTitle(titleRes: StringResource) {
     Text(
         text = stringResource(titleRes),
         style = MaterialTheme.typography.titleMedium,

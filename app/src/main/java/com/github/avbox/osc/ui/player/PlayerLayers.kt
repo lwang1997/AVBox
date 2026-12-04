@@ -35,8 +35,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -47,6 +47,10 @@ import com.github.avbox.osc.player.state.LockVisibility
 import com.github.avbox.osc.player.state.PlayerActions
 import com.github.avbox.osc.player.state.PlayerUiState
 import java.util.Locale
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.DrawableResource
 
 private val PillShape = RoundedCornerShape(50)
 private const val NET_SPEED_CENTER_DELAY_MS = 300L
@@ -92,7 +96,7 @@ fun PlayerTipLayer(state: PlayerUiState) {
                 )
             } else {
                 Icon(
-                    painter = painterResource(R.drawable.ic_warning),
+                    painter = painterResource(Res.drawable.ic_warning),
                     contentDescription = null,
                     tint = Color.White,
                     modifier = Modifier.size(48.dp),
@@ -118,8 +122,8 @@ fun PlayerSlideHint(state: PlayerUiState) {
         HintPillLayer {
             Image(
                 painter = painterResource(
-                    if (state.slideHintBrightness) R.drawable.player_ic_brightness
-                    else R.drawable.player_ic_volume
+                    if (state.slideHintBrightness) Res.drawable.player_ic_brightness
+                    else Res.drawable.player_ic_volume
                 ),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(Color.White),
@@ -141,8 +145,8 @@ fun PlayerSeekHint(state: PlayerUiState) {
         HintPillLayer {
             Image(
                 painter = painterResource(
-                    if (state.seekHintForward) R.drawable.player_ic_params_time_end
-                    else R.drawable.player_ic_params_time_start
+                    if (state.seekHintForward) Res.drawable.player_ic_params_time_end
+                    else Res.drawable.player_ic_params_time_start
                 ),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(Color.White),
@@ -212,9 +216,9 @@ fun PlayerSideButtons(state: PlayerUiState, actions: PlayerActions, iconBox: Dp)
     val iconSize = iconBox * ICON_TO_BOX_RATIO
     Box(Modifier.fillMaxSize()) {
         SideButton(
-            iconRes = R.drawable.ic_player_rotate,
+            iconRes = Res.drawable.ic_player_rotate,
             contentDescription = stringResource(
-                if (state.isPortrait) R.string.player_rotate_landscape else R.string.player_rotate_portrait
+                if (state.isPortrait) Res.string.player_rotate_landscape else Res.string.player_rotate_portrait
             ),
             startSide = true,
             edge = edge,
@@ -223,8 +227,8 @@ fun PlayerSideButtons(state: PlayerUiState, actions: PlayerActions, iconBox: Dp)
             onClick = actions::onRotateClicked,
         )
         SideButton(
-            iconRes = if (state.locked) R.drawable.icon_lock else R.drawable.icon_unlock,
-            contentDescription = stringResource(R.string.player_lock),
+            iconRes = if (state.locked) Res.drawable.icon_lock else Res.drawable.icon_unlock,
+            contentDescription = stringResource(Res.string.player_lock),
             startSide = false,
             edge = edge,
             iconSize = iconSize,
@@ -236,7 +240,7 @@ fun PlayerSideButtons(state: PlayerUiState, actions: PlayerActions, iconBox: Dp)
 
 @Composable
 private fun BoxScope.SideButton(
-    @DrawableRes iconRes: Int,
+    iconRes: DrawableResource,
     contentDescription: String,
     startSide: Boolean,
     edge: Dp,
@@ -288,7 +292,7 @@ fun PlayerSpeedBoostHint(state: PlayerUiState, onLockClicked: () -> Unit = {}) {
                 if (locked) {
                     Spacer(Modifier.width(playerDim(R.dimen.vs_12)))
                     Text(
-                        text = stringResource(R.string.player_speed_boost_locked),
+                        text = stringResource(Res.string.player_speed_boost_locked),
                         color = Color.White.copy(alpha = 0.85f),
                         fontSize = playerTextSize(R.dimen.ts_20),
                     )
@@ -305,9 +309,9 @@ fun PlayerSleepTimerBadge(state: PlayerUiState, onClick: () -> Unit) {
     if (!endOfEpisode && remaining <= 0L) return
 
     val text = if (endOfEpisode) {
-        stringResource(R.string.player_sleep_timer_end_of_episode_badge)
+        stringResource(Res.string.player_sleep_timer_end_of_episode_badge)
     } else {
-        stringResource(R.string.player_sleep_timer_remaining, formatSleepRemaining(remaining))
+        stringResource(Res.string.player_sleep_timer_remaining, formatSleepRemaining(remaining))
     }
     Box(Modifier.fillMaxSize()) {
         Row(
@@ -337,9 +341,9 @@ fun PlayerIntroSkipPrompt(
 ) {
     val prompt = state.introSkipPrompt ?: return
     val label = if (prompt.kind == IntroSkipPromptKind.INTRO) {
-        stringResource(R.string.player_intro_skip_countdown, prompt.remainingSec)
+        stringResource(Res.string.player_intro_skip_countdown, prompt.remainingSec)
     } else {
-        stringResource(R.string.player_credits_skip_countdown, prompt.remainingSec)
+        stringResource(Res.string.player_credits_skip_countdown, prompt.remainingSec)
     }
     Box(Modifier.fillMaxSize()) {
         Row(
@@ -358,7 +362,7 @@ fun PlayerIntroSkipPrompt(
             )
             Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
             Text(
-                text = stringResource(R.string.player_intro_skip_now),
+                text = stringResource(Res.string.player_intro_skip_now),
                 color = Color.White,
                 fontSize = playerTextSize(R.dimen.ts_20),
                 fontWeight = FontWeight.SemiBold,
@@ -366,7 +370,7 @@ fun PlayerIntroSkipPrompt(
             )
             Spacer(Modifier.width(playerDim(R.dimen.vs_10)))
             Text(
-                text = stringResource(R.string.player_intro_skip_cancel),
+                text = stringResource(Res.string.player_intro_skip_cancel),
                 color = Color.White.copy(alpha = 0.8f),
                 fontSize = playerTextSize(R.dimen.ts_20),
                 modifier = Modifier.clickable(onClick = onCancel),

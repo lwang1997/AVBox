@@ -81,6 +81,10 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.github.avbox.osc.ui.page.jumpToSearch
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import com.github.avbox.ui.resources.*
 
 class PartitionListActivity : BaseActivity() {
 
@@ -230,14 +234,14 @@ private fun PartitionListScreen(mode: String, videosJson: String?, onBack: () ->
             )
         },
         navigationIcon = {
-            BarActionBox(R.drawable.ic_arrow_left, stringResource(R.string.common_back)) { onBack() }
+            BarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back)) { onBack() }
         },
         actions = {
             if (mode == PartitionListActivity.MODE_PARTITION) {
                 val selectedCount = vm.sort?.filterSelectCount() ?: 0
                 BarActionBox(
-                    R.drawable.ic_filter,
-                    stringResource(R.string.common_filter),
+                    Res.drawable.ic_filter,
+                    stringResource(Res.string.common_filter),
                     tint = if (selectedCount > 0) {
                         MaterialTheme.colorScheme.primary
                     } else {
@@ -272,7 +276,7 @@ private fun PartitionListScreen(mode: String, videosJson: String?, onBack: () ->
 
             ui.state == PartitionListViewModel.State.Empty -> LoadStateBox(
                 state = LoadState.Empty,
-                emptyText = stringResource(R.string.common_empty_content),
+                emptyText = stringResource(Res.string.common_empty_content),
                 errorText = "",
                 retryText = "",
                 modifier = Modifier
@@ -314,7 +318,7 @@ private fun PartitionListScreen(mode: String, videosJson: String?, onBack: () ->
 
 @Composable
 private fun BarActionBox(
-    iconRes: Int,
+    iconRes: DrawableResource,
     contentDescription: String,
     tint: Color = MaterialTheme.colorScheme.onSurface,
     onClick: () -> Unit,

@@ -42,6 +42,8 @@ import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import kotlin.math.roundToInt
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private const val DecodeHard = "硬解码" // i18n: keep
 private const val DecodeSoft = "软解码" // i18n: keep
@@ -68,13 +70,13 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.settings_play),
+                text = stringResource(Res.string.settings_play),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
-            TopBarActionBox(R.drawable.ic_arrow_left, stringResource(R.string.common_back), onClick = onNavigateBack)
+            TopBarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back), onClick = onNavigateBack)
         },
     ) { topPad, _ ->
         Column(
@@ -88,11 +90,11 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
 
             val playerTypes = PlayerCatalog.all().sortedDescending()
             val currentPlayType = if (playerTypes.contains(config.playType)) config.playType else 2
-            SettingsGroup(title = stringResource(R.string.settings_group_play_picture)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_play_picture)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_play_kernel),
-                        leadingIconRes = R.drawable.ic_play_kernel,
+                        title = stringResource(Res.string.settings_play_kernel),
+                        leadingIconRes = Res.drawable.ic_play_kernel,
                         valueText = PlayerCatalog.name(currentPlayType),
                         options = playerTypes.map { PlayerCatalog.name(it) },
                         selectedIndex = playerTypes.indexOf(currentPlayType).coerceAtLeast(0),
@@ -101,8 +103,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_play_render),
-                        leadingIconRes = R.drawable.ic_play_render,
+                        title = stringResource(Res.string.settings_play_render),
+                        leadingIconRes = Res.drawable.ic_play_render,
                         valueText = PlayerTextFormat.renderName(config.playRender),
                         options = listOf("SurfaceView", "TextureView"),
                         selectedIndex = 1 - config.playRender,
@@ -115,16 +117,16 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     val scales = listOf(
-                        BasePlayerView.SCREEN_SCALE_DEFAULT to stringResource(R.string.common_default),
+                        BasePlayerView.SCREEN_SCALE_DEFAULT to stringResource(Res.string.common_default),
                         BasePlayerView.SCREEN_SCALE_16_9 to "16:9",
                         BasePlayerView.SCREEN_SCALE_4_3 to "4:3",
-                        BasePlayerView.SCREEN_SCALE_MATCH_PARENT to stringResource(R.string.player_scale_fill),
-                        BasePlayerView.SCREEN_SCALE_ORIGINAL to stringResource(R.string.player_scale_origin),
-                        BasePlayerView.SCREEN_SCALE_CENTER_CROP to stringResource(R.string.player_scale_crop),
+                        BasePlayerView.SCREEN_SCALE_MATCH_PARENT to stringResource(Res.string.player_scale_fill),
+                        BasePlayerView.SCREEN_SCALE_ORIGINAL to stringResource(Res.string.player_scale_origin),
+                        BasePlayerView.SCREEN_SCALE_CENTER_CROP to stringResource(Res.string.player_scale_crop),
                     )
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_play_scale),
-                        leadingIconRes = R.drawable.ic_play_scale,
+                        title = stringResource(Res.string.settings_play_scale),
+                        leadingIconRes = Res.drawable.ic_play_scale,
                         valueText = PlayerTextFormat.scaleName(config.playScale),
                         options = scales.map { it.second },
                         selectedIndex = scales.indexOfFirst { it.first == config.playScale },
@@ -134,12 +136,12 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     val codec = config.exoDecode
                     val decodeLabels = listOf(
-                        stringResource(R.string.player_decode_hard),
-                        stringResource(R.string.player_decode_soft),
+                        stringResource(Res.string.player_decode_hard),
+                        stringResource(Res.string.player_decode_soft),
                     )
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_play_decode),
-                        leadingIconRes = R.drawable.ic_play_decode,
+                        title = stringResource(Res.string.settings_play_decode),
+                        leadingIconRes = Res.drawable.ic_play_decode,
                         valueText = when (codec) {
                             DecodeSoft -> decodeLabels[1]
                             DecodeHard -> decodeLabels[0]
@@ -156,8 +158,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                     val labels = tiers.map { stringResource(it.labelRes) }
                     val selected = tiers.indexOfFirst { it.name == config.anime4kTier }.coerceAtLeast(0)
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_play_anime4k),
-                        leadingIconRes = R.drawable.ic_play_anime4k,
+                        title = stringResource(Res.string.settings_play_anime4k),
+                        leadingIconRes = Res.drawable.ic_play_anime4k,
                         valueText = labels[selected],
                         enabled = currentPlayType == 2,
                         options = labels,
@@ -170,8 +172,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                     val labels = modes.map { stringResource(it.labelRes) }
                     val selected = modes.indexOfFirst { it.name == config.anime4kMode }.coerceAtLeast(0)
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_play_anime4k_mode),
-                        leadingIconRes = R.drawable.ic_play_anime4k,
+                        title = stringResource(Res.string.settings_play_anime4k_mode),
+                        leadingIconRes = Res.drawable.ic_play_anime4k,
                         valueText = labels[selected],
                         enabled = currentPlayType == 2,
                         options = labels,
@@ -181,8 +183,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_anime4k_auto),
-                        leadingIconRes = R.drawable.ic_brightness_auto,
+                        title = stringResource(Res.string.settings_play_anime4k_auto),
+                        leadingIconRes = Res.drawable.ic_brightness_auto,
                         checked = config.anime4kAuto,
                         enabled = currentPlayType == 2,
                         onCheckedChange = { PlaybackSettingsState.anime4kAuto = it },
@@ -193,8 +195,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         .indexOf(config.anime4kAutoMaxWidth)
                         .coerceAtLeast(0)
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_play_anime4k_auto_threshold),
-                        leadingIconRes = R.drawable.ic_cache_size,
+                        title = stringResource(Res.string.settings_play_anime4k_auto_threshold),
+                        leadingIconRes = Res.drawable.ic_cache_size,
                         valueText = autoWidthLabel(config.anime4kAutoMaxWidth),
                         enabled = currentPlayType == 2 && config.anime4kAuto,
                         options = Anime4kAutoWidths.map { autoWidthLabel(it) },
@@ -206,12 +208,12 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.settings_group_play_behavior)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_play_behavior)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_kernel_prewarm),
-                        leadingIconRes = R.drawable.ic_play_prewarm,
-                        subtitle = stringResource(R.string.settings_play_kernel_prewarm_subtitle),
+                        title = stringResource(Res.string.settings_play_kernel_prewarm),
+                        leadingIconRes = Res.drawable.ic_play_prewarm,
+                        subtitle = stringResource(Res.string.settings_play_kernel_prewarm_subtitle),
                         checked = config.kernelPrewarm,
                         onCheckedChange = { checked ->
                             if (checked) {
@@ -225,8 +227,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_tunnel),
-                        leadingIconRes = R.drawable.ic_play_tunnel,
+                        title = stringResource(Res.string.settings_play_tunnel),
+                        leadingIconRes = Res.drawable.ic_play_tunnel,
                         checked = config.playTunnel,
                         onCheckedChange = { checked ->
                             if (checked && config.playRender != 1) PlaybackSettingsState.playRender = 1
@@ -236,57 +238,57 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_prefer_aac),
-                        leadingIconRes = R.drawable.ic_play_aac,
+                        title = stringResource(Res.string.settings_play_prefer_aac),
+                        leadingIconRes = Res.drawable.ic_play_aac,
                         checked = config.preferAac,
                         onCheckedChange = { PlaybackSettingsState.preferAac = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_double_tap_seek),
-                        subtitle = stringResource(R.string.settings_play_double_tap_seek_subtitle),
+                        title = stringResource(Res.string.settings_play_double_tap_seek),
+                        subtitle = stringResource(Res.string.settings_play_double_tap_seek_subtitle),
                         checked = config.doubleTapSeek,
                         onCheckedChange = { PlaybackSettingsState.doubleTapSeek = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_long_press_speed_adjust),
-                        subtitle = stringResource(R.string.settings_play_long_press_speed_adjust_subtitle),
+                        title = stringResource(Res.string.settings_play_long_press_speed_adjust),
+                        subtitle = stringResource(Res.string.settings_play_long_press_speed_adjust_subtitle),
                         checked = config.longPressSpeedAdjust,
                         onCheckedChange = { PlaybackSettingsState.longPressSpeedAdjust = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_mini_progress),
-                        subtitle = stringResource(R.string.settings_play_mini_progress_subtitle),
+                        title = stringResource(Res.string.settings_play_mini_progress),
+                        subtitle = stringResource(Res.string.settings_play_mini_progress_subtitle),
                         checked = config.miniProgress,
                         onCheckedChange = { PlaybackSettingsState.miniProgress = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_introdb),
-                        subtitle = stringResource(R.string.settings_play_introdb_subtitle),
+                        title = stringResource(Res.string.settings_play_introdb),
+                        subtitle = stringResource(Res.string.settings_play_introdb_subtitle),
                         checked = config.introDbEnabled,
                         onCheckedChange = { PlaybackSettingsState.introDbEnabled = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_play_introdb_countdown),
-                        subtitle = stringResource(R.string.settings_play_introdb_countdown_subtitle),
+                        title = stringResource(Res.string.settings_play_introdb_countdown),
+                        subtitle = stringResource(Res.string.settings_play_introdb_countdown_subtitle),
                         checked = config.introSkipCountdown,
                         onCheckedChange = { PlaybackSettingsState.introSkipCountdown = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_music_page),
-                        leadingIconRes = R.drawable.ic_music_page,
-                        subtitle = stringResource(R.string.settings_music_page_subtitle),
+                        title = stringResource(Res.string.settings_music_page),
+                        leadingIconRes = Res.drawable.ic_music_page,
+                        subtitle = stringResource(Res.string.settings_music_page_subtitle),
                         checked = UiSettingsState.config.musicAutoOpenPage,
                         onCheckedChange = { UiSettingsState.musicAutoOpenPage = it },
                     )
@@ -295,20 +297,20 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
 
             Spacer(Modifier.height(28.dp))
 
-            SettingsGroup(title = stringResource(R.string.settings_group_preload_cache)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_preload_cache)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.preload_next_episode),
-                        leadingIconRes = R.drawable.ic_preload_next,
-                        subtitle = stringResource(R.string.preload_next_episode_subtitle),
+                        title = stringResource(Res.string.preload_next_episode),
+                        leadingIconRes = Res.drawable.ic_preload_next,
+                        subtitle = stringResource(Res.string.preload_next_episode_subtitle),
                         checked = config.preloadNextEpisode,
                         onCheckedChange = { PlaybackSettingsState.preloadNextEpisode = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSliderRow(
-                        title = stringResource(R.string.preload_duration),
-                        leadingIconRes = R.drawable.ic_preload_duration,
+                        title = stringResource(Res.string.preload_duration),
+                        leadingIconRes = Res.drawable.ic_preload_duration,
                         value = sliderPreloadDuration.toFloat(),
                         valueText = "${sliderPreloadDuration}s",
                         valueRange = 20f..120f,
@@ -323,17 +325,17 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.preload_play_cache),
-                        leadingIconRes = R.drawable.ic_play_cache,
-                        subtitle = stringResource(R.string.preload_play_cache_subtitle),
+                        title = stringResource(Res.string.preload_play_cache),
+                        leadingIconRes = Res.drawable.ic_play_cache,
+                        subtitle = stringResource(Res.string.preload_play_cache_subtitle),
                         checked = config.playCache,
                         onCheckedChange = { PlaybackSettingsState.playCache = it },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSliderRow(
-                        title = stringResource(R.string.preload_cache_size),
-                        leadingIconRes = R.drawable.ic_cache_size,
+                        title = stringResource(Res.string.preload_cache_size),
+                        leadingIconRes = Res.drawable.ic_cache_size,
                         value = sliderCacheSize.toFloat(),
                         valueText = if (sliderCacheSize >= 1024) "%.1fGB".format(sliderCacheSize / 1024f) else "${sliderCacheSize}MB",
                         valueRange = 128f..4096f,
@@ -356,11 +358,11 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
             var downloadWifiOnly by remember { mutableStateOf(DownloadSettings.wifiOnly) }
             var downloadAutoResume by remember { mutableStateOf(DownloadSettings.autoResume) }
             var downloadNotify by remember { mutableStateOf(DownloadSettings.notifyCompleted) }
-            SettingsGroup(title = stringResource(R.string.settings_group_download)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_download)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_download_concurrency),
-                        leadingIconRes = R.drawable.ic_download,
+                        title = stringResource(Res.string.settings_download_concurrency),
+                        leadingIconRes = Res.drawable.ic_download,
                         valueText = downloadConcurrency.toString(),
                         options = listOf("1", "2", "3"),
                         selectedIndex = downloadConcurrency - 1,
@@ -372,8 +374,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_download_wifi_only),
-                        leadingIconRes = R.drawable.ic_download,
+                        title = stringResource(Res.string.settings_download_wifi_only),
+                        leadingIconRes = Res.drawable.ic_download,
                         checked = downloadWifiOnly,
                         onCheckedChange = {
                             downloadWifiOnly = it
@@ -389,8 +391,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         downloadMethod
                     }
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_download_method),
-                        leadingIconRes = R.drawable.ic_download,
+                        title = stringResource(Res.string.settings_download_method),
+                        leadingIconRes = Res.drawable.ic_download,
                         valueText = stringResource(
                             when (shownMethod) {
                                 DownloadSettings.METHOD_BUILTIN -> R.string.download_method_builtin
@@ -399,9 +401,9 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                             },
                         ),
                         options = buildList {
-                            add(stringResource(R.string.download_method_ask))
-                            add(stringResource(R.string.download_method_builtin))
-                            if (idmInstalled) add(stringResource(R.string.download_method_idm))
+                            add(stringResource(Res.string.download_method_ask))
+                            add(stringResource(Res.string.download_method_builtin))
+                            if (idmInstalled) add(stringResource(Res.string.download_method_idm))
                         },
                         selectedIndex = shownMethod,
                         onSelect = { idx ->
@@ -412,8 +414,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_download_auto_resume),
-                        leadingIconRes = R.drawable.ic_download,
+                        title = stringResource(Res.string.settings_download_auto_resume),
+                        leadingIconRes = Res.drawable.ic_download,
                         checked = downloadAutoResume,
                         onCheckedChange = {
                             downloadAutoResume = it
@@ -423,8 +425,8 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_download_notify),
-                        leadingIconRes = R.drawable.ic_download,
+                        title = stringResource(Res.string.settings_download_notify),
+                        leadingIconRes = Res.drawable.ic_download,
                         checked = downloadNotify,
                         onCheckedChange = {
                             downloadNotify = it
@@ -441,12 +443,12 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
     if (showPrewarmWarning) {
         AVBoxAlertDialog(
             onDismissRequest = { showPrewarmWarning = false },
-            title = { Text(stringResource(R.string.dialog_kernel_prewarm_title)) },
-            text = { Text(stringResource(R.string.dialog_kernel_prewarm_message)) },
+            title = { Text(stringResource(Res.string.dialog_kernel_prewarm_title)) },
+            text = { Text(stringResource(Res.string.dialog_kernel_prewarm_message)) },
             dismissButton = {
                 val dismiss = LocalSheetDismiss.current
                 TextButton(onClick = { dismiss() }) {
-                    Text(stringResource(R.string.dialog_kernel_prewarm_cancel))
+                    Text(stringResource(Res.string.dialog_kernel_prewarm_cancel))
                 }
             },
             confirmButton = {
@@ -458,7 +460,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                         showPrewarmWarning = false
                     }
                 }) {
-                    Text(stringResource(R.string.dialog_kernel_prewarm_confirm))
+                    Text(stringResource(Res.string.dialog_kernel_prewarm_confirm))
                 }
             },
         )

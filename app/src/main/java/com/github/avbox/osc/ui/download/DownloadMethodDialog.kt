@@ -8,6 +8,8 @@ import androidx.compose.ui.res.stringResource
 import com.github.avbox.osc.R
 import com.github.avbox.osc.download.DownloadSettings
 import com.github.avbox.osc.ui.components.AVBoxAlertDialog
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 详情页点“下载”且默认方式为“询问”时弹出的下载方式选择。
@@ -37,19 +39,19 @@ internal fun DownloadMethodDialog(
 ) {
     AVBoxAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.download_method_title)) },
-        text = { Text(stringResource(R.string.download_method_message)) },
+        title = { Text(stringResource(Res.string.download_method_title)) },
+        text = { Text(stringResource(Res.string.download_method_message)) },
         dismissButton = {
             TextButton(onClick = onIdm) {
                 Text(
-                    text = stringResource(R.string.download_method_use_external, idmLabel),
+                    text = stringResource(Res.string.download_method_use_external, idmLabel),
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
         },
         confirmButton = {
             TextButton(onClick = onBuiltin) {
-                Text(stringResource(R.string.download_method_builtin))
+                Text(stringResource(Res.string.download_method_builtin))
             }
         },
     )

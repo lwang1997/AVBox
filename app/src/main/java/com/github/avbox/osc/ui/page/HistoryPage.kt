@@ -47,6 +47,8 @@ import com.github.avbox.osc.ui.components.AVBoxOptionSheet
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import kotlinx.coroutines.delay
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private data class HistoryContent(
     val items: List<VodInfo>,
@@ -79,10 +81,10 @@ internal fun HistoryTab(
     when {
         incognito -> LoadStateBox(
             state = LoadState.Empty,
-            emptyText = stringResource(R.string.history_incognito),
+            emptyText = stringResource(Res.string.history_incognito),
             errorText = "",
             retryText = "",
-            emptyIconRes = R.drawable.ic_empty_record,
+            emptyIconRes = Res.drawable.ic_empty_record,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(bottom = navBottom),
@@ -109,10 +111,10 @@ internal fun HistoryTab(
             if (content.items.isEmpty()) {
                 LoadStateBox(
                     state = LoadState.Empty,
-                    emptyText = stringResource(R.string.history_empty),
+                    emptyText = stringResource(Res.string.history_empty),
                     errorText = "",
                     retryText = "",
-                    emptyIconRes = R.drawable.ic_empty_record,
+                    emptyIconRes = Res.drawable.ic_empty_record,
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = navBottom),
@@ -174,8 +176,8 @@ internal fun HistoryTab(
     }
 
     menuTarget?.let { target ->
-        val searchOtherSites = stringResource(R.string.history_search_other_sites)
-        val deleteRecord = stringResource(R.string.history_delete_title)
+        val searchOtherSites = stringResource(Res.string.history_search_other_sites)
+        val deleteRecord = stringResource(Res.string.history_delete_title)
         AVBoxOptionSheet(
             onDismissRequest = { menuTarget = null },
             title = target.name,

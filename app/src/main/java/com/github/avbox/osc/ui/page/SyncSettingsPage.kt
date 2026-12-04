@@ -35,6 +35,8 @@ import com.github.avbox.osc.ui.components.TopBarActionBox
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private val SectionSpacing = 28.dp
 private val CardContentPadding = 20.dp
@@ -54,13 +56,13 @@ fun SyncSettingsScreen(
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = stringResource(R.string.settings_sync_title),
+                text = stringResource(Res.string.settings_sync_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
         },
         navigationIcon = {
-            TopBarActionBox(R.drawable.ic_arrow_left, stringResource(R.string.common_back), onClick = onNavigateBack)
+            TopBarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back), onClick = onNavigateBack)
         },
     ) { topPad, _ ->
         Column(
@@ -74,21 +76,21 @@ fun SyncSettingsScreen(
             Spacer(Modifier.height(topPad + 8.dp))
 
             // WebDAV 服务器
-            SettingsGroup(title = stringResource(R.string.settings_group_webdav)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_webdav)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsTextFieldRow(
-                        label = stringResource(R.string.settings_sync_url),
+                        label = stringResource(Res.string.settings_sync_url),
                         value = state.url,
                         onValueChange = vm::setUrl,
                         modifier = Modifier.padding(horizontal = CardContentPadding, vertical = FieldVerticalPadding),
-                        placeholder = stringResource(R.string.settings_sync_url_hint),
+                        placeholder = stringResource(Res.string.settings_sync_url_hint),
                         fieldShape = FieldShape,
                         fieldHeight = FieldHeight,
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsTextFieldRow(
-                        label = stringResource(R.string.settings_sync_user),
+                        label = stringResource(Res.string.settings_sync_user),
                         value = state.user,
                         onValueChange = vm::setUser,
                         modifier = Modifier.padding(horizontal = CardContentPadding, vertical = FieldVerticalPadding),
@@ -99,7 +101,7 @@ fun SyncSettingsScreen(
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsTextFieldRow(
-                        label = stringResource(R.string.settings_sync_password),
+                        label = stringResource(Res.string.settings_sync_password),
                         value = state.password,
                         onValueChange = vm::setPassword,
                         modifier = Modifier.padding(horizontal = CardContentPadding, vertical = FieldVerticalPadding),
@@ -111,7 +113,7 @@ fun SyncSettingsScreen(
                 SettingsCard(SettingsCardPosition.LAST) {
                     Column(modifier = Modifier.padding(CardContentPadding)) {
                         SettingsTestButton(
-                            text = stringResource(R.string.settings_sync_test),
+                            text = stringResource(Res.string.settings_sync_test),
                             onClick = { vm.testConnection(context) },
                             loading = state.testing,
                         )
@@ -120,14 +122,14 @@ fun SyncSettingsScreen(
             }
 
             // 数据加密（快照压缩 + AES-GCM；留空不加密）
-            SettingsGroup(title = stringResource(R.string.settings_group_encrypt)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_encrypt)) {
                 SettingsCard(SettingsCardPosition.SINGLE) {
                     SettingsTextFieldRow(
-                        label = stringResource(R.string.settings_sync_encrypt_password),
+                        label = stringResource(Res.string.settings_sync_encrypt_password),
                         value = state.encryptPassword,
                         onValueChange = vm::setEncryptPassword,
                         modifier = Modifier.padding(horizontal = CardContentPadding, vertical = FieldVerticalPadding),
-                        placeholder = stringResource(R.string.settings_sync_encrypt_hint),
+                        placeholder = stringResource(Res.string.settings_sync_encrypt_hint),
                         masked = true,
                         fieldShape = FieldShape,
                         fieldHeight = FieldHeight,
@@ -136,11 +138,11 @@ fun SyncSettingsScreen(
             }
 
             // 自动同步
-            SettingsGroup(title = stringResource(R.string.settings_group_auto)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_auto)) {
                 SettingsCard(SettingsCardPosition.SINGLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_sync_auto_enable),
-                        subtitle = stringResource(R.string.settings_sync_auto_subtitle),
+                        title = stringResource(Res.string.settings_sync_auto_enable),
+                        subtitle = stringResource(Res.string.settings_sync_auto_subtitle),
                         checked = state.autoEnabled,
                         onCheckedChange = vm::setAuto,
                     )
@@ -148,31 +150,31 @@ fun SyncSettingsScreen(
             }
 
             // 同步项
-            SettingsGroup(title = stringResource(R.string.settings_group_items)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_items)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_sync_item_history),
+                        title = stringResource(Res.string.settings_sync_item_history),
                         checked = state.syncHistory,
                         onCheckedChange = vm::setItemHistory,
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_sync_item_collect),
+                        title = stringResource(Res.string.settings_sync_item_collect),
                         checked = state.syncCollect,
                         onCheckedChange = vm::setItemCollect,
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_sync_item_follow),
+                        title = stringResource(Res.string.settings_sync_item_follow),
                         checked = state.syncFollow,
                         onCheckedChange = vm::setItemFollow,
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
-                        title = stringResource(R.string.settings_sync_item_progress),
+                        title = stringResource(Res.string.settings_sync_item_progress),
                         checked = state.syncProgress,
                         onCheckedChange = vm::setItemProgress,
                     )
@@ -180,27 +182,27 @@ fun SyncSettingsScreen(
             }
 
             // 手动同步
-            SettingsGroup(title = stringResource(R.string.settings_group_manual)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_manual)) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_sync_now),
-                        subtitle = stringResource(R.string.settings_sync_now_subtitle),
+                        title = stringResource(Res.string.settings_sync_now),
+                        subtitle = stringResource(Res.string.settings_sync_now_subtitle),
                         enabled = !state.busy,
                         onClick = { vm.syncNow(context) },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_sync_upload_settings),
-                        subtitle = stringResource(R.string.settings_sync_settings_subtitle),
+                        title = stringResource(Res.string.settings_sync_upload_settings),
+                        subtitle = stringResource(Res.string.settings_sync_settings_subtitle),
                         enabled = !state.busy,
                         onClick = { vm.uploadSettings(context) },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_sync_download_settings),
-                        subtitle = stringResource(R.string.settings_sync_settings_subtitle),
+                        title = stringResource(Res.string.settings_sync_download_settings),
+                        subtitle = stringResource(Res.string.settings_sync_settings_subtitle),
                         enabled = !state.busy,
                         onClick = { vm.downloadSettings(context) { showRestartPrompt = true } },
                     )
@@ -208,12 +210,12 @@ fun SyncSettingsScreen(
             }
 
             // 状态
-            SettingsGroup(title = stringResource(R.string.settings_group_status)) {
+            SettingsGroup(title = stringResource(Res.string.settings_group_status)) {
                 SettingsCard(SettingsCardPosition.SINGLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_sync_last),
+                        title = stringResource(Res.string.settings_sync_last),
                         valueText = if (state.lastSyncAt > 0) formatTime(state.lastSyncAt)
-                        else stringResource(R.string.settings_sync_never),
+                        else stringResource(Res.string.settings_sync_never),
                     )
                 }
             }

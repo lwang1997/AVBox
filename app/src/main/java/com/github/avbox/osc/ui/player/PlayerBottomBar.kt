@@ -44,8 +44,8 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
@@ -56,6 +56,10 @@ import com.github.avbox.osc.player.state.PlayerActions
 import com.github.avbox.osc.player.state.PlayerUiState
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.PlayerUtils.stringForTime
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.DrawableResource
 
 private const val SEEK_MAX = 1000
 
@@ -93,8 +97,8 @@ private const val RATIO_PREVIEW_PAUSE = 0.69f * ICON_SCALE
 private const val RATIO_PREVIEW_ACTION = 0.55f * ICON_SCALE   // 画中画 / 选集 / 全屏
 
 /** 选集图标的墨迹中心比画布中心低 5.3%，单独做光学校正，避免整排里看着往下掉。 */
-private fun opticalOffsetY(@DrawableRes icon: Int, size: Dp): Dp =
-    (if (icon == R.drawable.player_ic_menu_episodes) -0.053f * size.value else 0f).dp
+private fun opticalOffsetY(icon: DrawableResource, size: Dp): Dp =
+    (if (icon == Res.drawable.player_ic_menu_episodes) -0.053f * size.value else 0f).dp
 
 private val SeekTrackHeight = 5.dp
 
@@ -182,18 +186,18 @@ fun PlayerBottomBar(
                 CurrentTimeText(state)
                 Spacer(Modifier.weight(1f))
                 PreviewActionButton(
-                    iconRes = R.drawable.player_ic_pip,
-                    contentDescription = stringResource(R.string.player_picture_in_picture),
+                    iconRes = Res.drawable.player_ic_pip,
+                    contentDescription = stringResource(Res.string.player_picture_in_picture),
                     onClick = actions::onPictureInPictureClicked,
                 )
                 PreviewActionButton(
-                    iconRes = R.drawable.player_ic_menu_episodes,
-                    contentDescription = stringResource(R.string.detail_episodes),
+                    iconRes = Res.drawable.player_ic_menu_episodes,
+                    contentDescription = stringResource(Res.string.detail_episodes),
                     onClick = actions::onEpisodeClicked,
                 )
                 PreviewActionButton(
-                    iconRes = R.drawable.player_ic_fullscreen,
-                    contentDescription = stringResource(R.string.player_fullscreen),
+                    iconRes = Res.drawable.player_ic_fullscreen,
+                    contentDescription = stringResource(Res.string.player_fullscreen),
                     onClick = actions::onFullscreenClicked,
                 )
             }
@@ -222,7 +226,7 @@ fun PlayerBottomBar(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.player_menu_parse),
+                    text = stringResource(Res.string.player_menu_parse),
                     color = Color.White,
                     fontSize = playerTextSize(R.dimen.ts_20),
                     maxLines = 1,
@@ -263,15 +267,15 @@ private fun PlayerActionRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TransportButton(
-                iconRes = R.drawable.player_ic_menu_episodes,
-                contentDescription = stringResource(R.string.detail_episodes),
+                iconRes = Res.drawable.player_ic_menu_episodes,
+                contentDescription = stringResource(Res.string.detail_episodes),
                 box = actionBox,
                 scale = RATIO_ACTION_EPISODES,
                 onClick = actions::onEpisodeClicked,
             )
             TransportButton(
-                iconRes = R.drawable.player_ic_params,
-                contentDescription = stringResource(R.string.player_menu_more),
+                iconRes = Res.drawable.player_ic_params,
+                contentDescription = stringResource(Res.string.player_menu_more),
                 box = actionBox,
                 scale = RATIO_ACTION_MORE,
                 onClick = actions::onParamsClicked,
@@ -301,37 +305,37 @@ private fun PlayerTransportRow(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             TransportButton(
-                iconRes = R.drawable.player_ic_replay_10,
-                contentDescription = stringResource(R.string.player_seek_back),
+                iconRes = Res.drawable.player_ic_replay_10,
+                contentDescription = stringResource(Res.string.player_seek_back),
                 box = box,
                 scale = RATIO_TRANSPORT_SEEK,
                 onClick = { actions.onSeekRelative(-SEEK_STEP_MS) },
             )
             TransportButton(
-                iconRes = if (playing) R.drawable.player_ic_pause else R.drawable.player_ic_play,
-                contentDescription = stringResource(if (playing) R.string.common_pause else R.string.common_play),
+                iconRes = if (playing) Res.drawable.player_ic_pause else Res.drawable.player_ic_play,
+                contentDescription = stringResource(if (playing) Res.string.common_pause else Res.string.common_play),
                 box = box,
                 scale = if (playing) RATIO_TRANSPORT_PAUSE else RATIO_TRANSPORT_PLAY,
                 testTag = TRANSPORT_PLAY_PAUSE_TAG,
                 onClick = actions::onPlayPauseClicked,
             )
             TransportButton(
-                iconRes = R.drawable.player_ic_forward_10,
-                contentDescription = stringResource(R.string.player_seek_forward),
+                iconRes = Res.drawable.player_ic_forward_10,
+                contentDescription = stringResource(Res.string.player_seek_forward),
                 box = box,
                 scale = RATIO_TRANSPORT_SEEK,
                 onClick = { actions.onSeekRelative(SEEK_STEP_MS) },
             )
             TransportButton(
-                iconRes = R.drawable.player_ic_prev,
-                contentDescription = stringResource(R.string.player_prev_episode),
+                iconRes = Res.drawable.player_ic_prev,
+                contentDescription = stringResource(Res.string.player_prev_episode),
                 box = box,
                 scale = RATIO_TRANSPORT_SKIP,
                 onClick = actions::onPreClicked,
             )
             TransportButton(
-                iconRes = R.drawable.player_ic_next,
-                contentDescription = stringResource(R.string.player_next_episode),
+                iconRes = Res.drawable.player_ic_next,
+                contentDescription = stringResource(Res.string.player_next_episode),
                 box = box,
                 scale = RATIO_TRANSPORT_SKIP,
                 onClick = actions::onNextClicked,
@@ -342,7 +346,7 @@ private fun PlayerTransportRow(
 
 @Composable
 private fun TransportButton(
-    @DrawableRes iconRes: Int,
+    iconRes: DrawableResource,
     contentDescription: String,
     box: Dp,
     scale: Float,
@@ -411,7 +415,7 @@ private fun CurrentTimeText(state: PlayerUiState, modifier: Modifier = Modifier)
 
 @Composable
 private fun PreviewActionButton(
-    @DrawableRes iconRes: Int,
+    iconRes: DrawableResource,
     contentDescription: String,
     onClick: () -> Unit,
 ) {
@@ -437,7 +441,7 @@ private fun PreviewActionButton(
 @Composable
 private fun PreviewPlayPauseButton(state: PlayerUiState, actions: PlayerActions) {
     val playing = state.playbackActive
-    val iconRes = if (playing) R.drawable.player_ic_pause else R.drawable.player_ic_play
+    val iconRes = if (playing) Res.drawable.player_ic_pause else Res.drawable.player_ic_play
     val iconSize = PreviewButtonBox * if (playing) RATIO_PREVIEW_PAUSE else RATIO_PREVIEW_PLAY
     Box(
         modifier = Modifier.size(PreviewButtonBox),
@@ -445,7 +449,7 @@ private fun PreviewPlayPauseButton(state: PlayerUiState, actions: PlayerActions)
     ) {
         Image(
             painter = painterResource(iconRes),
-            contentDescription = stringResource(if (playing) R.string.common_pause else R.string.common_play),
+            contentDescription = stringResource(if (playing) Res.string.common_pause else Res.string.common_play),
             colorFilter = ColorFilter.tint(Color.White.copy(alpha = 0.9f)),
             modifier = Modifier
                 .size(iconSize)

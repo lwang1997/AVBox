@@ -74,6 +74,10 @@ import com.github.avbox.osc.ui.components.LocalSheetDismiss
 import com.github.avbox.osc.ui.theme.filterChipColors
 import com.github.avbox.osc.util.TmdbImages
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.DrawableResource
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private val EpisodeThumbWidth = 210.dp
 
@@ -152,9 +156,9 @@ internal fun EpisodeRow(
                 .padding(start = 16.dp, end = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            SectionTitleIcon(painterResource(R.drawable.ic_detail_episodes))
+            SectionTitleIcon(painterResource(Res.drawable.ic_detail_episodes))
             Text(
-                text = stringResource(R.string.detail_episodes),
+                text = stringResource(Res.string.detail_episodes),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier
@@ -163,9 +167,9 @@ internal fun EpisodeRow(
             )
             PillAction(
                 iconRes = if (info.reverseSort) {
-                    R.drawable.ic_episode_order_asc
+                    Res.drawable.ic_episode_order_asc
                 } else {
-                    R.drawable.ic_episode_reverse
+                    Res.drawable.ic_episode_reverse
                 },
                 text = stringResource(if (info.reverseSort) R.string.detail_order_asc else R.string.detail_order_desc),
                 onClick = { vm.toggleReverse() },
@@ -174,9 +178,9 @@ internal fun EpisodeRow(
                 Spacer(Modifier.width(2.dp))
                 PillAction(
                     iconRes = if (episodeListWide) {
-                        R.drawable.ic_layout_horizontal
+                        Res.drawable.ic_layout_horizontal
                     } else {
-                        R.drawable.ic_layout_vertical
+                        Res.drawable.ic_layout_vertical
                     },
                     text = stringResource(if (episodeListWide) R.string.detail_episode_style_grid else R.string.detail_episode_style_wide),
                     onClick = { vm.toggleEpisodeListStyle() },
@@ -184,8 +188,8 @@ internal fun EpisodeRow(
             }
             Spacer(Modifier.width(2.dp))
             PillAction(
-                iconRes = R.drawable.ic_episode_grid_all,
-                text = stringResource(R.string.common_all),
+                iconRes = Res.drawable.ic_episode_grid_all,
+                text = stringResource(Res.string.common_all),
                 onClick = { vm.showEpisodeSheet() },
             )
         }
@@ -548,7 +552,7 @@ private fun EpisodeNumberCard(
 }
 
 @Composable
-private fun PillAction(iconRes: Int, text: String, onClick: () -> Unit) {
+private fun PillAction(iconRes: DrawableResource, text: String, onClick: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -622,9 +626,9 @@ internal fun EpisodeSheet(
     AVBoxBottomSheet(
         onDismissRequest = { vm.dismissEpisodeSheet() },
         title = if (info.name.isNullOrEmpty()) {
-                stringResource(R.string.detail_episodes)
+                stringResource(Res.string.detail_episodes)
             } else {
-                stringResource(R.string.detail_episodes_of, info.name.orEmpty())
+                stringResource(Res.string.detail_episodes_of, info.name.orEmpty())
             },
         isScrollable = false,
         slideFromEnd = slideFromEnd,
@@ -734,15 +738,15 @@ internal fun EpisodeSheet(
             ) {
                 if (!selectMode) {
                     TextButton(onClick = { vm.startEpisodeSelect(playIndex.coerceAtLeast(0)) }) {
-                        Text(stringResource(R.string.download_batch_select))
+                        Text(stringResource(Res.string.download_batch_select))
                     }
                 } else {
                     TextButton(onClick = { vm.selectAllEpisodes() }) {
-                        Text(stringResource(R.string.download_batch_all))
+                        Text(stringResource(Res.string.download_batch_all))
                     }
                     Spacer(Modifier.weight(1f))
                     TextButton(onClick = { vm.exitEpisodeSelect() }) {
-                        Text(stringResource(R.string.download_batch_cancel))
+                        Text(stringResource(Res.string.download_batch_cancel))
                     }
                     TextButton(onClick = {
                         val indices = selectedEpisodes.sorted()
@@ -753,7 +757,7 @@ internal fun EpisodeSheet(
                         }
                     }) {
                         Text(
-                            stringResource(R.string.download_batch_download_n, selectedEpisodes.size),
+                            stringResource(Res.string.download_batch_download_n, selectedEpisodes.size),
                         )
                     }
                 }

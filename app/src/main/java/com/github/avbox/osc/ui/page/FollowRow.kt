@@ -58,6 +58,9 @@ import com.github.avbox.osc.ui.theme.SuccessGreen
 import com.github.avbox.osc.ui.theme.cardContainer
 import java.util.Locale
 import kotlin.math.roundToInt
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private val ScheduleIconSize = 16.dp
 
@@ -75,22 +78,22 @@ private const val TmdbInfoSeparator = " · "
 private fun followTmdbText(info: FollowTmdbInfo, watchedEpisode: Int?): String? {
     val parts = ArrayList<String>(4)
     val status = when (info.status.lowercase(Locale.ROOT).trim()) {
-        "returning series" -> stringResource(R.string.following_tmdb_status_returning)
-        "ended" -> stringResource(R.string.following_tmdb_status_ended)
-        "canceled" -> stringResource(R.string.following_tmdb_status_canceled)
-        "planned" -> stringResource(R.string.following_tmdb_status_planned)
-        "in production" -> stringResource(R.string.following_tmdb_status_production)
+        "returning series" -> stringResource(Res.string.following_tmdb_status_returning)
+        "ended" -> stringResource(Res.string.following_tmdb_status_ended)
+        "canceled" -> stringResource(Res.string.following_tmdb_status_canceled)
+        "planned" -> stringResource(Res.string.following_tmdb_status_planned)
+        "in production" -> stringResource(Res.string.following_tmdb_status_production)
         else -> info.status.trim()
     }
     if (status.isNotEmpty()) parts.add(status)
     if (watchedEpisode != null && watchedEpisode > 0) {
-        parts.add(stringResource(R.string.following_tmdb_watched, watchedEpisode))
+        parts.add(stringResource(Res.string.following_tmdb_watched, watchedEpisode))
     }
     if (info.displayUpdateEpisode > 0) {
-        parts.add(stringResource(R.string.following_tmdb_last, info.displayUpdateEpisode))
+        parts.add(stringResource(Res.string.following_tmdb_last, info.displayUpdateEpisode))
     }
     if (info.totalEpisodes > 0) {
-        parts.add(stringResource(R.string.following_tmdb_total, info.totalEpisodes))
+        parts.add(stringResource(Res.string.following_tmdb_total, info.totalEpisodes))
     }
     return parts.joinToString(TmdbInfoSeparator).takeIf { it.isNotEmpty() }
 }
@@ -123,24 +126,24 @@ internal fun FollowRow(
         joinedDaysText(
             WeekdayRes.map { stringResource(it) },
             days,
-            stringResource(R.string.follow_days_separator),
+            stringResource(Res.string.follow_days_separator),
         )
     }
     val hourText = formatReminderTime(follow.updateHour)
     val scopedDay = selectedDay?.takeIf { it in days }
     val scheduleBase = when {
-        days.isEmpty() -> stringResource(R.string.following_no_schedule)
-        scopedDay == today -> stringResource(R.string.following_update_today_time, hourText)
+        days.isEmpty() -> stringResource(Res.string.following_no_schedule)
+        scopedDay == today -> stringResource(Res.string.following_update_today_time, hourText)
         scopedDay != null -> stringResource(
             R.string.following_update_time,
             stringResource(WeekdayRes[scopedDay]) + " " + hourText,
         )
-        else -> stringResource(R.string.following_update_days, daysText)
+        else -> stringResource(Res.string.following_update_days, daysText)
     }
     val scheduleText = if (follow.reminderEnabled) {
         scheduleBase
     } else {
-        scheduleBase + stringResource(R.string.follow_reminder_off_suffix)
+        scheduleBase + stringResource(Res.string.follow_reminder_off_suffix)
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -208,9 +211,9 @@ internal fun FollowRow(
                     Spacer(modifier = Modifier.width(8.dp))
                     AVBoxOptionMenuAction(
                         options = listOf(
-                            stringResource(R.string.following_not_watched),
-                            stringResource(R.string.following_watched),
-                            stringResource(R.string.following_rebind_site),
+                            stringResource(Res.string.following_not_watched),
+                            stringResource(Res.string.following_watched),
+                            stringResource(Res.string.following_rebind_site),
                             stringResource(
                                 if (follow.reminderEnabled) {
                                     R.string.follow_reminder_turn_off
@@ -228,12 +231,12 @@ internal fun FollowRow(
                                 else -> onReminderChange(!follow.reminderEnabled)
                             }
                         },
-                        contentDescription = stringResource(R.string.player_menu_more),
+                        contentDescription = stringResource(Res.string.player_menu_more),
                     )
                 }
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_follow_update_time),
+                        painter = painterResource(Res.drawable.ic_follow_update_time),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(ScheduleIconSize),
@@ -251,7 +254,7 @@ internal fun FollowRow(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Spacer(modifier = Modifier.width(ScheduleTextIndent))
                         Text(
-                            text = stringResource(R.string.following_update_time, hourText),
+                            text = stringResource(Res.string.following_update_time, hourText),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -272,7 +275,7 @@ internal fun FollowRow(
                 } else if (siteTotal != null && siteTotal > 1) {
                     // 没有 TMDB 信息时用绑定站点的集数展示更新进度
                     Text(
-                        text = stringResource(R.string.following_tmdb_last, siteTotal),
+                        text = stringResource(Res.string.following_tmdb_last, siteTotal),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                         maxLines = 1,
@@ -313,8 +316,8 @@ internal fun FollowRow(
                             (history.playIndex + 1).coerceIn(1, eps),
                             eps,
                         )
-                        playedPercent != null -> stringResource(R.string.history_watched_percent, (barProgress * 100).roundToInt())
-                        history == null -> stringResource(R.string.following_not_watched)
+                        playedPercent != null -> stringResource(Res.string.history_watched_percent, (barProgress * 100).roundToInt())
+                        history == null -> stringResource(Res.string.following_not_watched)
                         else -> null
                     }
                     if (progressText != null) {

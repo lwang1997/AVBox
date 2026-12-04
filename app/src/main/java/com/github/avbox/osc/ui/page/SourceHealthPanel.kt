@@ -38,6 +38,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.avbox.osc.R
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.StringResource
+import org.jetbrains.compose.resources.stringResource
 import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
 import com.github.avbox.osc.ui.components.SettingsGroup
@@ -45,6 +48,9 @@ import com.github.avbox.osc.ui.theme.cardContainer
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import org.jetbrains.compose.resources.DrawableResource
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun SourceHealthPanel(
@@ -70,16 +76,16 @@ fun SourceHealthPanel(
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         item {
-            SettingsGroup(title = stringResource(R.string.health_section_intro)) {
+            SettingsGroup(title = stringResource(Res.string.health_section_intro)) {
                 SettingsCard(position = SettingsCardPosition.SINGLE) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
                     ) {
-                        HealthHint(stringResource(R.string.health_intro))
-                        HealthHint(stringResource(R.string.health_sources_count, state.available))
-                        HealthHint(stringResource(R.string.health_timeout_note))
-                        HealthHint(stringResource(R.string.health_note_health))
+                        HealthHint(stringResource(Res.string.health_intro))
+                        HealthHint(stringResource(Res.string.health_sources_count, state.available))
+                        HealthHint(stringResource(Res.string.health_timeout_note))
+                        HealthHint(stringResource(Res.string.health_note_health))
                     }
                 }
             }
@@ -87,7 +93,7 @@ fun SourceHealthPanel(
 
         if (state.rows.isNotEmpty() || state.running) {
             item {
-                SettingsGroup(title = stringResource(R.string.health_section_summary)) {
+                SettingsGroup(title = stringResource(Res.string.health_section_summary)) {
                     SettingsCard(position = SettingsCardPosition.SINGLE) {
                         SummaryBody(state)
                     }
@@ -96,7 +102,7 @@ fun SourceHealthPanel(
         }
 
         item {
-            SettingsGroup(title = stringResource(R.string.health_section_action)) {
+            SettingsGroup(title = stringResource(Res.string.health_section_action)) {
                 SettingsCard(position = SettingsCardPosition.SINGLE) {
                     ActionBody(
                         state = state,
@@ -121,7 +127,7 @@ fun SourceHealthPanel(
             if (visible.isEmpty()) {
                 item {
                     Text(
-                        text = stringResource(R.string.health_no_match),
+                        text = stringResource(Res.string.health_no_match),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(horizontal = 4.dp, vertical = 12.dp),
@@ -140,7 +146,7 @@ fun SourceHealthPanel(
             }
         } else if (!state.running) {
             item {
-                SettingsGroup(title = stringResource(R.string.health_section_result)) {
+                SettingsGroup(title = stringResource(Res.string.health_section_result)) {
                     SettingsCard(position = SettingsCardPosition.SINGLE) {
                         Column(
                             modifier = Modifier
@@ -150,12 +156,12 @@ fun SourceHealthPanel(
                             verticalArrangement = Arrangement.spacedBy(6.dp),
                         ) {
                             Text(
-                                text = stringResource(R.string.health_empty),
+                                text = stringResource(Res.string.health_empty),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                             Text(
-                                text = stringResource(R.string.health_empty_hint),
+                                text = stringResource(Res.string.health_empty_hint),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -171,23 +177,23 @@ fun SourceHealthPanel(
 private fun SummaryBody(state: SourceHealthUiState) {
     Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(Modifier.fillMaxWidth()) {
-            MetricCell(state.summary.total, R.string.health_summary_total, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
-            MetricCell(state.summary.ok, R.string.health_summary_ok, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-            MetricCell(state.summary.slow, R.string.health_summary_slow, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
-            MetricCell(state.summary.fail, R.string.health_summary_fail, MaterialTheme.colorScheme.error, Modifier.weight(1f))
-            MetricCell(state.summary.skip, R.string.health_summary_skip, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
+            MetricCell(state.summary.total, Res.string.health_summary_total, MaterialTheme.colorScheme.onSurface, Modifier.weight(1f))
+            MetricCell(state.summary.ok, Res.string.health_summary_ok, MaterialTheme.colorScheme.primary, Modifier.weight(1f))
+            MetricCell(state.summary.slow, Res.string.health_summary_slow, MaterialTheme.colorScheme.tertiary, Modifier.weight(1f))
+            MetricCell(state.summary.fail, Res.string.health_summary_fail, MaterialTheme.colorScheme.error, Modifier.weight(1f))
+            MetricCell(state.summary.skip, Res.string.health_summary_skip, MaterialTheme.colorScheme.onSurfaceVariant, Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            HealthHint(stringResource(R.string.health_elapsed, formatDuration(state.summary.elapsedMs)))
+            HealthHint(stringResource(Res.string.health_elapsed, formatDuration(state.summary.elapsedMs)))
             if (state.finishedAt > 0L) {
-                HealthHint(stringResource(R.string.health_last_time, clock(state.finishedAt)))
+                HealthHint(stringResource(Res.string.health_last_time, clock(state.finishedAt)))
             }
         }
     }
 }
 
 @Composable
-private fun MetricCell(value: Int, labelRes: Int, color: Color, modifier: Modifier) {
+private fun MetricCell(value: Int, labelRes: StringResource, color: Color, modifier: Modifier) {
     Column(modifier = modifier, horizontalAlignment = Alignment.CenterHorizontally) {
         Text(
             text = value.toString(),
@@ -226,7 +232,7 @@ private fun ActionBody(
             }
             if (state.running) {
                 OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) {
-                    Text(stringResource(R.string.health_cancel))
+                    Text(stringResource(Res.string.health_cancel))
                 }
             }
         }
@@ -235,7 +241,7 @@ private fun ActionBody(
                 onClick = onRetestFailed,
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Text(stringResource(R.string.health_retest_failed, state.summary.fail))
+                Text(stringResource(Res.string.health_retest_failed, state.summary.fail))
             }
         }
         if (state.running) {
@@ -249,13 +255,13 @@ private fun ActionBody(
                 drawStopIndicator = {},
             )
             val currentLabel = if (state.currentName.isBlank()) {
-                stringResource(R.string.health_title)
+                stringResource(Res.string.health_title)
             } else {
                 state.currentName
             }
             Text(
                 text = if (state.paused) {
-                    stringResource(R.string.health_paused_playing)
+                    stringResource(Res.string.health_paused_playing)
                 } else {
                     stringResource(
                         R.string.health_running,
@@ -270,13 +276,13 @@ private fun ActionBody(
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             TextButton(onClick = onExport, enabled = !state.running && state.rows.isNotEmpty()) {
-                Text(stringResource(R.string.health_export))
+                Text(stringResource(Res.string.health_export))
             }
             TextButton(
                 onClick = onCopy,
                 enabled = !state.running && state.summary.fail > 0,
             ) {
-                Text(stringResource(R.string.health_copy_failed))
+                Text(stringResource(Res.string.health_copy_failed))
             }
         }
     }
@@ -293,27 +299,27 @@ private fun FilterRow(summary: HealthSummaryUi, selected: HealthStatus?, onSelec
         FilterChip(
             selected = selected == null,
             onClick = { onSelect(null) },
-            label = { Text(stringResource(R.string.health_filter_all, summary.total)) },
+            label = { Text(stringResource(Res.string.health_filter_all, summary.total)) },
         )
         FilterChip(
             selected = selected == HealthStatus.FAIL,
             onClick = { onSelect(HealthStatus.FAIL) },
-            label = { Text(stringResource(R.string.health_filter_fail, summary.fail)) },
+            label = { Text(stringResource(Res.string.health_filter_fail, summary.fail)) },
         )
         FilterChip(
             selected = selected == HealthStatus.SLOW,
             onClick = { onSelect(HealthStatus.SLOW) },
-            label = { Text(stringResource(R.string.health_filter_slow, summary.slow)) },
+            label = { Text(stringResource(Res.string.health_filter_slow, summary.slow)) },
         )
         FilterChip(
             selected = selected == HealthStatus.SKIP,
             onClick = { onSelect(HealthStatus.SKIP) },
-            label = { Text(stringResource(R.string.health_filter_skip, summary.skip)) },
+            label = { Text(stringResource(Res.string.health_filter_skip, summary.skip)) },
         )
         FilterChip(
             selected = selected == HealthStatus.OK,
             onClick = { onSelect(HealthStatus.OK) },
-            label = { Text(stringResource(R.string.health_filter_ok, summary.ok)) },
+            label = { Text(stringResource(Res.string.health_filter_ok, summary.ok)) },
         )
     }
 }
@@ -344,10 +350,10 @@ private fun HealthRowCard(row: HealthRowUi, expanded: Boolean, onToggle: () -> U
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         HealthHint(row.engine)
                         if (row.classes > 0) {
-                            HealthHint(stringResource(R.string.health_classes, row.classes))
+                            HealthHint(stringResource(Res.string.health_classes, row.classes))
                         }
                         if (row.videos > 0) {
-                            HealthHint(stringResource(R.string.health_videos, row.videos))
+                            HealthHint(stringResource(Res.string.health_videos, row.videos))
                         }
                     }
                 }
@@ -376,10 +382,10 @@ private fun HealthRowCard(row: HealthRowUi, expanded: Boolean, onToggle: () -> U
 @Composable
 private fun StatusBadge(status: HealthStatus) {
     val label = when (status) {
-        HealthStatus.OK -> stringResource(R.string.site_health_ok)
-        HealthStatus.SLOW -> stringResource(R.string.site_health_warn)
-        HealthStatus.FAIL -> stringResource(R.string.site_health_bad)
-        HealthStatus.SKIP -> stringResource(R.string.health_status_skip)
+        HealthStatus.OK -> stringResource(Res.string.site_health_ok)
+        HealthStatus.SLOW -> stringResource(Res.string.site_health_warn)
+        HealthStatus.FAIL -> stringResource(Res.string.site_health_bad)
+        HealthStatus.SKIP -> stringResource(Res.string.health_status_skip)
     }
     val (background, foreground) = when (status) {
         HealthStatus.OK -> Color(0xFFE8F5E9) to OK_FG

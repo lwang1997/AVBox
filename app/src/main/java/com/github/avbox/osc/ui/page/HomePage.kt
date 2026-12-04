@@ -123,6 +123,9 @@ import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.util.HomeSettings
 import kotlin.math.roundToInt
 import com.github.avbox.osc.ui.theme.ContinuousCapsule
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private val HomeSourceCapsuleMaxWidth = 240.dp
 
@@ -236,7 +239,7 @@ fun HomePage(
                     )
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = currentSource?.name?.takeIf { it.isNotEmpty() } ?: stringResource(R.string.home_subscription_source),
+                        text = currentSource?.name?.takeIf { it.isNotEmpty() } ?: stringResource(Res.string.home_subscription_source),
                         style = MaterialTheme.typography.bodyMedium,
                         fontWeight = FontWeight.Medium,
                         color = MaterialTheme.colorScheme.onSurface,
@@ -246,7 +249,7 @@ fun HomePage(
                     )
                     Spacer(modifier = Modifier.width(2.dp))
                     Icon(
-                        painter = painterResource(R.drawable.ic_arrow_down),
+                        painter = painterResource(Res.drawable.ic_arrow_down),
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.size(20.dp),
@@ -268,8 +271,8 @@ fun HomePage(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        painter = painterResource(R.drawable.ic_more_vert),
-                        contentDescription = stringResource(R.string.search_settings),
+                        painter = painterResource(Res.drawable.ic_more_vert),
+                        contentDescription = stringResource(Res.string.search_settings),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
@@ -283,7 +286,7 @@ fun HomePage(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Search,
-                        contentDescription = stringResource(R.string.common_search),
+                        contentDescription = stringResource(Res.string.common_search),
                         tint = MaterialTheme.colorScheme.onSurface,
                     )
                 }
@@ -311,19 +314,19 @@ fun HomePage(
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Icon(
-                            painter = painterResource(R.drawable.ic_empty_record),
+                            painter = painterResource(Res.drawable.ic_empty_record),
                             contentDescription = null,
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(64.dp),
                         )
                         Spacer(Modifier.size(12.dp))
                         Text(
-                            text = stringResource(R.string.home_no_source),
+                            text = stringResource(Res.string.home_no_source),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                         TextButton(onClick = { ConfigManageActivity.start(context) }) {
-                            Text(stringResource(R.string.config_add_subscribe))
+                            Text(stringResource(Res.string.config_add_subscribe))
                         }
                     }
                 }
@@ -388,8 +391,8 @@ fun HomePage(
                                 LoadStateBox(
                                     state = LoadState.Error(),
                                     emptyText = "",
-                                    errorText = stringResource(R.string.home_load_timeout),
-                                    retryText = stringResource(R.string.common_retry),
+                                    errorText = stringResource(Res.string.home_load_timeout),
+                                    retryText = stringResource(Res.string.common_retry),
                                     onRetry = { vm.loadHome() },
                                 )
                             }
@@ -425,7 +428,7 @@ fun HomePage(
                     item(key = "rec") {
                         ProvideTmdbPosterLookup(vm) {
                             PartitionSection(
-                                title = stringResource(R.string.home_recommend),
+                                title = stringResource(Res.string.home_recommend),
                                 state = rec.state,
                                 videos = rec.videos.drop(HomeViewModel.HERO_VIDEO_COUNT),
                                 onLoadMore = {},
@@ -446,13 +449,13 @@ fun HomePage(
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
                             Text(
-                                text = stringResource(R.string.common_load_failed_network),
+                                text = stringResource(Res.string.common_load_failed_network),
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 modifier = Modifier.weight(1f),
                             )
                             TextButton(onClick = { vm.retrySort() }) {
-                                Text(text = stringResource(R.string.common_retry))
+                                Text(text = stringResource(Res.string.common_retry))
                             }
                         }
                     }
@@ -492,7 +495,7 @@ fun HomePage(
         AVBoxBottomSheet(
             onDismissRequest = { showSourceSheet = false },
             modifier = Modifier.heightIn(max = (screenHeightDp * 0.9f).dp),
-            title = stringResource(R.string.home_subscription_source),
+            title = stringResource(Res.string.home_subscription_source),
             containerColor = MaterialTheme.colorScheme.surfaceContainer,
             isScrollable = false,
         ) {
@@ -522,7 +525,7 @@ fun HomePage(
                 query = query,
                 onQueryChange = { query = it },
                 onSearch = { keyboard?.hide() },
-                hint = stringResource(R.string.home_site_search_hint),
+                hint = stringResource(Res.string.home_site_search_hint),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, bottom = 12.dp),
@@ -534,7 +537,7 @@ fun HomePage(
                             options = subscribeOptions,
                             selectedIndex = activeSubscribeIndex,
                             onSelect = { index -> subscribes.getOrNull(index)?.let(::switchSubscribe) },
-                            contentDescription = stringResource(R.string.home_subscription_source),
+                            contentDescription = stringResource(Res.string.home_subscription_source),
                         )
                     }
                 },
@@ -559,7 +562,7 @@ fun HomePage(
                             ),
                             errorText = "",
                             retryText = "",
-                            emptyIconRes = R.drawable.ic_empty_record,
+                            emptyIconRes = Res.drawable.ic_empty_record,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(160.dp),
@@ -603,7 +606,7 @@ fun HomePage(
                             color = MaterialTheme.colorScheme.surfaceBright,
                         ) {
                             SettingsRow(
-                                title = stringResource(R.string.settings_config_manage),
+                                title = stringResource(Res.string.settings_config_manage),
                                 onClick = {
                                     dismissAnimated()
                                     ConfigManageActivity.start(context)
@@ -703,7 +706,7 @@ private fun PartitionSection(
             )
             if (onOpenAll != null) {
                 HomeCapsule(
-                    text = stringResource(R.string.common_all),
+                    text = stringResource(Res.string.common_all),
                     onClick = onOpenAll,
                     trailingArrow = true,
                 )
@@ -732,7 +735,7 @@ private fun PartitionSection(
             }
 
             HomeViewModel.PartitionState.Empty -> Text(
-                text = stringResource(R.string.common_empty_content),
+                text = stringResource(Res.string.common_empty_content),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp),
@@ -746,13 +749,13 @@ private fun PartitionSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = stringResource(R.string.common_load_failed_network),
+                        text = stringResource(Res.string.common_load_failed_network),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = { onRetry?.invoke() }) {
-                        Text(text = stringResource(R.string.common_retry))
+                        Text(text = stringResource(Res.string.common_retry))
                     }
                 }
             }
@@ -789,7 +792,7 @@ private fun HomeCategoryChips(
     if (sorts.isEmpty()) return
     Column(modifier = modifier.padding(top = topPadding, bottom = 12.dp)) {
         Text(
-            text = stringResource(R.string.home_all_categories),
+            text = stringResource(Res.string.home_all_categories),
             style = MaterialTheme.typography.titleLarge,
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),

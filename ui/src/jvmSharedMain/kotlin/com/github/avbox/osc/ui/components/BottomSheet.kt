@@ -1,6 +1,5 @@
 package com.github.avbox.osc.ui.components
 
-import androidx.activity.compose.BackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.tween
@@ -63,6 +62,7 @@ import com.github.avbox.osc.ui.theme.ContinuousSheetStart
 import com.github.avbox.osc.ui.theme.ContinuousSheetTop
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import com.github.avbox.osc.ui.platform.PlatformBackHandler
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -87,7 +87,7 @@ fun AVBoxBottomSheet(
 )
 
 @Composable
-internal fun OverlayRequest(
+fun OverlayRequest(
     onDismissRequest: () -> Unit,
     modifier: Modifier = Modifier,
     title: String? = null,
@@ -196,9 +196,9 @@ private val DIALOG_HORIZONTAL_MARGIN = 24.dp
 private const val SHEET_DRAG_DISMISS_FRACTION = 0.25f
 private const val SHEET_DRAG_DISMISS_VELOCITY = 1400f
 
-internal enum class SheetVariant { BOTTOM, CENTER, END }
+enum class SheetVariant { BOTTOM, CENTER, END }
 
-internal class SheetRequest(
+class SheetRequest(
     val id: Any,
     val onDismissRequest: () -> Unit,
     val modifier: Modifier,
@@ -213,14 +213,14 @@ internal class SheetRequest(
 
 @Stable
 class SheetHostState {
-    internal var request by mutableStateOf<SheetRequest?>(null)
+    var request by mutableStateOf<SheetRequest?>(null)
         private set
 
-    internal fun submit(newRequest: SheetRequest) {
+    fun submit(newRequest: SheetRequest) {
         request = newRequest
     }
 
-    internal fun clear(id: Any) {
+    fun clear(id: Any) {
         if (request?.id === id) request = null
     }
 }
@@ -316,7 +316,7 @@ private fun SheetOverlay(
     }
 
     // 入场动画期间也要吃掉返回：否则按键会穿透到 Activity 直接退全屏
-    BackHandler(enabled = true) { dismissWithAnimation() }
+    PlatformBackHandler(enabled = true) { dismissWithAnimation() }
 
     val scrimColor = if (centered) {
         BottomSheetDefaults.ScrimColor.copy(alpha = DIALOG_SCRIM_ALPHA)

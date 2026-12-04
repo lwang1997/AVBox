@@ -95,6 +95,8 @@ import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 private const val CACHE_SIZE_REFRESH_MIN_INTERVAL_MS = 60_000L
 
@@ -393,7 +395,7 @@ fun SettingsPage(
         topBarStartInset = navStart,
         titleContent = {
             Text(
-                text = stringResource(R.string.tab_mine),
+                text = stringResource(Res.string.tab_mine),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -420,8 +422,8 @@ fun SettingsPage(
                 SettingsGroup(title = null) {
                     SettingsCard(SettingsCardPosition.SINGLE) {
                         SettingsRow(
-                            title = stringResource(R.string.settings_restart_pending_title),
-                            subtitle = stringResource(R.string.settings_restart_pending_subtitle),
+                            title = stringResource(Res.string.settings_restart_pending_title),
+                            subtitle = stringResource(Res.string.settings_restart_pending_subtitle),
                             onClick = { restartApp(context.applicationContext) },
                         )
                     }
@@ -431,33 +433,33 @@ fun SettingsPage(
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_config_manage),
-                        subtitle = stringResource(R.string.settings_config_manage_subtitle),
-                        iconRes = R.drawable.ic_settings_api,
+                        title = stringResource(Res.string.settings_config_manage),
+                        subtitle = stringResource(Res.string.settings_config_manage_subtitle),
+                        iconRes = Res.drawable.ic_settings_api,
                         onClick = { ConfigManageActivity.start(context) },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_theme),
-                        subtitle = stringResource(R.string.settings_theme_subtitle),
-                        iconRes = R.drawable.ic_settings_theme,
+                        title = stringResource(Res.string.settings_theme),
+                        subtitle = stringResource(Res.string.settings_theme_subtitle),
+                        iconRes = Res.drawable.ic_settings_theme,
                         onClick = { ThemeSettingsActivity.start(context) },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_play),
-                        subtitle = stringResource(R.string.settings_play_subtitle),
-                        iconRes = R.drawable.ic_settings_play,
+                        title = stringResource(Res.string.settings_play),
+                        subtitle = stringResource(Res.string.settings_play_subtitle),
+                        iconRes = Res.drawable.ic_settings_play,
                         onClick = { PlaySettingsActivity.start(context) },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_preference_title),
-                        subtitle = stringResource(R.string.settings_preference_subtitle),
-                        iconRes = R.drawable.ic_settings_preference,
+                        title = stringResource(Res.string.settings_preference_title),
+                        subtitle = stringResource(Res.string.settings_preference_subtitle),
+                        iconRes = Res.drawable.ic_settings_preference,
                         onClick = { PreferenceSettingsActivity.start(context) },
                     )
                 }
@@ -467,13 +469,13 @@ fun SettingsPage(
                 SettingsCard(SettingsCardPosition.FIRST) {
                     val uiConfig = UiSettingsState.config
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_default_page),
-                        subtitle = stringResource(R.string.settings_default_page_subtitle),
-                        iconRes = R.drawable.ic_settings_start,
+                        title = stringResource(Res.string.settings_default_page),
+                        subtitle = stringResource(Res.string.settings_default_page_subtitle),
+                        iconRes = Res.drawable.ic_settings_start,
                         valueText = stringResource(if (uiConfig.defaultLoadLive) R.string.common_live else R.string.common_vod),
                         options = listOf(
-                            stringResource(R.string.common_vod),
-                            stringResource(R.string.common_live),
+                            stringResource(Res.string.common_vod),
+                            stringResource(Res.string.common_live),
                         ),
                         selectedIndex = if (uiConfig.defaultLoadLive) 1 else 0,
                         onSelect = { idx -> UiSettingsState.defaultLoadLive = idx == 1 },
@@ -481,15 +483,15 @@ fun SettingsPage(
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsOptionMenuRow(
-                        title = stringResource(R.string.settings_history_limit),
-                        subtitle = stringResource(R.string.settings_history_limit_subtitle),
-                        iconRes = R.drawable.ic_settings_history,
+                        title = stringResource(Res.string.settings_history_limit),
+                        subtitle = stringResource(Res.string.settings_history_limit_subtitle),
+                        iconRes = Res.drawable.ic_settings_history,
                         valueText = stringResource(
                             R.string.settings_history_limit_value,
                             HistoryHelper.getHisNum(SearchSettingsState.config.historyNumIndex),
                         ),
                         options = listOf(0, 1, 2).map {
-                            stringResource(R.string.settings_history_limit_value, HistoryHelper.getHisNum(it))
+                            stringResource(Res.string.settings_history_limit_value, HistoryHelper.getHisNum(it))
                         },
                         selectedIndex = SearchSettingsState.config.historyNumIndex,
                         onSelect = { idx -> SearchSettingsState.historyNumIndex = idx },
@@ -499,11 +501,11 @@ fun SettingsPage(
                     val uiConfig = UiSettingsState.config
                     SettingsOptionMenuRow(
                         title = "DOH",
-                        subtitle = stringResource(R.string.settings_doh_subtitle),
-                        iconRes = R.drawable.ic_settings_doh,
-                        valueText = if (uiConfig.dohIndex == 0) stringResource(R.string.common_off)
+                        subtitle = stringResource(Res.string.settings_doh_subtitle),
+                        iconRes = Res.drawable.ic_settings_doh,
+                        valueText = if (uiConfig.dohIndex == 0) stringResource(Res.string.common_off)
                         else HttpClients.dnsHttpsList.getOrNull(uiConfig.dohIndex)
-                            ?: stringResource(R.string.common_off),
+                            ?: stringResource(Res.string.common_off),
                         options = HttpClients.dnsHttpsList.mapIndexed { index, name ->
                             if (index == 0) context.getString(R.string.common_off) else name
                         },
@@ -513,9 +515,9 @@ fun SettingsPage(
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_proxy_title),
-                        subtitle = stringResource(R.string.settings_proxy_subtitle),
-                        iconRes = R.drawable.ic_settings_proxy,
+                        title = stringResource(Res.string.settings_proxy_title),
+                        subtitle = stringResource(Res.string.settings_proxy_subtitle),
+                        iconRes = Res.drawable.ic_settings_proxy,
                         onClick = { ProxySettingsActivity.start(context) },
                     )
                 }
@@ -524,18 +526,18 @@ fun SettingsPage(
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_sync_title),
-                        subtitle = stringResource(R.string.settings_sync_subtitle),
-                        iconRes = R.drawable.ic_settings_sync,
+                        title = stringResource(Res.string.settings_sync_title),
+                        subtitle = stringResource(Res.string.settings_sync_subtitle),
+                        iconRes = Res.drawable.ic_settings_sync,
                         onClick = { SyncSettingsActivity.start(context) },
                     )
                 }
 
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_backup_export),
-                        subtitle = stringResource(R.string.settings_backup_export_subtitle),
-                        iconRes = R.drawable.ic_export,
+                        title = stringResource(Res.string.settings_backup_export),
+                        subtitle = stringResource(Res.string.settings_backup_export_subtitle),
+                        iconRes = Res.drawable.ic_export,
                         onClick = {
                             val doExport = {
                                 vm.exportBackup(context) { path ->
@@ -574,9 +576,9 @@ fun SettingsPage(
 
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_backup_import),
-                        subtitle = stringResource(R.string.settings_backup_import_subtitle),
-                        iconRes = R.drawable.ic_file_choose,
+                        title = stringResource(Res.string.settings_backup_import),
+                        subtitle = stringResource(Res.string.settings_backup_import_subtitle),
+                        iconRes = Res.drawable.ic_file_choose,
                         // 系统选择器的 EXTRA_INITIAL_URI 在部分机型上不生效，改为自己列 AVBox/backup；
                         // 读该目录要"所有文件访问"，没授权先申请，仍拒绝就用系统选择器从任意位置选
                         onClick = {
@@ -606,11 +608,11 @@ fun SettingsPage(
                     if (showImportConfirm) {
                         AVBoxAlertDialog(
                             onDismissRequest = { showImportConfirm = false },
-                            title = { Text(stringResource(R.string.settings_backup_confirm_title)) },
-                            text = { Text(stringResource(R.string.settings_backup_confirm_text)) },
+                            title = { Text(stringResource(Res.string.settings_backup_confirm_title)) },
+                            text = { Text(stringResource(Res.string.settings_backup_confirm_text)) },
                             dismissButton = {
                                 TextButton(onClick = { showImportConfirm = false }) {
-                                    Text(stringResource(R.string.common_cancel))
+                                    Text(stringResource(Res.string.common_cancel))
                                 }
                             },
                             confirmButton = {
@@ -639,7 +641,7 @@ fun SettingsPage(
                                         }
                                     }
                                 }) {
-                                    Text(stringResource(R.string.common_confirm))
+                                    Text(stringResource(Res.string.common_confirm))
                                 }
                             },
                         )
@@ -649,9 +651,9 @@ fun SettingsPage(
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     var showClearCacheDialog by rememberSaveable { mutableStateOf(false) }
                     SettingsRow(
-                        title = stringResource(R.string.settings_clear_cache),
-                        subtitle = stringResource(R.string.settings_clear_cache_subtitle),
-                        iconRes = R.drawable.ic_delete,
+                        title = stringResource(Res.string.settings_clear_cache),
+                        subtitle = stringResource(Res.string.settings_clear_cache_subtitle),
+                        iconRes = Res.drawable.ic_delete,
                         valueText = state.cacheSizeText,
                         onClick = { showClearCacheDialog = true },
                     )
@@ -659,11 +661,11 @@ fun SettingsPage(
                         val dismissThen = LocalSheetDismissThen.current
                         AVBoxAlertDialog(
                             onDismissRequest = { showClearCacheDialog = false },
-                            title = { Text(stringResource(R.string.settings_clear_cache)) },
-                            text = { Text(stringResource(R.string.settings_clear_cache_confirm_text)) },
+                            title = { Text(stringResource(Res.string.settings_clear_cache)) },
+                            text = { Text(stringResource(Res.string.settings_clear_cache_confirm_text)) },
                             dismissButton = {
                                 TextButton(onClick = { showClearCacheDialog = false }) {
-                                    Text(stringResource(R.string.common_cancel))
+                                    Text(stringResource(Res.string.common_cancel))
                                 }
                             },
                             confirmButton = {
@@ -679,7 +681,7 @@ fun SettingsPage(
                                         }
                                     }
                                 }) {
-                                    Text(stringResource(R.string.common_confirm))
+                                    Text(stringResource(Res.string.common_confirm))
                                 }
                             },
                         )
@@ -689,9 +691,9 @@ fun SettingsPage(
                 // 源诊断常驻显示，不需要连点版本号解锁。
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_source_tools_title),
-                        subtitle = stringResource(R.string.settings_source_tools_subtitle),
-                        iconRes = R.drawable.ic_settings_source_debug,
+                        title = stringResource(Res.string.settings_source_tools_title),
+                        subtitle = stringResource(Res.string.settings_source_tools_subtitle),
+                        iconRes = Res.drawable.ic_settings_source_debug,
                         onClick = { SourceToolsActivity.start(context) },
                     )
                 }
@@ -699,9 +701,9 @@ fun SettingsPage(
                 if (devEntryVisible) {
                     SettingsCard(SettingsCardPosition.MIDDLE) {
                         SettingsRow(
-                            title = stringResource(R.string.settings_logs_title),
-                            subtitle = stringResource(R.string.settings_logs_subtitle),
-                            iconRes = R.drawable.ic_settings_log,
+                            title = stringResource(Res.string.settings_logs_title),
+                            subtitle = stringResource(Res.string.settings_logs_subtitle),
+                            iconRes = Res.drawable.ic_settings_log,
                             onClick = { LogViewActivity.start(context) },
                         )
                     }
@@ -709,18 +711,18 @@ fun SettingsPage(
 
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_about),
-                        subtitle = stringResource(R.string.settings_about_subtitle),
-                        iconRes = R.drawable.ic_settings_about,
+                        title = stringResource(Res.string.settings_about),
+                        subtitle = stringResource(Res.string.settings_about_subtitle),
+                        iconRes = Res.drawable.ic_settings_about,
                         onClick = { aboutSheet = true },
                     )
                 }
 
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
-                        title = stringResource(R.string.settings_github),
-                        subtitle = stringResource(R.string.settings_github_subtitle),
-                        iconRes = R.drawable.ic_settings_github,
+                        title = stringResource(Res.string.settings_github),
+                        subtitle = stringResource(Res.string.settings_github_subtitle),
+                        iconRes = Res.drawable.ic_settings_github,
                         onClick = { openExternalUrl(context, GITHUB_REPO_URL) },
                     )
                 }
@@ -787,7 +789,7 @@ fun SettingsPage(
 private fun AboutSheet(versionName: String, onDismiss: () -> Unit) {
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.settings_about),
+        title = stringResource(Res.string.settings_about),
         modifier = Modifier.fillMaxHeight(AboutSheetHeightFraction),
     ) {
         Column(
@@ -798,13 +800,13 @@ private fun AboutSheet(versionName: String, onDismiss: () -> Unit) {
         ) {
             if (versionName.isNotEmpty()) {
                 Text(
-                    text = stringResource(R.string.settings_about_version, versionName),
+                    text = stringResource(Res.string.settings_about_version, versionName),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                text = stringResource(R.string.settings_about_disclaimer),
+                text = stringResource(Res.string.settings_about_disclaimer),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(top = 8.dp),
@@ -826,12 +828,12 @@ private fun BackupPickerSheet(
 ) {
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.backup_pick_title),
+        title = stringResource(Res.string.backup_pick_title),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         if (backups.isEmpty()) {
             Text(
-                text = stringResource(R.string.backup_pick_empty),
+                text = stringResource(Res.string.backup_pick_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
@@ -852,8 +854,8 @@ private fun BackupPickerSheet(
             }
             SettingsCard(pickCardPosition(backups.size, backups.size + 1)) {
                 SettingsRow(
-                    title = stringResource(R.string.backup_pick_other),
-                    iconRes = R.drawable.ic_file_choose,
+                    title = stringResource(Res.string.backup_pick_other),
+                    iconRes = Res.drawable.ic_file_choose,
                     onClick = onBrowseOther,
                 )
             }
@@ -901,13 +903,13 @@ fun TextEditDialog(
                 onValueChange = { text = it },
                 modifier = Modifier.fillMaxWidth(),
                 singleLine = true,
-                placeholder = { Text(stringResource(R.string.dialog_api_url_hint)) },
+                placeholder = { Text(stringResource(Res.string.dialog_api_url_hint)) },
             )
         },
         confirmButton = {
             val dismissThen = LocalSheetDismissThen.current
             TextButton(onClick = { dismissThen { onConfirm(text.trim()) } }) {
-                Text(stringResource(R.string.common_confirm))
+                Text(stringResource(Res.string.common_confirm))
             }
         },
     )

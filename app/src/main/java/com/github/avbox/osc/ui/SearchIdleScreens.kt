@@ -43,6 +43,8 @@ import com.github.avbox.osc.ui.components.clearFocusOnDrag
 import com.github.avbox.osc.ui.page.ManageActionIcon
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import com.github.avbox.osc.ui.theme.cardContainer
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 @OptIn(ExperimentalLayoutApi::class)
@@ -77,23 +79,23 @@ internal fun SearchIdleContent(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SettingsIconBadge(R.drawable.ic_search_history, stringResource(R.string.search_history))
+                SettingsIconBadge(Res.drawable.ic_search_history, stringResource(Res.string.search_history))
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
-                    text = stringResource(R.string.search_history),
+                    text = stringResource(Res.string.search_history),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.weight(1f),
                 )
                 ManageActionIcon(
-                    iconRes = R.drawable.ic_delete,
-                    contentDescription = stringResource(R.string.search_history_clear),
+                    iconRes = Res.drawable.ic_delete,
+                    contentDescription = stringResource(Res.string.search_history_clear),
                     onClick = onClearHistory,
                 )
             }
             if (incognito) {
                 Text(
-                    text = stringResource(R.string.search_incognito),
+                    text = stringResource(Res.string.search_incognito),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,
@@ -115,7 +117,7 @@ internal fun SearchIdleContent(
                 ) { list ->
                     if (list.isEmpty()) {
                         Text(
-                            text = stringResource(R.string.search_history_empty),
+                            text = stringResource(Res.string.search_history_empty),
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             textAlign = TextAlign.Center,
@@ -152,15 +154,15 @@ internal fun SearchIdleContent(
                 .padding(horizontal = 12.dp, vertical = 8.dp),
         ) {
             val suggestTitle = if (query.isBlank()) {
-                stringResource(R.string.search_hot_rank)
+                stringResource(Res.string.search_hot_rank)
             } else {
-                stringResource(R.string.search_suggest)
+                stringResource(Res.string.search_suggest)
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                SettingsIconBadge(R.drawable.ic_hot_search, suggestTitle)
+                SettingsIconBadge(Res.drawable.ic_hot_search, suggestTitle)
                 Spacer(modifier = Modifier.width(12.dp))
                 Text(
                     text = suggestTitle,
@@ -193,7 +195,7 @@ internal fun SearchIdleContent(
                     }
                 } else if (hotSearch.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.search_hot_empty),
+                        text = stringResource(Res.string.search_hot_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         textAlign = TextAlign.Center,

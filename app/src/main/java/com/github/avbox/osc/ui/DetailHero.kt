@@ -112,6 +112,10 @@ import com.github.avbox.osc.ui.platform.GlassBackdrop
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 import com.github.avbox.osc.ui.theme.ContinuousCapsule
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.DrawableResource
 
 private const val DetailTopScrimAlpha = 0.32f
 
@@ -433,8 +437,8 @@ private fun DetailHeroTopActions(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TopBarActionBox(
-            iconRes = R.drawable.ic_arrow_left,
-            contentDescription = stringResource(R.string.common_back),
+            iconRes = Res.drawable.ic_arrow_left,
+            contentDescription = stringResource(Res.string.common_back),
             onClick = onBack,
             fallbackColor = fallbackColor,
         )
@@ -452,8 +456,8 @@ private fun DetailHeroTopActions(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_detail_search),
-                    contentDescription = stringResource(R.string.common_search),
+                    painter = painterResource(Res.drawable.ic_detail_search),
+                    contentDescription = stringResource(Res.string.common_search),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp),
                 )
@@ -466,7 +470,7 @@ private fun DetailHeroTopActions(
             ) {
                 Icon(
                     painter = painterResource(
-                        if (collected) R.drawable.ic_tab_collect_filled else R.drawable.ic_tab_collect
+                        if (collected) Res.drawable.ic_tab_collect_filled else Res.drawable.ic_tab_collect
                     ),
                     contentDescription = stringResource(
                         if (collected) R.string.detail_uncollect else R.string.detail_collect,
@@ -486,8 +490,8 @@ private fun DetailHeroTopActions(
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    painter = painterResource(R.drawable.ic_download),
-                    contentDescription = stringResource(R.string.detail_download),
+                    painter = painterResource(Res.drawable.ic_download),
+                    contentDescription = stringResource(Res.string.detail_download),
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.size(22.dp),
                 )
@@ -552,13 +556,13 @@ private fun DetailHeroInfoBlock(
             interactionSource = playInteraction,
         ) {
             Image(
-                painter = painterResource(R.drawable.player_ic_play),
+                painter = painterResource(Res.drawable.player_ic_play),
                 contentDescription = null,
                 colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
                 modifier = Modifier.size(22.dp),
             )
             Text(
-                text = stringResource(R.string.common_play),
+                text = stringResource(Res.string.common_play),
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 color = MaterialTheme.colorScheme.onPrimary,
@@ -589,20 +593,20 @@ internal fun DetailActionRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         HeroCircleButton(
-            iconRes = R.drawable.ic_detail_music_player,
-            contentDescription = stringResource(R.string.detail_music_player),
+            iconRes = Res.drawable.ic_detail_music_player,
+            contentDescription = stringResource(Res.string.detail_music_player),
             selected = false,
             onClick = onMusic,
         )
         HeroCircleButton(
-            iconRes = R.drawable.ic_detail_cast,
-            contentDescription = stringResource(R.string.common_cast),
+            iconRes = Res.drawable.ic_detail_cast,
+            contentDescription = stringResource(Res.string.common_cast),
             selected = false,
             onClick = onCast,
         )
         HeroCircleButton(
-            iconRes = R.drawable.ic_tab_following,
-            contentDescription = stringResource(R.string.tab_following),
+            iconRes = Res.drawable.ic_tab_following,
+            contentDescription = stringResource(Res.string.tab_following),
             selected = followed,
             onClick = onFollow,
         )
@@ -611,7 +615,7 @@ internal fun DetailActionRow(
 
 @Composable
 private fun HeroCircleButton(
-    iconRes: Int,
+    iconRes: DrawableResource,
     contentDescription: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -700,7 +704,7 @@ private fun DetailHeroRatingLine(rating: String?, tail: String, color: Color) {
     ) {
         if (rating != null) {
             Icon(
-                painter = painterResource(R.drawable.ic_tab_collect_filled),
+                painter = painterResource(Res.drawable.ic_tab_collect_filled),
                 contentDescription = null,
                 tint = HeroRatingStarColor,
                 modifier = Modifier.size(HeroRatingIconSize),

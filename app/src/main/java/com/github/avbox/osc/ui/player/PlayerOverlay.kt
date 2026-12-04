@@ -46,6 +46,8 @@ import com.github.avbox.osc.player.gesture.VideoGestureHandler
 import com.github.avbox.osc.player.gesture.VideoGestureSession
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun PlayerOverlay(
@@ -135,13 +137,13 @@ fun PlayerOverlay(
 
         if (state.comparing) {
             CompareBadge(
-                text = stringResource(R.string.player_picture_compare_left),
+                text = stringResource(Res.string.player_picture_compare_left),
                 modifier = Modifier
                     .align(Alignment.TopStart)
                     .padding(start = playerEdgePadding(), top = playerDim(R.dimen.vs_12)),
             )
             CompareBadge(
-                text = stringResource(R.string.player_picture_compare_right),
+                text = stringResource(Res.string.player_picture_compare_right),
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(end = playerEdgePadding(), top = playerDim(R.dimen.vs_12)),

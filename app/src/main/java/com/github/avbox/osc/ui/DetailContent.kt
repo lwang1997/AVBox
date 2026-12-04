@@ -40,6 +40,9 @@ import com.github.avbox.osc.ui.components.FollowReminderSheet
 import com.github.avbox.osc.ui.components.MediaBadgeRow
 import com.github.avbox.osc.ui.page.jumpToSearch
 import com.github.avbox.osc.util.MediaBadges
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 internal val HeroScrollFadeDistance = 300.dp
 
@@ -140,16 +143,16 @@ internal fun DetailContent(
                             .fillMaxWidth()
                             .padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
                     ) {
-                        SectionTitleIcon(painterResource(R.drawable.ic_detail_line))
+                        SectionTitleIcon(painterResource(Res.drawable.ic_detail_line))
                         Text(
-                            text = stringResource(R.string.detail_line),
+                            text = stringResource(Res.string.detail_line),
                             style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.onSurface,
                             modifier = Modifier.padding(start = 8.dp),
                         )
                         Spacer(Modifier.weight(1f))
                         Text(
-                            text = stringResource(R.string.detail_source, displaySourceName),
+                            text = stringResource(Res.string.detail_source, displaySourceName),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 1,
@@ -159,7 +162,7 @@ internal fun DetailContent(
                                 .widthIn(max = 180.dp),
                         )
                         TextButton(onClick = { lineManageOpen = true }) {
-                            Text(stringResource(R.string.detail_line_manage))
+                            Text(stringResource(Res.string.detail_line_manage))
                         }
                     }
                     LazyRow(
@@ -249,7 +252,7 @@ private fun LineCard(
             )
         }
         Text(
-            text = stringResource(R.string.detail_line_video_count, count),
+            text = stringResource(Res.string.detail_line_video_count, count),
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,

@@ -39,8 +39,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +55,11 @@ import com.github.avbox.osc.ui.components.LocalSheetDismissThen
 import com.github.avbox.osc.ui.components.SegmentOption
 import com.github.avbox.osc.ui.components.SegmentStyle
 import kotlin.math.roundToInt
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
+import org.jetbrains.compose.resources.DrawableResource
+import org.jetbrains.compose.resources.StringResource
 
 private val ParamsCardShape = RoundedCornerShape(16.dp)
 
@@ -76,7 +81,7 @@ internal fun PlayerParamsSheet(
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
         slideFromEnd = slideFromEnd,
-        title = stringResource(R.string.player_menu_more),
+        title = stringResource(Res.string.player_menu_more),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Column(
@@ -91,14 +96,14 @@ internal fun PlayerParamsSheet(
             CapsuleSegmentedButton(
                 options = listOf(
                     SegmentOption(
-                        label = stringResource(R.string.player_menu_params),
+                        label = stringResource(Res.string.player_menu_params),
                         value = ParamsTab.Playback,
-                        iconPainter = painterResource(R.drawable.player_ic_params_playback),
+                        iconPainter = painterResource(Res.drawable.player_ic_params_playback),
                     ),
                     SegmentOption(
-                        label = stringResource(R.string.player_menu_picture),
+                        label = stringResource(Res.string.player_menu_picture),
                         value = ParamsTab.Picture,
-                        iconPainter = painterResource(R.drawable.player_ic_params_picture),
+                        iconPainter = painterResource(Res.drawable.player_ic_params_picture),
                     ),
                 ),
                 selectedValue = tab,
@@ -127,20 +132,20 @@ private fun PlaybackParams(
 ) {
     val dismissThen = LocalSheetDismissThen.current
     Column(Modifier.fillMaxWidth()) {
-        ParamsSection(R.string.player_params_player, R.drawable.player_ic_params_player) {
+        ParamsSection(Res.string.player_params_player, Res.drawable.player_ic_params_player) {
             ParamsChoicePills(sheet.player)
         }
-        ParamsSection(R.string.settings_play_decode, R.drawable.player_ic_params_decode) {
+        ParamsSection(Res.string.settings_play_decode, Res.drawable.player_ic_params_decode) {
             ParamsChoicePills(decodeChoice)
         }
-        ParamsSliderGroup(R.string.player_params_speed, sheet.speed, R.drawable.player_ic_params_speed)
-        ParamsSection(R.string.player_params_time, R.drawable.player_ic_params_time) {
+        ParamsSliderGroup(Res.string.player_params_speed, sheet.speed, Res.drawable.player_ic_params_speed)
+        ParamsSection(Res.string.player_params_time, Res.drawable.player_ic_params_time) {
             ParamsTimeGroup(sheet)
             sheet.onSleepTimer?.let { onSleep ->
                 ParamsInnerDivider()
                 ParamsActionRow(
-                    text = stringResource(R.string.player_sleep_timer),
-                    iconRes = R.drawable.player_ic_params_time,
+                    text = stringResource(Res.string.player_sleep_timer),
+                    iconRes = Res.drawable.player_ic_params_time,
                     onClick = {
                         dismissThen {
                             onSleep()
@@ -150,27 +155,27 @@ private fun PlaybackParams(
                 )
             }
         }
-        ParamsSection(R.string.live_group_scale, R.drawable.player_ic_params_scale) {
+        ParamsSection(Res.string.live_group_scale, Res.drawable.player_ic_params_scale) {
             ParamsChoicePills(sheet.scale)
             ParamsInnerDivider()
             ParamsSwitchRow(
-                label = stringResource(R.string.settings_play_mini_progress),
+                label = stringResource(Res.string.settings_play_mini_progress),
                 checked = PlaybackSettingsState.config.miniProgress,
                 onCheckedChange = { PlaybackSettingsState.miniProgress = it },
             )
         }
         ParamsCard {
             ParamsSwitchRow(
-                label = stringResource(R.string.player_info),
-                iconRes = R.drawable.ic_settings_about,
+                label = stringResource(Res.string.player_info),
+                iconRes = Res.drawable.ic_settings_about,
                 checked = osdVisible,
                 onCheckedChange = { onToggleOsd() },
             )
             sheet.onSearchDanmu?.let { onSearch ->
                 ParamsInnerDivider()
                 ParamsActionRow(
-                    text = stringResource(R.string.player_menu_line_danmu),
-                    iconRes = R.drawable.player_ic_menu_danmu,
+                    text = stringResource(Res.string.player_menu_line_danmu),
+                    iconRes = Res.drawable.player_ic_menu_danmu,
                     onClick = {
                         dismissThen {
                             onSearch()
@@ -182,8 +187,8 @@ private fun PlaybackParams(
             sheet.onDownloadClicked?.let { onDownload ->
                 ParamsInnerDivider()
                 ParamsActionRow(
-                    text = stringResource(R.string.player_download_current),
-                    iconRes = R.drawable.ic_download,
+                    text = stringResource(Res.string.player_download_current),
+                    iconRes = Res.drawable.ic_download,
                     onClick = {
                         dismissThen {
                             onDownload()
@@ -198,8 +203,8 @@ private fun PlaybackParams(
 
 @Composable
 internal fun ParamsSection(
-    @StringRes titleRes: Int,
-    @DrawableRes iconRes: Int? = null,
+    titleRes: StringResource,
+    iconRes: DrawableResource? = null,
     valueText: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -277,7 +282,7 @@ internal fun ParamsPill(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    @DrawableRes iconRes: Int? = null,
+    iconRes: DrawableResource? = null,
 ) {
     val container by animateColorAsState(
         targetValue = if (selected) {
@@ -359,7 +364,7 @@ internal fun ParamsSwitchRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
-    @DrawableRes iconRes: Int? = null,
+    iconRes: DrawableResource? = null,
     valueText: String? = null,
 ) {
     Row(
@@ -410,7 +415,7 @@ internal fun ParamsActionRow(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    @DrawableRes iconRes: Int? = null,
+    iconRes: DrawableResource? = null,
 ) {
     Row(
         modifier = modifier
@@ -487,9 +492,9 @@ internal fun ParamsSubHeader(label: String, valueText: String? = null) {
 
 @Composable
 private fun ParamsSliderGroup(
-    @StringRes labelRes: Int,
+    labelRes: StringResource,
     choice: ParamsChoice,
-    @DrawableRes iconRes: Int? = null,
+    iconRes: DrawableResource? = null,
 ) {
     var index by remember(choice) { mutableFloatStateOf(choice.selected.toFloat()) }
     val stop = index.roundToInt().coerceIn(choice.options.indices)
@@ -514,29 +519,29 @@ private fun ParamsTimeGroup(sheet: ParamsSheetState) {
         horizontalArrangement = Arrangement.spacedBy(playerDim(R.dimen.vs_10)),
     ) {
         ParamsPill(
-            text = timeMarkText(sheet.timeStartText, R.string.player_time_start, R.string.player_params_set_start),
+            text = timeMarkText(sheet.timeStartText, Res.string.player_time_start, Res.string.player_params_set_start),
             selected = startActive,
             onClick = sheet.onSetTimeStart,
-            iconRes = R.drawable.player_ic_params_time_start,
+            iconRes = Res.drawable.player_ic_params_time_start,
             modifier = Modifier.weight(1f),
         )
         ParamsPill(
-            text = timeMarkText(sheet.timeEndText, R.string.player_time_end, R.string.player_params_set_end),
+            text = timeMarkText(sheet.timeEndText, Res.string.player_time_end, Res.string.player_params_set_end),
             selected = endActive,
             onClick = sheet.onSetTimeEnd,
-            iconRes = R.drawable.player_ic_params_time_end,
+            iconRes = Res.drawable.player_ic_params_time_end,
             modifier = Modifier.weight(1f),
         )
         ParamsPill(
-            text = stringResource(R.string.common_clear),
+            text = stringResource(Res.string.common_clear),
             selected = false,
             onClick = sheet.onResetTime,
-            iconRes = R.drawable.ic_delete,
+            iconRes = Res.drawable.ic_delete,
             modifier = Modifier.weight(1f),
         )
     }
 }
 
 @Composable
-private fun timeMarkText(time: String, @StringRes labelRes: Int, @StringRes setRes: Int): String =
+private fun timeMarkText(time: String, labelRes: StringResource, setRes: StringResource): String =
     if (time.isEmpty()) stringResource(setRes) else "${stringResource(labelRes)} $time"

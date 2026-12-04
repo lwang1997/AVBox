@@ -27,13 +27,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.theme.ContinuousMenuContainer
 import com.github.avbox.osc.ui.theme.ContinuousMenuItem
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.DrawableResource
 
 private val OptionMenuMinWidth = 156.dp
 
@@ -84,7 +85,7 @@ fun AVBoxOptionMenuAction(
     var expanded by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         Icon(
-            painter = painterResource(R.drawable.ic_more_vert),
+            painter = painterResource(Res.drawable.ic_more_vert),
             contentDescription = contentDescription,
             tint = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier
@@ -153,8 +154,8 @@ fun SettingsOptionMenuRow(
     modifier: Modifier = Modifier,
     subtitle: String? = null,
     valueText: String? = null,
-    iconRes: Int? = null,
-    leadingIconRes: Int? = null,
+    iconRes: DrawableResource? = null,
+    leadingIconRes: DrawableResource? = null,
     enabled: Boolean = true,
 ) {
     var expanded by remember { mutableStateOf(false) }

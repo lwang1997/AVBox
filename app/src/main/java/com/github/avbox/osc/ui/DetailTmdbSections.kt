@@ -49,6 +49,9 @@ import com.github.avbox.osc.bean.TmdbDetail
 import com.github.avbox.osc.bean.TmdbPerson
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.util.TmdbImages
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 private val CastAvatarSize = 80.dp
 
@@ -81,9 +84,9 @@ internal fun TmdbGenreSection(vm: DetailViewModel, name: String?, altName: Strin
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         ) {
-            SectionTitleIcon(painterResource(R.drawable.ic_detail_genres))
+            SectionTitleIcon(painterResource(Res.drawable.ic_detail_genres))
             Text(
-                text = stringResource(R.string.detail_genres),
+                text = stringResource(Res.string.detail_genres),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 8.dp),
@@ -138,9 +141,9 @@ private fun TmdbCastBlock(vm: DetailViewModel, cast: List<TmdbCastMember>) {
                 .fillMaxWidth()
                 .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
         ) {
-            SectionTitleIcon(painterResource(R.drawable.ic_detail_actors))
+            SectionTitleIcon(painterResource(Res.drawable.ic_detail_actors))
             Text(
-                text = stringResource(R.string.detail_cast),
+                text = stringResource(Res.string.detail_cast),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 modifier = Modifier.padding(start = 8.dp),

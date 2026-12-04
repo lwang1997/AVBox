@@ -88,6 +88,9 @@ import com.github.avbox.osc.ui.theme.cardContainer
 import java.util.ArrayList
 import java.util.Date
 import kotlin.math.max
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 internal fun LiveScreen(
@@ -112,10 +115,10 @@ internal fun LiveScreen(
             )
 
             PageState.EMPTY -> LoadStateBox(
-                state = LoadState.Error(stringResource(R.string.live_empty_channels)),
+                state = LoadState.Error(stringResource(Res.string.live_empty_channels)),
                 emptyText = "",
-                errorText = stringResource(R.string.live_empty_channels),
-                retryText = stringResource(R.string.common_retry),
+                errorText = stringResource(Res.string.live_empty_channels),
+                retryText = stringResource(Res.string.common_retry),
                 modifier = Modifier.fillMaxSize(),
                 onRetry = actions.page.onRetryLoad,
             )
@@ -154,13 +157,13 @@ private fun LivePasswordDialog(
     var password by remember { mutableStateOf("") }
     AVBoxAlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.live_password_title)) },
+        title = { Text(stringResource(Res.string.live_password_title)) },
         text = {
             val dismissThen = LocalSheetDismissThen.current
             OutlinedTextField(
                 value = password,
                 onValueChange = { password = it },
-                placeholder = { Text(stringResource(R.string.live_password_hint)) },
+                placeholder = { Text(stringResource(Res.string.live_password_hint)) },
                 singleLine = true,
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(
@@ -179,11 +182,11 @@ private fun LivePasswordDialog(
             TextButton(
                 enabled = password.isNotBlank(),
                 onClick = { dismissThen { onConfirm(password.trim()) } },
-            ) { Text(stringResource(R.string.common_confirm)) }
+            ) { Text(stringResource(Res.string.common_confirm)) }
         },
         dismissButton = {
             val dismissAnimated = LocalSheetDismiss.current
-            TextButton(onClick = { dismissAnimated() }) { Text(stringResource(R.string.common_cancel)) }
+            TextButton(onClick = { dismissAnimated() }) { Text(stringResource(Res.string.common_cancel)) }
         },
     )
 }
@@ -308,7 +311,7 @@ private fun PlayerArea(
             ) {
                 Icon(
                     imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                    contentDescription = stringResource(R.string.live_exit_fullscreen),
+                    contentDescription = stringResource(Res.string.live_exit_fullscreen),
                     tint = Color.White,
                 )
             }
@@ -324,7 +327,7 @@ private fun PlayerCornerButtons(actions: LivePlayerActions, modifier: Modifier) 
             icon = {
                 Icon(
                     Icons.Filled.Event,
-                    contentDescription = stringResource(R.string.live_epg),
+                    contentDescription = stringResource(Res.string.live_epg),
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -335,7 +338,7 @@ private fun PlayerCornerButtons(actions: LivePlayerActions, modifier: Modifier) 
             icon = {
                 Icon(
                     Icons.Filled.Settings,
-                    contentDescription = stringResource(R.string.live_settings),
+                    contentDescription = stringResource(Res.string.live_settings),
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -345,8 +348,8 @@ private fun PlayerCornerButtons(actions: LivePlayerActions, modifier: Modifier) 
         PlayerCornerButton(
             icon = {
                 Icon(
-                    painter = painterResource(R.drawable.player_ic_pip),
-                    contentDescription = stringResource(R.string.player_picture_in_picture),
+                    painter = painterResource(Res.drawable.player_ic_pip),
+                    contentDescription = stringResource(Res.string.player_picture_in_picture),
                     tint = Color.White,
                     modifier = Modifier.size(20.dp),
                 )
@@ -384,7 +387,7 @@ private fun TimeshiftBar(
         IconButton(onClick = onTogglePlay) {
             Icon(
                 imageVector = if (paused) Icons.Filled.PlayArrow else Icons.Filled.Pause,
-                contentDescription = stringResource(R.string.player_play_pause),
+                contentDescription = stringResource(Res.string.player_play_pause),
                 tint = Color.White,
             )
         }
@@ -432,9 +435,9 @@ private fun ChannelInfoSection(
                 modifier = Modifier.weight(1f),
             )
             if (timeshift.isBackState) {
-                Text(text = stringResource(R.string.live_replaying), fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
+                Text(text = stringResource(Res.string.live_replaying), fontSize = 12.sp, color = MaterialTheme.colorScheme.tertiary)
             } else {
-                Text(text = stringResource(R.string.live_on_air), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                Text(text = stringResource(Res.string.live_on_air), fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
             }
             if (info.sourceText.isNotEmpty()) {
                 Spacer(modifier = Modifier.width(8.dp))
@@ -546,7 +549,7 @@ private fun GroupHeaderRow(
         if (locked) {
             Icon(
                 imageVector = Icons.Filled.Lock,
-                contentDescription = stringResource(R.string.live_need_password),
+                contentDescription = stringResource(Res.string.live_need_password),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(16.dp),
             )
@@ -606,9 +609,9 @@ private fun EpgSheet(
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
         title = if (channelNameStr.isEmpty()) {
-            stringResource(R.string.live_epg)
+            stringResource(Res.string.live_epg)
         } else {
-            stringResource(R.string.live_epg_of, channelNameStr)
+            stringResource(Res.string.live_epg_of, channelNameStr)
         },
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         isScrollable = false,
@@ -617,7 +620,7 @@ private fun EpgSheet(
         val epgList = epg.epgList
         if (epgList.isEmpty()) {
             Text(
-                text = stringResource(R.string.live_epg_empty),
+                text = stringResource(Res.string.live_epg_empty),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.fillMaxWidth().padding(vertical = 32.dp),
@@ -667,12 +670,12 @@ private fun EpgSheet(
                     )
                     when {
                         selected -> Text(
-                            text = stringResource(R.string.live_replaying),
+                            text = stringResource(Res.string.live_replaying),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.primary,
                         )
                         isNow -> Text(
-                            text = stringResource(R.string.live_now_playing),
+                            text = stringResource(Res.string.live_now_playing),
                             fontSize = 12.sp,
                             color = MaterialTheme.colorScheme.primary,
                         )
@@ -693,7 +696,7 @@ private fun SettingsSheet(
 ) {
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
-        title = stringResource(R.string.live_settings),
+        title = stringResource(Res.string.live_settings),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
         isScrollable = false,
     ) {
@@ -706,7 +709,7 @@ private fun SettingsSheet(
                 item(key = "sg" + group.groupIndex) {
                     SettingsGroup(
                         title = if (group.longPressDelete) {
-                            stringResource(R.string.live_group_long_press_delete, group.title)
+                            stringResource(Res.string.live_group_long_press_delete, group.title)
                         } else {
                             group.title
                         },

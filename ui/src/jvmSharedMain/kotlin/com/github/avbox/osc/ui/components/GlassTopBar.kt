@@ -26,9 +26,9 @@ import com.github.avbox.osc.ui.platform.emptyGlassBackdrop
 import com.github.avbox.osc.ui.platform.GlassHighlight
 import com.github.avbox.osc.ui.platform.GlassShadow
 
-internal val LocalTopBarGlassBackdrop = compositionLocalOf<GlassBackdrop?> { null }
+val LocalTopBarGlassBackdrop = compositionLocalOf<GlassBackdrop?> { null }
 
-internal val LocalTopBarGlassPauseRecording = compositionLocalOf { { false } }
+val LocalTopBarGlassPauseRecording = compositionLocalOf { { false } }
 
 @Composable
 fun Modifier.glassTopBarSurface(

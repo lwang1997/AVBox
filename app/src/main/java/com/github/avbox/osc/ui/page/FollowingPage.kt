@@ -84,6 +84,8 @@ import com.github.avbox.osc.ui.components.WeekdayChip
 import com.github.avbox.osc.ui.components.WeekdayRes
 import com.github.avbox.osc.util.SubscribeList
 import kotlinx.coroutines.launch
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.stringResource
 
 @Composable
 fun FollowingPage(
@@ -130,7 +132,7 @@ fun FollowingPage(
         topBarExpandedState = topBarExpanded,
         titleContent = {
             Text(
-                text = stringResource(R.string.tab_following),
+                text = stringResource(Res.string.tab_following),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
@@ -151,20 +153,20 @@ fun FollowingPage(
                 ) {
                     if (managing) {
                         ManageActionIcon(
-                            iconRes = R.drawable.ic_check,
-                            contentDescription = stringResource(R.string.common_done),
+                            iconRes = Res.drawable.ic_check,
+                            contentDescription = stringResource(Res.string.common_done),
                             onClick = { vm.exitEdit() },
                         )
                         ManageActionIcon(
-                            iconRes = R.drawable.ic_delete,
-                            contentDescription = stringResource(R.string.common_delete_selected),
+                            iconRes = Res.drawable.ic_delete,
+                            contentDescription = stringResource(Res.string.common_delete_selected),
                             enabled = selected.isNotEmpty(),
                             onClick = { deleteDialog = true },
                         )
                     } else if (items.isNotEmpty()) {
                         ManageActionIcon(
-                            iconRes = R.drawable.ic_edit,
-                            contentDescription = stringResource(R.string.common_edit),
+                            iconRes = Res.drawable.ic_edit,
+                            contentDescription = stringResource(Res.string.common_edit),
                             onClick = { vm.enterEdit() },
                         )
                     }
@@ -186,9 +188,9 @@ fun FollowingPage(
                 val currentDay = selectedDay
                 Text(
                     text = if (currentDay == null) {
-                        stringResource(R.string.following_section_week, visible.size)
+                        stringResource(Res.string.following_section_week, visible.size)
                     } else {
-                        stringResource(R.string.following_section_day, dayLabels[currentDay], visible.size)
+                        stringResource(Res.string.following_section_day, dayLabels[currentDay], visible.size)
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -207,10 +209,10 @@ fun FollowingPage(
 
                 items.isEmpty() -> LoadStateBox(
                     state = LoadState.Empty,
-                    emptyText = stringResource(R.string.following_empty),
+                    emptyText = stringResource(Res.string.following_empty),
                     errorText = "",
                     retryText = "",
-                    emptyIconRes = R.drawable.ic_tab_following,
+                    emptyIconRes = Res.drawable.ic_tab_following,
                     modifier = Modifier.fillMaxSize(),
                 )
 
@@ -220,12 +222,12 @@ fun FollowingPage(
                     verticalArrangement = Arrangement.Center,
                 ) {
                     Text(
-                        text = stringResource(R.string.following_day_empty),
+                        text = stringResource(Res.string.following_day_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     TextButton(onClick = { vm.selectDay(null) }) {
-                        Text(stringResource(R.string.following_view_week))
+                        Text(stringResource(Res.string.following_view_week))
                     }
                 }
 
@@ -330,8 +332,8 @@ fun FollowingPage(
 
     if (deleteDialog) {
         ConfirmDeleteDialog(
-            title = stringResource(R.string.common_delete_selected),
-            text = stringResource(R.string.following_delete_selected_message, selected.size),
+            title = stringResource(Res.string.common_delete_selected),
+            text = stringResource(Res.string.following_delete_selected_message, selected.size),
             onConfirm = { vm.deleteSelected() },
             onDismiss = { deleteDialog = false },
         )
@@ -371,7 +373,7 @@ private fun RebindSheet(
         headerContent = {
             Column(modifier = Modifier.padding(horizontal = 16.dp)) {
                 Text(
-                    text = stringResource(R.string.following_rebind_title, state.follow.name.orEmpty()),
+                    text = stringResource(Res.string.following_rebind_title, state.follow.name.orEmpty()),
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(vertical = 8.dp),
@@ -384,7 +386,7 @@ private fun RebindSheet(
                         modifier = Modifier
                             .fillMaxWidth()
                             .padding(bottom = 12.dp),
-                        hint = stringResource(R.string.following_rebind_search_hint),
+                        hint = stringResource(Res.string.following_rebind_search_hint),
                     )
                 }
             }
@@ -407,7 +409,7 @@ private fun RebindSheet(
                 }
                 if (shown.isEmpty()) {
                     Text(
-                        text = stringResource(R.string.search_no_result, keyword),
+                        text = stringResource(Res.string.search_no_result, keyword),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp),
@@ -448,7 +450,7 @@ private fun RebindSheet(
                         modifier = Modifier.weight(1f),
                     )
                     TextButton(onClick = onBack) {
-                        Text(stringResource(R.string.following_rebind_switch))
+                        Text(stringResource(Res.string.following_rebind_switch))
                     }
                 }
                 var keywordInput by remember(state.siteKey) { mutableStateOf(state.keyword) }
@@ -459,10 +461,10 @@ private fun RebindSheet(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 4.dp, bottom = 8.dp),
-                    hint = stringResource(R.string.following_rebind_keyword_hint),
+                    hint = stringResource(Res.string.following_rebind_keyword_hint),
                     trailing = {
                         Text(
-                            text = stringResource(R.string.following_rebind_search_action),
+                            text = stringResource(Res.string.following_rebind_search_action),
                             style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier
@@ -475,7 +477,7 @@ private fun RebindSheet(
                 val matchedKeyword = state.matchedKeyword
                 if (!state.searching && matchedKeyword != null && matchedKeyword != state.keyword) {
                     Text(
-                        text = stringResource(R.string.following_rebind_matched_keyword, matchedKeyword),
+                        text = stringResource(Res.string.following_rebind_matched_keyword, matchedKeyword),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp),
@@ -492,7 +494,7 @@ private fun RebindSheet(
                     }
 
                     state.results.isEmpty() -> Text(
-                        text = stringResource(R.string.following_rebind_empty),
+                        text = stringResource(Res.string.following_rebind_empty),
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(vertical = 24.dp),
@@ -555,7 +557,7 @@ private fun RebindSheet(
                         if (state.loadingMore) {
                             ContainedLoadingIndicator(Modifier.size(18.dp))
                         } else {
-                            Text(stringResource(R.string.following_rebind_load_more))
+                            Text(stringResource(Res.string.following_rebind_load_more))
                         }
                     }
                 }
@@ -582,7 +584,7 @@ private fun WeekdayFilterBar(
             .padding(start = 16.dp + navStart, end = 16.dp, top = topPad + 8.dp),
     ) {
         WeekdayChip(
-            label = stringResource(R.string.following_week),
+            label = stringResource(Res.string.following_week),
             selected = selectedDay == null,
             onClick = { onSelectDay(null) },
             modifier = Modifier.weight(1f),

@@ -51,6 +51,9 @@ import com.github.avbox.osc.ui.theme.cardContainer
 import com.github.avbox.osc.util.TimeAgoUnit
 import com.github.avbox.osc.util.timeAgoValueOf
 import kotlin.math.roundToInt
+import com.github.avbox.ui.resources.*
+import org.jetbrains.compose.resources.painterResource
+import org.jetbrains.compose.resources.stringResource
 
 internal const val PROGRESS_ENTER_DURATION_MS = 600
 
@@ -117,10 +120,10 @@ internal fun HistoryRow(
                 val numberedEpisode = item.playNote.isNullOrEmpty() || EpisodeTotals.isNumberedEpisode(item.playNote)
                 val episodeLabel = when {
                     item.playNote.isNullOrEmpty() -> item.note ?: ""
-                    numberedEpisode -> stringResource(R.string.history_episode_num, item.playIndex + 1)
+                    numberedEpisode -> stringResource(Res.string.history_episode_num, item.playIndex + 1)
                     else -> item.playNote
                 }
-                val watchedLabel = playedPercent?.let { stringResource(R.string.history_see_percent, it) }
+                val watchedLabel = playedPercent?.let { stringResource(Res.string.history_see_percent, it) }
                 Text(
                     text = item.name ?: "",
                     style = MaterialTheme.typography.titleMedium,
@@ -183,7 +186,7 @@ internal fun HistoryRow(
                     } else if (playedPercent != null) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(R.string.history_watched_percent, (barProgress * 100).roundToInt()),
+                            text = stringResource(Res.string.history_watched_percent, (barProgress * 100).roundToInt()),
                             style = MaterialTheme.typography.labelSmall,
                             color = barColor,
                         )
@@ -191,7 +194,7 @@ internal fun HistoryRow(
                 }
                 val timeText = historyTimeAgo(item.updateTime, nowMs.value)
                 val siteText = if (item.sourceUnavailable && item.sourceName.isNotEmpty()) {
-                    item.sourceName + HistoryMetaSeparator + stringResource(R.string.source_unavailable)
+                    item.sourceName + HistoryMetaSeparator + stringResource(Res.string.source_unavailable)
                 } else {
                     item.sourceName
                 }
@@ -221,7 +224,7 @@ internal fun HistoryRow(
                 contentAlignment = Alignment.Center,
             ) {
                 Image(
-                    painter = painterResource(R.drawable.player_ic_play),
+                    painter = painterResource(Res.drawable.player_ic_play),
                     contentDescription = null,
                     colorFilter = ColorFilter.tint(MaterialTheme.colorScheme.onPrimary),
                     modifier = Modifier.size(HistoryPlayIconSize),
@@ -246,11 +249,11 @@ private fun historyTimeAgo(atMs: Long, nowMs: Long): String {
     if (atMs <= 0L) return ""
     val ago = timeAgoValueOf(atMs, nowMs)
     return when (ago.unit) {
-        TimeAgoUnit.JustNow -> stringResource(R.string.time_ago_just_now)
-        TimeAgoUnit.Minutes -> stringResource(R.string.time_ago_minutes, ago.value)
-        TimeAgoUnit.Hours -> stringResource(R.string.time_ago_hours, ago.value)
-        TimeAgoUnit.Days -> stringResource(R.string.time_ago_days, ago.value)
-        TimeAgoUnit.Months -> stringResource(R.string.time_ago_months, ago.value)
+        TimeAgoUnit.JustNow -> stringResource(Res.string.time_ago_just_now)
+        TimeAgoUnit.Minutes -> stringResource(Res.string.time_ago_minutes, ago.value)
+        TimeAgoUnit.Hours -> stringResource(Res.string.time_ago_hours, ago.value)
+        TimeAgoUnit.Days -> stringResource(Res.string.time_ago_days, ago.value)
+        TimeAgoUnit.Months -> stringResource(Res.string.time_ago_months, ago.value)
     }
 }
 

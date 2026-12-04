@@ -1,10 +1,7 @@
 package com.github.avbox.osc.ui.components
 
-import android.os.SystemClock
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.isImeVisible
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -17,22 +14,24 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.platform.LocalViewConfiguration
+import com.github.avbox.osc.ui.platform.isImeVisibleNow
+import com.github.avbox.osc.ui.platform.systemUptimeMillis
 
 private const val ImeFocusGraceMs = 400L
 
 @Composable
-internal fun ClearFocusOnImeDismiss(
+fun ClearFocusOnImeDismiss(
     focusManager: FocusManager,
     fieldFocused: Boolean,
 ) {
-    val imeVisible = WindowInsets.isImeVisible
+    val imeVisible = isImeVisibleNow()
     var imeWasVisible by remember { mutableStateOf(false) }
     var focusedSince by remember { mutableStateOf(0L) }
     LaunchedEffect(fieldFocused) {
-        if (fieldFocused) focusedSince = SystemClock.elapsedRealtime()
+        if (fieldFocused) focusedSince = systemUptimeMillis()
     }
     LaunchedEffect(imeVisible) {
-        val justFocused = SystemClock.elapsedRealtime() - focusedSince < ImeFocusGraceMs
+        val justFocused = systemUptimeMillis() - focusedSince < ImeFocusGraceMs
         if (imeWasVisible && !imeVisible && fieldFocused && !justFocused) {
             focusManager.clearFocus()
         }
@@ -41,7 +40,7 @@ internal fun ClearFocusOnImeDismiss(
 }
 
 @Composable
-internal fun Modifier.clearFocusOnDrag(focusManager: FocusManager): Modifier {
+fun Modifier.clearFocusOnDrag(focusManager: FocusManager): Modifier {
     val touchSlop = LocalViewConfiguration.current.touchSlop
     return pointerInput(focusManager, touchSlop) {
         awaitEachGesture {
