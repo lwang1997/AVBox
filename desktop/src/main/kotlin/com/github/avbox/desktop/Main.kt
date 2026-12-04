@@ -45,8 +45,10 @@ import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.github.avbox.desktop.data.DesktopConfigRepository
+import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.page.DesktopBrowsePage
+import com.github.avbox.desktop.page.DesktopRecordsPage
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.ui.page.ConfigTmdbActions
@@ -64,7 +66,11 @@ import com.github.avbox.osc.util.PropertiesFileStore
 import com.github.avbox.osc.util.TmdbImageQuality
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.ic_tab_home
+import com.github.avbox.ui.resources.ic_tab_mine
+import com.github.avbox.ui.resources.ic_tab_records
 import com.github.avbox.ui.resources.tab_home
+import com.github.avbox.ui.resources.tab_mine
+import com.github.avbox.ui.resources.tab_records
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -86,6 +92,8 @@ fun main(args: Array<String>) {
     val dataDir = appDataDir()
     val debugUi = args.contains("--debug-ui")
     DesktopPlatform.install(dataDir, versionName = "1.4.5")
+    // Room 数据层根（懒建库；HistoryWriter 注入在 DesktopDatabase.get 内完成）
+    DesktopGraph.dataDir = dataDir
     // 与上游桌面版同构的 kv.properties：可直接读到它们写下的 api_url / desktop_* / cache_*
     KV.install(PropertiesFileStore(dataDir))
     // HttpClients 是 :core 里的共享 OkHttp 客户端（含 DoH / 代理选择器），业务请求都走它
@@ -172,9 +180,15 @@ private fun Shell(dataDir: File, debugUi: Boolean) {
         MainShell(
             tabs = listOf(
                 MainShellTab(Res.string.tab_home, Res.drawable.ic_tab_home),
+                MainShellTab(Res.string.tab_records, Res.drawable.ic_tab_records),
+                MainShellTab(Res.string.tab_mine, Res.drawable.ic_tab_mine),
             ),
-            page = { _, contentPadding, _ ->
-                DesktopBrowsePage(repo, client, contentPadding = contentPadding)
+            page = { index, contentPadding, _ ->
+                when (index) {
+                    0 -> DesktopBrowsePage(repo, client, contentPadding = contentPadding)
+                    1 -> DesktopRecordsPage(repo, client, contentPadding = contentPadding)
+                    else -> ThemeSettingsScreen(onNavigateBack = {})
+                }
             },
         )
     }

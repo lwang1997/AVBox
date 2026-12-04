@@ -4,6 +4,7 @@ plugins {
     alias(libs.plugins.kotlin.jvm)
     alias(libs.plugins.compose.multiplatform)
     alias(libs.plugins.kotlin.compose)
+    alias(libs.plugins.ksp)
 }
 
 kotlin {
@@ -13,6 +14,7 @@ kotlin {
 dependencies {
     // 共享业务层（纯 JVM）：bean / net / data / proxy 及 AppLog、KV 门面
     implementation(project(":core"))
+    implementation(project(":source"))
     // S4：桌面端复用共享 Compose UI（与手机同一套页面，只替换平台实现）
     implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
@@ -35,6 +37,10 @@ dependencies {
     // lifecycle-compose 的 collectAsStateWithLifecycle/repeatOnLifecycle 内部用 Dispatchers.Main，
     // JVM 上由 coroutines-swing 提供（缺失会在 UI 组合期抛 "Main dispatcher is missing"）
     implementation(libs.kotlinx.coroutines.swing)
+    // Room 数据层（与手机端同一套实体/DAO/仓储，来自 :core）
+    implementation(libs.androidx.room.runtime)
+    implementation(libs.androidx.sqlite.bundled)
+    ksp(libs.androidx.room.compiler)
 }
 
 compose.desktop {

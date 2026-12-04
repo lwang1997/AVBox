@@ -48,6 +48,26 @@ object DesktopSelfTest {
             }
         }
         println("[selftest] 通过 " + ok + "/" + candidates.size + " 个源")
+
+        // Room 数据层冒烟（DesktopGraph 建库 + 读写一条记录）
+        val dbOk = runCatching {
+            DesktopGraph.dataDir = dataDir
+            val info = com.github.avbox.osc.bean.VodInfo(
+                id = "selftest-id", name = "selftest", sourceKey = "selftest-src",
+                seriesFlags = arrayListOf(com.github.avbox.osc.bean.VodInfo.VodSeriesFlag("默认")),
+                seriesMap = linkedMapOf("默认" to arrayListOf(com.github.avbox.osc.bean.VodInfo.VodSeries("第1集", "http://example/1.m3u8"))),
+            )
+            val history = DesktopGraph.historyRepository
+            history.insertVodRecord("selftest-src", info)
+            val roundtrip = history.getVodInfo("selftest-src", "selftest-id")
+            check(roundtrip?.name == "selftest") { "record roundtrip mismatch" }
+            history.deleteVodRecord("selftest-src", info)
+        }
+        dbOk.fold(
+            onSuccess = { println("[selftest] Room 数据层 OK（建库/写入/读回/删除）") },
+            onFailure = { println("[selftest] FAIL Room 数据层: " + it.message) },
+        )
+
         if (ok == 0) 3 else 0
     }
 

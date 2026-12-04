@@ -12,9 +12,14 @@ import com.github.avbox.osc.ui.TmdbImagesState
 import com.github.avbox.osc.ui.TmdbPersonState
 import com.github.avbox.osc.ui.TmdbPosterPathState
 import com.github.avbox.osc.ui.VodUiSnapshot
+import com.github.avbox.osc.api.TmdbApi
+import com.github.avbox.osc.api.TmdbPoster
+import com.github.avbox.osc.util.TmdbImages
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
 
 /**
  * 桌面端详情页状态容器：实现共享的 [DetailContentHost] 契约，
@@ -27,6 +32,7 @@ import kotlinx.coroutines.flow.asStateFlow
 internal class DesktopDetailHost(
     source: SourceBean,
     private val videoId: String,
+    private val scope: CoroutineScope,
 ) : DetailContentHost {
 
     /** 选集点击回调：url + 展示名 + 当前线路全集 + 下标。 */
@@ -51,16 +57,24 @@ internal class DesktopDetailHost(
     override val episodeListWide: StateFlow<Boolean> = _episodeListWide.asStateFlow()
 
     // —— 暂无数据层的空实现 ——
-    override val followRecord: StateFlow<DetailFollowUi?> = MutableStateFlow(null)
-    override val followSuggestion: StateFlow<DetailFollowSuggestionUi?> = MutableStateFlow(null)
-    override val tmdbEpisodeMeta: StateFlow<List<com.github.avbox.osc.bean.TmdbEpisode>?> = MutableStateFlow(null)
-    override val tmdbDetail: StateFlow<com.github.avbox.osc.bean.TmdbDetail?> = MutableStateFlow(null)
-    override val tmdbPerson: StateFlow<TmdbPersonState?> = MutableStateFlow(null)
-    override val tmdbLogoPath: StateFlow<String?> = MutableStateFlow(null)
-    override val tmdbHeroImages: StateFlow<TmdbImagesState?> = MutableStateFlow(null)
-    override val tmdbHeroBackdrops: StateFlow<TmdbImagesState?> = MutableStateFlow(null)
-    override val tmdbPosterPath: StateFlow<TmdbPosterPathState?> = MutableStateFlow(null)
-    override val tmdbPosterStyleCode: StateFlow<Int> = MutableStateFlow(0)
+    override val followRecord: StateFlow<DetailFollowUi?> get() = MutableStateFlow(null).asStateFlow()
+    override val followSuggestion: StateFlow<DetailFollowSuggestionUi?> get() = MutableStateFlow(null).asStateFlow()
+
+    private val _tmdbEpisodeMeta = MutableStateFlow<List<com.github.avbox.osc.bean.TmdbEpisode>?>(null)
+    override val tmdbEpisodeMeta: StateFlow<List<com.github.avbox.osc.bean.TmdbEpisode>?> = _tmdbEpisodeMeta.asStateFlow()
+    private val _tmdbDetail = MutableStateFlow<com.github.avbox.osc.bean.TmdbDetail?>(null)
+    override val tmdbDetail: StateFlow<com.github.avbox.osc.bean.TmdbDetail?> = _tmdbDetail.asStateFlow()
+    private val _tmdbPerson = MutableStateFlow<TmdbPersonState?>(null)
+    override val tmdbPerson: StateFlow<TmdbPersonState?> = _tmdbPerson.asStateFlow()
+    private val _tmdbLogoPath = MutableStateFlow<String?>(null)
+    override val tmdbLogoPath: StateFlow<String?> = _tmdbLogoPath.asStateFlow()
+    private val _tmdbHeroImages = MutableStateFlow<TmdbImagesState?>(null)
+    override val tmdbHeroImages: StateFlow<TmdbImagesState?> = _tmdbHeroImages.asStateFlow()
+    private val _tmdbHeroBackdrops = MutableStateFlow<TmdbImagesState?>(null)
+    override val tmdbHeroBackdrops: StateFlow<TmdbImagesState?> = _tmdbHeroBackdrops.asStateFlow()
+    private val _tmdbPosterPath = MutableStateFlow<TmdbPosterPathState?>(null)
+    override val tmdbPosterPath: StateFlow<TmdbPosterPathState?> = _tmdbPosterPath.asStateFlow()
+    override val tmdbPosterStyleCode: StateFlow<Int> = TmdbImages.configEpoch
     override val episodeSheet: StateFlow<Boolean> = MutableStateFlow(false)
     override val episodeSelectMode: StateFlow<Boolean> = MutableStateFlow(false)
     override val selectedEpisodes: StateFlow<Set<Int>> = MutableStateFlow(emptySet())
@@ -149,17 +163,164 @@ internal class DesktopDetailHost(
         onPlayEpisode?.invoke(episode.url.orEmpty(), label, list, index)
     }
 
-    // —— 下载/追更/TMDB/投屏：桌面暂无对应数据层，空实现 ——
+    // —— TMDB 区块（与手机端 DetailViewModel 同一套 TmdbPoster 缓存/解析链路）——
+
+    private var tmdbDetailKey: List<Any?>? = null
+    private var tmdbLogoKey: List<Any?>? = null
+    private var tmdbEpisodeMetaKey: List<Any?>? = null
+
+    override fun ensureTmdbDetail(name: String?, altName: String?, year: Int) {
+        if (name.isNullOrBlank()) {
+            _tmdbDetail.value = null
+            tmdbDetailKey = null
+            return
+        }
+        val epoch = TmdbImages.configEpoch.value
+        val key = listOf(name, altName, year, epoch)
+        if (tmdbDetailKey == key) return
+        tmdbDetailKey = key
+        val cached = TmdbPoster.cachedDetail(name, year, altName)
+        _tmdbDetail.value = cached
+        if (cached == null) {
+            scope.launch {
+                val resolved = TmdbPoster.resolveDetail(name, year, altName)
+                if (tmdbDetailKey == key) _tmdbDetail.value = resolved
+            }
+        }
+    }
+
+    override fun ensureTmdbPerson(id: Int) {
+        if (id <= 0) {
+            _tmdbPerson.value = null
+            return
+        }
+        val epoch = TmdbImages.configEpoch.value
+        val existing = _tmdbPerson.value
+        if (existing?.id == id && existing.epoch == epoch) return
+        val cached = TmdbPoster.cachedPerson(id)
+        _tmdbPerson.value = TmdbPersonState(id, epoch, cached, cached == null)
+        if (cached == null) {
+            scope.launch {
+                val resolved = TmdbPoster.resolvePerson(id)
+                val current = _tmdbPerson.value
+                if (current?.id == id && current.epoch == epoch) {
+                    _tmdbPerson.value = TmdbPersonState(id, epoch, resolved, false)
+                }
+            }
+        }
+    }
+
+    override fun ensureTmdbLogo(title: String?, altTitle: String?, year: Int) {
+        if (title.isNullOrBlank() || !TmdbImages.isLogoEnabled()) {
+            clearTmdbLogo()
+            return
+        }
+        val epoch = TmdbImages.configEpoch.value
+        val key = listOf(title, altTitle, year, epoch)
+        if (tmdbLogoKey == key) return
+        tmdbLogoKey = key
+        val cached = TmdbPoster.cachedLogo(title, year, altTitle)
+        _tmdbLogoPath.value = cached
+        if (cached == null) {
+            scope.launch {
+                val resolved = TmdbPoster.resolveLogo(title, year, altTitle)
+                if (tmdbLogoKey == key) _tmdbLogoPath.value = resolved
+            }
+        }
+    }
+
+    override fun clearTmdbLogo() {
+        _tmdbLogoPath.value = null
+        tmdbLogoKey = null
+    }
+
+    override fun ensureTmdbHeroImages(title: String?, altTitle: String?, year: Int) {
+        ensureTmdbImages(title, altTitle, year, _tmdbHeroImages) { n, y, alt -> TmdbPoster.resolveImages(n, y, alt) }
+    }
+
+    override fun ensureTmdbHeroBackdrops(title: String?, altTitle: String?, year: Int) {
+        ensureTmdbImages(title, altTitle, year, _tmdbHeroBackdrops) { n, y, alt -> TmdbPoster.resolveBackdrops(n, y, alt) }
+    }
+
+    override fun ensureTmdbPosterPath(title: String?, altTitle: String?, year: Int) {
+        val key = listOf(title, altTitle, year, TmdbImages.configEpoch.value)
+        if (title.isNullOrBlank() || !TmdbImages.isActive()) {
+            _tmdbPosterPath.value = TmdbPosterPathState(key, "")
+            return
+        }
+        if (_tmdbPosterPath.value?.key == key) return
+        val cached = TmdbPoster.cachedPoster(title, year, altTitle) ?: ""
+        _tmdbPosterPath.value = TmdbPosterPathState(key, cached)
+        if (cached.isEmpty()) {
+            scope.launch {
+                val resolved = TmdbPoster.resolvePoster(title, year, altTitle) ?: ""
+                if (_tmdbPosterPath.value?.key == key) {
+                    _tmdbPosterPath.value = TmdbPosterPathState(key, resolved)
+                }
+            }
+        }
+    }
+
+    override fun ensureTmdbEpisodeMeta(
+        name: String?,
+        altName: String?,
+        year: Int,
+        episodeCount: Int,
+        seasonHint: Int?,
+        sourceOrder: List<Int>,
+    ) {
+        if (name.isNullOrBlank() || episodeCount <= 0) {
+            _tmdbEpisodeMeta.value = null
+            tmdbEpisodeMetaKey = null
+            return
+        }
+        val epoch = TmdbImages.configEpoch.value
+        val key = listOf(name, altName, year, episodeCount, seasonHint, sourceOrder, epoch)
+        if (tmdbEpisodeMetaKey == key) return
+        tmdbEpisodeMetaKey = key
+        val cached = TmdbPoster.cachedEpisodeMeta(name, episodeCount, seasonHint, sourceOrder, altName)
+        _tmdbEpisodeMeta.value = cached
+        if (cached == null) {
+            scope.launch {
+                val resolved = TmdbPoster.resolveEpisodeMeta(name, year, episodeCount, seasonHint, sourceOrder, altName)
+                if (tmdbEpisodeMetaKey == key) _tmdbEpisodeMeta.value = resolved
+            }
+        }
+    }
+
+    private fun ensureTmdbImages(
+        title: String?,
+        altTitle: String?,
+        year: Int,
+        target: MutableStateFlow<TmdbImagesState?>,
+        resolve: suspend (String, Int, String?) -> List<String>,
+    ) {
+        if (title.isNullOrBlank()) {
+            target.value = null
+            return
+        }
+        val key = listOf(title, altTitle, year, TmdbImages.configEpoch.value)
+        if (target.value?.key == key) return
+        val cachedPaths = when (target) {
+            _tmdbHeroImages -> TmdbPoster.cachedImages(title, year, altTitle)
+            else -> TmdbPoster.cachedBackdrops(title, year, altTitle)
+        }
+        target.value = TmdbImagesState(key, cachedPaths)
+        if (cachedPaths == null) {
+            scope.launch {
+                val resolved = resolve(title, year, altTitle)
+                if (target.value?.key == key) target.value = TmdbImagesState(key, resolved)
+            }
+        }
+    }
+
+    // —— 下载/追更：桌面暂无对应数据层，空实现 ——
 
     override fun beginEpisodeDownloadSelect() = Unit
     override fun requestFollowScheduleSuggestion() = Unit
     override fun clearFollowScheduleSuggestion() = Unit
     override fun saveFollow(days: Set<Int>, hour: Int, reminderEnabled: Boolean) = Unit
-    override fun seasonHintFor(name: String?, flag: String?): Int? = null
-    override fun ensureTmdbEpisodeMeta(
-        name: String?, altName: String?, year: Int,
-        episodeCount: Int, seasonHint: Int?, sourceOrder: List<Int>,
-    ) = Unit
+    override fun seasonHintFor(name: String?, flag: String?): Int? = TmdbApi.parseSeasonHint(name)
     override fun showEpisodeSheet() = Unit
     override fun dismissEpisodeSheet() = Unit
     override fun startEpisodeSelect(index: Int) = Unit
@@ -167,13 +328,6 @@ internal class DesktopDetailHost(
     override fun selectAllEpisodes() = Unit
     override fun exitEpisodeSelect() = Unit
     override fun switchQuality(position: Int) = Unit
-    override fun ensureTmdbDetail(name: String?, altName: String?, year: Int) = Unit
-    override fun ensureTmdbPerson(id: Int) = Unit
-    override fun ensureTmdbLogo(title: String?, altTitle: String?, year: Int) = Unit
-    override fun clearTmdbLogo() = Unit
-    override fun ensureTmdbHeroImages(title: String?, altTitle: String?, year: Int) = Unit
-    override fun ensureTmdbHeroBackdrops(title: String?, altTitle: String?, year: Int) = Unit
-    override fun ensureTmdbPosterPath(title: String?, altTitle: String?, year: Int) = Unit
 
     private fun updateInfo(transform: (VodInfo) -> VodInfo) {
         val snapshot = _vodUi.value ?: return

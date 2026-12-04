@@ -10,6 +10,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -35,7 +36,8 @@ fun DesktopDetailPage(
     onBack: () -> Unit,
     onPlay: (url: String, label: String, episodes: List<Pair<String, String>>, index: Int) -> Unit = { _, _, _, _ -> },
 ) {
-    val host = remember(source.key, videoId) { DesktopDetailHost(source, videoId) }
+    val scope = rememberCoroutineScope()
+    val host = remember(source.key, videoId) { DesktopDetailHost(source, videoId, scope) }
     var loading by remember(source.key, videoId) { mutableStateOf(true) }
     var error by remember(source.key, videoId) { mutableStateOf<String?>(null) }
 

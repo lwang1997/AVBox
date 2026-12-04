@@ -29,11 +29,15 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.github.avbox.desktop.data.DesktopConfigRepository
+import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.data.DesktopSourceClient.Outcome
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.bean.VodInfo
+import com.github.avbox.osc.data.CurrentSubscription
+import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.ui.page.HomeGridActions
 import com.github.avbox.osc.ui.page.HomeGridLayout
 import com.github.avbox.osc.ui.page.HomeGridState
@@ -66,6 +70,15 @@ fun DesktopBrowsePage(
     LaunchedEffect(repo, client) {
         if (!repo.loaded) repo.load(useCache = true)
         controller.ensureSource()
+        // 继续观看：Room 历史流（与手机端同一套数据层；Room 流在 DB 变化时自动重发）
+        DesktopGraph.historyRepository.observeVodRecords(CurrentSubscription.cid(), 8)
+            .collect { records ->
+                controller.continueWatching = if (HistoryHelper.isIncognito()) {
+                    emptyList()
+                } else {
+                    records.sortedByDescending { it.updateTime }.take(HOME_CONTINUE_SHOW_COUNT)
+                }
+            }
     }
 
     fun openDetail(id: String?, sourceKey: String?, title: String?) {
@@ -126,6 +139,7 @@ fun DesktopBrowsePage(
             sorts = controller.homeSorts,
             activeSortId = controller.activeSortId,
             sortLoadFailed = controller.sortLoadFailed,
+            continueWatching = controller.continueWatching,
         ),
         actions = HomeScreenActions(
             onRefresh = { controller.refresh() },
@@ -173,10 +187,12 @@ fun DesktopBrowsePage(
     }
 }
 
-private data class DetailTarget(val source: SourceBean, val videoId: String, val title: String)
+private const val HOME_CONTINUE_SHOW_COUNT = 5
+
+internal data class DetailTarget(val source: SourceBean, val videoId: String, val title: String)
 
 /** 详情页点剧集后启动内置播放的参数（url/标题/整季剧集列表/当前集下标）。 */
-private data class PlayerLaunch(
+internal data class PlayerLaunch(
     val url: String,
     val title: String,
     val episodes: List<Pair<String, String>>,
@@ -347,6 +363,9 @@ class DesktopBrowseController(
 
     var recSortId: String? by mutableStateOf(null)
         private set
+
+    /** 继续观看（Room 历史记录，与手机端同一套数据层）。 */
+    var continueWatching: List<VodInfo> by mutableStateOf(emptyList())
 
     /** 首页分类胶囊 / 分区列表（排除推荐位分类，避免 hero 与分区重复）。 */
     val homeSorts: List<MovieSort.SortData>

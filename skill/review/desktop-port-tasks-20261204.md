@@ -812,3 +812,57 @@ sqlite-bundled-jvm`（桌面数据层用 KMP Room）、lifecycle 2.11.0。我们
   View 体系，桌面用 mpv --wid 独立页，属合理平台差异
 - 桌面 TMDB 区块需要接 :source TmdbApi（TmdbCastSection/TmdbGenreSection 当前空实现）
 - 桌面收藏/追更/继续观看：照原作者 room3-runtime-jvm 方案补 KMP Room 数据层
+
+## 十六、桌面数据层 + TMDB 区块 + 设置 tab（同日收尾）
+
+### ① Room 数据层搬迁（对齐原作者 room3-runtime-jvm + sqlite-bundled-jvm）
+
+- **app/data 的 Room 数据层整体搬入 `:core`**（18 个文件）：实体（VodRecord/VodCollect/
+  VodFollow/CacheEntry/DownloadTaskEntity）、DAO、AppDataBase、AppMigrations、
+  5 个仓储接口+Room*Repository、HistoryWriter、CurrentSubscription；
+  连带 HistoryMerge（原在 :ui util）及其测试搬 :core。
+- `:core` 启用 KSP + room3-compiler 双目标处理（`add("kspAndroid"/"kspJvm", ...)`——
+  KSP 对动态注册配置不生成类型安全访问器，必须用 add() 形式）。
+- 仓储 Room*Repository 由 internal 改 public（跨模块）；HistoryWriter 的 AppGraph 强依赖
+  改为可插拔 `historyRepository` 注入（app 在 AppDataManager 建库后注入 AppGraph；
+  桌面在 DesktopDatabase 建库后注入 DesktopGraph）。
+- app 保留 Android 构建器（AppDataManager/AppGraph 原地不动）；桌面新增
+  `DesktopDatabase`（Room.databaseBuilder<T>(path) + BundledSQLiteDriver +
+  setQueryCoroutineContext(Dispatchers.IO)）+ `DesktopGraph`（同款仓储装配）。
+- app 测试搬迁：HistoryWriterTest → :core（internal 可见性）、HeroScrollProgressTest →
+  :ui（改 kotlin.test）。
+
+### ② 桌面 UI 接线
+
+- **首页继续观看行**：DesktopBrowseController.continueWatching ← Room
+  observeVodRecords(CurrentSubscription.cid(), 8)（cid 隔离 + 隐身开关与手机同规则）。
+- **记录 tab**：DesktopRecordsPage（新）复用 `:ui` HistoryTab——网格+进度环
+  （PlaybackProgress.percents）+ 长按删除（repo.deleteVodRecord）。
+- **设置 tab（我的）**：复用已下沉 ThemeSettingsScreen。
+- 桌面 MainShell 现在 3 个 tab：首页/记录/我的。
+
+### ③ 桌面详情 TMDB 区块
+
+- desktop 加 `:source` 依赖；DesktopDetailHost 实现 DetailTmdbHost 全部 ensure* 方法
+  （与手机端同一套 TmdbPoster 缓存/解析链路 + TmdbImages.configEpoch 门控）——
+  Hero 海报/logo/背景图、TMDB 演员/类型区块、选集缩略图（tmdbEpisodeMeta）全部可用。
+- seasonHintFor 接 TmdbApi.parseSeasonHint。
+
+### ④ 自检扩展
+
+- `--selftest` 追加 Room 冒烟：DesktopGraph 建库 → 插入记录 → 读回校验 → 删除。
+
+### 验收
+
+- `:core` 双目标 + `:core:jvmTest`（含新搬入的 HistoryWriterTest/HistoryMergeTest）/
+  `:ui:jvmTest`（含 HeroScrollProgressTest）/ `:app` debug+release /
+  `:app:compileDebugUnitTestKotlin` / `:desktop:compileKotlin` 全绿；
+- 产物 `--selftest ffzy` exit=0（源链路 + Room 数据层双通过）；GUI 冒烟 0 异常；
+  真机启动 + 三 tab 切换 0 FATAL。dist 182MB。
+
+### 剩余（下轮）
+
+- 追剧/收藏 tab（FollowingScreen/CollectPage 已在 :ui，差桌面数据装配：FollowListEntry
+  映射 + episodeTotals）与下载管理页
+- SettingsPage（887 行）下沉：文件选择器/7 个子页跳转需接缝，工程量大收益低，暂缓
+- 直播页（LivePlayActivity 全屏播放器体系，桌面暂无需求）
