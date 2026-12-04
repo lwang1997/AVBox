@@ -153,8 +153,8 @@ internal object InfoOsdText {
         }
         val parts = ArrayList<String>()
         parts.add(context.getString(statusRes))
-        parts.add(context.getString(Anime4kTier.current().labelRes))
-        parts.add(context.getString(PictureEffects.anime4kMode().labelRes))
+        parts.add(context.getString(Anime4kTier.current().labelRes()))
+        parts.add(context.getString(PictureEffects.anime4kMode().labelRes()))
         parts.add(scale.toString() + "x")
         return parts.joinToString(" · ")
     }

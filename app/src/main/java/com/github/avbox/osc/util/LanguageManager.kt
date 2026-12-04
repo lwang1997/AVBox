@@ -4,63 +4,34 @@ import android.content.Context
 import android.content.res.Configuration
 import java.util.Locale
 
-enum class AppLanguage(val tag: String?) {
-    System(null),
-    SimplifiedChinese("zh-Hans"),
-    English("en"),
-    TraditionalTW("zh-Hant-TW"),
-    TraditionalHK("zh-Hant-HK"),
-}
-
+/**
+ * Android 侧的语言资源包装。
+ *
+ * 语言选择本身（枚举、持久化、判定）已下沉到 `:ui` 的 [LanguageState]；
+ * 这里只保留需要 `Context` 的部分：按语言创建包装过的 `Context`。
+ */
 object LanguageManager {
-
-    private const val KEY_LANGUAGE = "app_language"
-
-    @Volatile
-    private var cached: AppLanguage? = null
 
     @Volatile
     private var localizedCache: Context? = null
 
-    private val traditionalRegions = setOf("TW", "HK", "MO")
-
-    private val delivered = setOf(
-        AppLanguage.System,
-        AppLanguage.SimplifiedChinese,
-        AppLanguage.English,
-        AppLanguage.TraditionalTW,
-        AppLanguage.TraditionalHK,
-    )
-
-    fun current(): AppLanguage {
-        cached?.let { return it }
-        return try {
-            val stored = KV.get(KEY_LANGUAGE, AppLanguage.System.name)
-            byName(stored).takeIf { it in delivered }?.also { cached = it } ?: AppLanguage.System
-        } catch (ignored: IllegalStateException) {
-            AppLanguage.System
-        }
+    init {
+        // 语言在共享层被改写时（设置页直接改 LanguageState），这里的缓存必须失效。
+        LanguageState.onChanged = { localizedCache = null }
     }
 
-    fun isTraditional(): Boolean {
-        val tag = current().tag
-        if (tag != null) return tag.startsWith("zh-Hant")
-        val locale = Locale.getDefault()
-        return locale.script.equals("Hant", ignoreCase = true) || locale.country in traditionalRegions
-    }
+    fun current(): AppLanguage = LanguageState.current()
+
+    fun isTraditional(): Boolean = LanguageState.isTraditional()
 
     fun set(lang: AppLanguage) {
-        KV.put(KEY_LANGUAGE, lang.name)
-        cached = lang.takeIf { it in delivered }
+        LanguageState.set(lang)
         localizedCache = null
     }
 
-    fun available(): List<AppLanguage> = AppLanguage.entries.filter { it in delivered }
+    fun available(): List<AppLanguage> = LanguageState.available()
 
-    fun resolve(): Locale {
-        val tag = current().tag ?: return Locale.getDefault()
-        return Locale.forLanguageTag(tag)
-    }
+    fun resolve(): Locale = LanguageState.resolve()
 
     fun localized(base: Context): Context {
         localizedCache?.let { return it }
@@ -73,7 +44,4 @@ object LanguageManager {
         config.setLocale(Locale.forLanguageTag(tag))
         return base.createConfigurationContext(config)
     }
-
-    private fun byName(name: String): AppLanguage =
-        AppLanguage.entries.firstOrNull { it.name == name } ?: AppLanguage.System
 }

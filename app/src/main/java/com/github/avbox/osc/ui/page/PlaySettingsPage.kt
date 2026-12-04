@@ -155,7 +155,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     val tiers = Anime4kTier.entries
-                    val labels = tiers.map { stringResource(it.labelRes) }
+                    val labels = tiers.map { stringResource(it.label) }
                     val selected = tiers.indexOfFirst { it.name == config.anime4kTier }.coerceAtLeast(0)
                     SettingsOptionMenuRow(
                         title = stringResource(Res.string.settings_play_anime4k),
@@ -169,7 +169,7 @@ fun PlaySettingsScreen(onNavigateBack: () -> Unit) {
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     val modes = Anime4kMode.entries
-                    val labels = modes.map { stringResource(it.labelRes) }
+                    val labels = modes.map { stringResource(it.label) }
                     val selected = modes.indexOfFirst { it.name == config.anime4kMode }.coerceAtLeast(0)
                     SettingsOptionMenuRow(
                         title = stringResource(Res.string.settings_play_anime4k_mode),

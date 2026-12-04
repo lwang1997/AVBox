@@ -254,7 +254,7 @@ private fun Anime4kModePills(state: PictureParamsState) {
     ) {
         Anime4kMode.entries.forEach { mode ->
             ParamsPill(
-                text = LocalContext.current.getString(mode.labelRes),
+                text = stringResource(mode.label),
                 selected = state.anime4kMode == mode,
                 onClick = { state.onAnime4kModeChanged(mode) },
             )

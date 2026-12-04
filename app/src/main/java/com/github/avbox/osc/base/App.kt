@@ -13,6 +13,7 @@ import androidx.lifecycle.ProcessLifecycleOwner
 
 import com.github.catvod.crawler.JsLoader
 import com.github.avbox.osc.BuildConfig
+import com.github.avbox.osc.api.DanmakuApi
 import com.github.avbox.osc.boot.BootGuard
 import com.github.avbox.osc.data.AppDataManager
 import com.github.avbox.osc.data.AppGraph
@@ -28,6 +29,8 @@ import com.github.avbox.osc.sync.AutoSync
 import com.github.avbox.osc.util.AndroidLogSink
 import com.github.avbox.osc.util.AndroidPlatformEnv
 import com.github.avbox.osc.ui.platform.AndroidUiContext
+import com.github.avbox.osc.ui.platform.DanmuSource
+import com.github.avbox.osc.ui.platform.PlatformApp
 import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.ActivityStack
 import com.github.avbox.osc.util.EpgUtil
@@ -39,6 +42,7 @@ import com.github.avbox.osc.util.MmkvKeyValueStore
 import com.github.avbox.osc.util.PendingRestart
 import com.github.avbox.osc.util.Probe
 import com.github.avbox.osc.util.VodImages
+import com.github.avbox.osc.util.restartApp
 import com.whl.quickjs.android.QuickJSLoader
 
 import kotlinx.coroutines.CoroutineScope
@@ -82,6 +86,7 @@ class App : Application() {
         instance = this
         AppContextHolder.install(this)
         AndroidUiContext.install(this)
+        installUiPorts()
         BootGuard.install()
         bootMark("bootGuard")
         initParams()
@@ -122,6 +127,16 @@ class App : Application() {
         Probe.trace("boot:followReminder") { FollowReminderWorker.ensureScheduled(this) }
         installAutoSyncLifecycle()
         bootMark("onCreateDone")
+    }
+
+    /**
+     * `:ui` 需要的两个进程级端口：
+     * - 切换语言后重启应用（Android 侧重新拉起启动 Activity 再自杀）
+     * - 订阅源自带的弹幕接口地址（设置页据此区分"已设置 / 跟随线路 / 未设置"）
+     */
+    private fun installUiPorts() {
+        PlatformApp.restart = { restartApp(this) }
+        DanmuSource.lineApiUrl = { DanmakuApi.lineApiUrl() }
     }
 
     /**

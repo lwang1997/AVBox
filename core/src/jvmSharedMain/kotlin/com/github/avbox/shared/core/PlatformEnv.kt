@@ -30,6 +30,14 @@ object PlatformEnv {
         val externalRoot: File?
         val versionName: String
         val assets: Assets?
+
+        /**
+         * 最小屏幕宽度（dp），对应 Android 的 `Configuration.smallestScreenWidthDp`。
+         *
+         * 只用于"首屏默认布局选横排还是竖排"这类判断，因此允许为 0（未知 → 走横排）。
+         * 桌面端按窗口宽度换算后实现。
+         */
+        val smallestWidthDp: Int get() = 0
     }
 
     @Volatile
@@ -64,6 +72,10 @@ object PlatformEnv {
 
     val versionName: String
         get() = backend?.versionName ?: ""
+
+    /** 最小屏宽（dp）；未安装实现时为 0。 */
+    val smallestWidthDp: Int
+        get() = backend?.smallestWidthDp ?: 0
 
     private fun requireBackend(): Backend =
         backend ?: throw IllegalStateException("PlatformEnv 未初始化，请在启动阶段安装 Backend")

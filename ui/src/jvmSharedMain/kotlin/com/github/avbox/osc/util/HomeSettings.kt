@@ -1,5 +1,6 @@
 package com.github.avbox.osc.util
 
+import com.github.avbox.shared.core.PlatformEnv
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 
@@ -54,6 +55,5 @@ object HomeSettings {
             mutableContinueWatching.value = value
         }
 
-    private fun smallestWidthDp(): Int =
-        AppContextHolder.context()?.resources?.configuration?.smallestScreenWidthDp ?: 0
+    private fun smallestWidthDp(): Int = PlatformEnv.smallestWidthDp
 }

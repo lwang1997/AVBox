@@ -91,7 +91,7 @@ internal class PlayerConfigDelegate(private val host: VideoPlayerController) {
                 preset = PictureEffects.preset(),
                 tuning = PictureEffects.custom,
                 unavailableReason = PictureEffects.unavailableReason(),
-                anime4kTierText = host.context.getString(Anime4kTier.byName(PlaybackSettingsState.config.anime4kTier).labelRes),
+                anime4kTierText = host.context.getString(Anime4kTier.byName(PlaybackSettingsState.config.anime4kTier).labelRes()),
                 anime4kEnabled = PictureEffects.anime4kActive(),
                 anime4kUnavailable = PictureEffects.anime4kUnavailable(),
                 anime4kSharpen = Anime4kSettings.sharpen(),

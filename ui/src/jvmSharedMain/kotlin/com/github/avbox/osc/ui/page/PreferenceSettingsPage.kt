@@ -19,11 +19,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import com.github.avbox.osc.R
-import com.github.avbox.osc.api.DanmakuApi
+import com.github.avbox.osc.event.UiChange
+import com.github.avbox.osc.event.UiEvents
 import com.github.avbox.osc.player.state.PlaybackSettingsState
 import com.github.avbox.osc.ui.components.AVBoxAlertDialog
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
@@ -37,18 +35,18 @@ import com.github.avbox.osc.ui.components.SettingsRow
 import com.github.avbox.osc.ui.components.SettingsSliderRow
 import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.TopBarActionBox
+import com.github.avbox.osc.ui.platform.DanmuSource
+import com.github.avbox.osc.ui.platform.PlatformApp
 import com.github.avbox.osc.ui.settings.UiSettingsState
-import com.github.avbox.osc.event.UiChange
-import com.github.avbox.osc.event.UiEvents
 import com.github.avbox.osc.util.AppLanguage
 import com.github.avbox.osc.util.DanmuSettingsState
 import com.github.avbox.osc.util.FollowReminderSettingsState
 import com.github.avbox.osc.util.HomeSettings
-import com.github.avbox.osc.util.LanguageManager
+import com.github.avbox.osc.util.LanguageState
 import com.github.avbox.osc.util.SearchSettingsState
-import com.github.avbox.osc.util.restartApp
-import kotlin.math.roundToInt
 import com.github.avbox.ui.resources.*
+import kotlin.math.roundToInt
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
@@ -58,11 +56,11 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
     val danmuConfig = DanmuSettingsState.config
     val searchConfig = SearchSettingsState.config
     val continueWatchingEnabled by HomeSettings.continueWatchingFlow.collectAsState()
-    val danmuLineApi = DanmakuApi.lineApiUrl()
+    val danmuLineApi = DanmuSource.lineApiUrl()
     val danmuApiStatusRes = when {
-        danmuConfig.api.isNotBlank() -> R.string.common_set
-        danmuLineApi.isNotEmpty() -> R.string.settings_danmu_api_line
-        else -> R.string.common_not_set
+        danmuConfig.api.isNotBlank() -> Res.string.common_set
+        danmuLineApi.isNotEmpty() -> Res.string.settings_danmu_api_line
+        else -> Res.string.common_not_set
     }
     var sliderSpeed by remember(uiConfig.longPressSpeed) { mutableStateOf(uiConfig.longPressSpeed) }
     var sliderBuffer by remember(playbackConfig.bufferTimes) { mutableStateOf(playbackConfig.bufferTimes) }
@@ -352,9 +350,8 @@ private fun CollectColumnsRow(columns: Int, onSelect: (Int) -> Unit) {
 
 @Composable
 private fun LanguageRow() {
-    val available = LanguageManager.available()
-    val current = LanguageManager.current()
-    val context = LocalContext.current
+    val available = LanguageState.available()
+    val current = LanguageState.current()
     var pending by remember { mutableStateOf<AppLanguage?>(null) }
     var rollback by remember { mutableStateOf(AppLanguage.System) }
     var restarting by remember { mutableStateOf(false) }
@@ -368,13 +365,13 @@ private fun LanguageRow() {
             val target = available.getOrNull(idx)
             if (target != null && target != current) {
                 rollback = current
-                LanguageManager.set(target)
+                LanguageState.set(target)
                 pending = target
             }
         },
     )
     val cancel = {
-        LanguageManager.set(rollback)
+        LanguageState.set(rollback)
         pending = null
     }
     pending?.let {
@@ -398,17 +395,18 @@ private fun LanguageRow() {
     }
     if (restarting) {
         LaunchedEffect(Unit) {
+            // 等两帧：让上面选中的语言落到 KV、并让弹层的退出动画走完，再交给平台重启。
             withFrameNanos { }
             withFrameNanos { }
-            restartApp(context.applicationContext)
+            PlatformApp.restart()
         }
     }
 }
 
-private fun languageLabelRes(lang: AppLanguage): Int = when (lang) {
-    AppLanguage.System -> R.string.settings_language_system
-    AppLanguage.SimplifiedChinese -> R.string.settings_language_zh_hans
-    AppLanguage.English -> R.string.settings_language_en
-    AppLanguage.TraditionalTW -> R.string.settings_language_zh_hant_tw
-    AppLanguage.TraditionalHK -> R.string.settings_language_zh_hant_hk
+private fun languageLabelRes(lang: AppLanguage): StringResource = when (lang) {
+    AppLanguage.System -> Res.string.settings_language_system
+    AppLanguage.SimplifiedChinese -> Res.string.settings_language_zh_hans
+    AppLanguage.English -> Res.string.settings_language_en
+    AppLanguage.TraditionalTW -> Res.string.settings_language_zh_hant_tw
+    AppLanguage.TraditionalHK -> Res.string.settings_language_zh_hant_hk
 }

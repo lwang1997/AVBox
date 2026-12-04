@@ -885,32 +885,3 @@ private fun openExternalUrl(context: Context, url: String) {
         Toast.makeText(context, context.getString(R.string.toast_no_app_for_link), Toast.LENGTH_SHORT).show()
     }
 }
-
-@Composable
-fun TextEditDialog(
-    title: String,
-    initialText: String,
-    onDismiss: () -> Unit,
-    onConfirm: (String) -> Unit,
-) {
-    var text by rememberSaveable { mutableStateOf(initialText) }
-    AVBoxAlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(title) },
-        text = {
-            OutlinedTextField(
-                value = text,
-                onValueChange = { text = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                placeholder = { Text(stringResource(Res.string.dialog_api_url_hint)) },
-            )
-        },
-        confirmButton = {
-            val dismissThen = LocalSheetDismissThen.current
-            TextButton(onClick = { dismissThen { onConfirm(text.trim()) } }) {
-                Text(stringResource(Res.string.common_confirm))
-            }
-        },
-    )
-}

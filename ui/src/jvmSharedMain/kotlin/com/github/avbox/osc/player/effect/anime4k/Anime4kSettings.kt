@@ -1,15 +1,22 @@
 package com.github.avbox.osc.player.effect.anime4k
 
-import androidx.annotation.StringRes
-import com.github.avbox.osc.R
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.KV
+import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.player_anime4k_mode_anime
+import com.github.avbox.ui.resources.player_anime4k_mode_real_movie
+import com.github.avbox.ui.resources.player_anime4k_tier_high
+import com.github.avbox.ui.resources.player_anime4k_tier_light
+import com.github.avbox.ui.resources.player_anime4k_tier_standard
+import com.github.avbox.ui.resources.player_anime4k_tier_ultra
+import com.github.avbox.ui.resources.player_anime4k_tier_upscale
+import org.jetbrains.compose.resources.StringResource
 
-internal const val ANIME4K_ASSET_DIR = "Anime4K/"
+const val ANIME4K_ASSET_DIR = "Anime4K/"
 
-internal const val ANIME4K_CLAMP_HIGHLIGHTS = "Anime4K_Clamp_Highlights.glsl"
+const val ANIME4K_CLAMP_HIGHLIGHTS = "Anime4K_Clamp_Highlights.glsl"
 
-internal const val ANIME4K_DEBLUR_DOG = "Anime4K_Deblur_DoG.glsl"
+const val ANIME4K_DEBLUR_DOG = "Anime4K_Deblur_DoG.glsl"
 
 private const val RESTORE_CNN_S = "Anime4K_Restore_CNN_S.glsl"
 private const val RESTORE_CNN_M = "Anime4K_Restore_CNN_M.glsl"
@@ -24,9 +31,9 @@ private const val UPSCALE_DEBLUR_DOG_X2 = "Anime4K_Upscale_Deblur_DoG_x2.glsl"
 private const val UPSCALE_DTD_X2 = "Anime4K_Upscale_DTD_x2.glsl"
 private const val UPSCALE_DENOISE_CNN_X2_L = "Anime4K_Upscale_Denoise_CNN_x2_L.glsl"
 
-enum class Anime4kMode(@StringRes val labelRes: Int) {
-    Anime(R.string.player_anime4k_mode_anime),
-    RealMovie(R.string.player_anime4k_mode_real_movie),
+enum class Anime4kMode(val label: StringResource) {
+    Anime(Res.string.player_anime4k_mode_anime),
+    RealMovie(Res.string.player_anime4k_mode_real_movie),
     ;
 
     companion object {
@@ -40,15 +47,15 @@ enum class Anime4kMode(@StringRes val labelRes: Int) {
 }
 
 enum class Anime4kTier(
-    @StringRes val labelRes: Int,
+    val label: StringResource,
     private val restoreAsset: String?,
     private val upscaleAsset: String?,
 ) {
-    Light(R.string.player_anime4k_tier_light, RESTORE_CNN_S, null),
-    Standard(R.string.player_anime4k_tier_standard, RESTORE_CNN_S, UPSCALE_CNN_X2_S),
-    High(R.string.player_anime4k_tier_high, RESTORE_CNN_M, UPSCALE_CNN_X2_M),
-    Ultra(R.string.player_anime4k_tier_ultra, RESTORE_CNN_L, UPSCALE_CNN_X2_L),
-    UpscaleOnly(R.string.player_anime4k_tier_upscale, null, UPSCALE_CNN_X2_S),
+    Light(Res.string.player_anime4k_tier_light, RESTORE_CNN_S, null),
+    Standard(Res.string.player_anime4k_tier_standard, RESTORE_CNN_S, UPSCALE_CNN_X2_S),
+    High(Res.string.player_anime4k_tier_high, RESTORE_CNN_M, UPSCALE_CNN_X2_M),
+    Ultra(Res.string.player_anime4k_tier_ultra, RESTORE_CNN_L, UPSCALE_CNN_X2_L),
+    UpscaleOnly(Res.string.player_anime4k_tier_upscale, null, UPSCALE_CNN_X2_S),
     ;
 
     fun restore(mode: Anime4kMode): String? = when (mode) {

@@ -46,6 +46,8 @@ object AndroidPlatformEnv {
             override val externalCacheDir: File? get() = appContext.externalCacheDir
             override val externalRoot: File? get() = android.os.Environment.getExternalStorageDirectory()
             override val versionName: String get() = versionName
+            override val smallestWidthDp: Int
+                get() = appContext.resources.configuration.smallestScreenWidthDp
             override val assets: PlatformEnv.Assets = object : PlatformEnv.Assets {
                 override fun list(dir: String): Array<String>? = try {
                     appContext.assets.list(dir)

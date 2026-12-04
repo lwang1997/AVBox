@@ -18,4 +18,11 @@ object DanmuSource {
     }
 
     var cancel: () -> Unit = {}
+
+    /**
+     * 当前订阅源自带的弹幕接口地址（已做过本地端口替换），空串表示没有。
+     *
+     * 设置页用它区分"已设置 / 跟随线路 / 未设置"三种状态，实现落在 `api/DanmakuApi`。
+     */
+    var lineApiUrl: () -> String = { "" }
 }

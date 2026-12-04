@@ -1,6 +1,5 @@
 package com.github.avbox.osc.util
 
-import android.graphics.Color
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -119,9 +118,16 @@ object DanmuSettingsState {
         current = load()
     }
 
+    /** 随机取一个预设颜色，返回 ARGB（与 `android.graphics.Color.parseColor` 的结果一致）。 */
     fun randomColor(): Int {
         val index = (Math.random() * PALETTE.size).toInt()
-        return Color.parseColor(PALETTE[index])
+        return parseHexColor(PALETTE[index])
+    }
+
+    private fun parseHexColor(hex: String): Int {
+        val body = hex.removePrefix("#")
+        val rgb = body.toLong(16).toInt()
+        return if (body.length <= 6) (0xFF shl 24) or rgb else rgb
     }
 
     private fun clamp(value: Int, min: Int, max: Int): Int {
