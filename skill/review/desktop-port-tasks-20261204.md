@@ -689,3 +689,13 @@ gradle 运行与**打包产物 exe** 都通过（exe 里 dll 放 AVBox.exe 同�
 - **GUI 画面嵌入**：`--wid` 嵌 Compose Desktop 窗口（拿 AWT hwnd）尚未实现，
   验证受限于本机抓屏全黑；数据/事件/状态机已全部验证，嵌入属于「接线」工作。
 - ffzy 剧集流本机区域封锁，实际观看需用户网络环境允许。
+
+### 追加：dll 随包自动化（同日）
+
+- `desktop/mpv/libmpv-2.dll` 作为本地缓存（.gitignore，123MB 不入库）；
+- `packageAppImage` / `packageReleaseAppImage` 构建后**自动拷进产物**（exe 同目录，
+  LoadLibrary 自动搜索），dll 缺失时只告警不阻断构建；
+- 产物验收：`AVBox.exe --selftest ffzy` exit=0 + `--selftest-mpv`（blender ogg）exit=0，
+  pause/resume/seek 状态机全部正确——**产物开箱即含播放内核**。
+- 关于「嵌入 exe 单文件」：123MB DLL 无法也无需嵌进 exe（mpv 要求真实文件路径），
+  目录分发是标准做法；如需单文件交付可再包 jpackage 的 exe/msi 安装器（内部同样是解目录）。

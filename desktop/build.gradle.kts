@@ -53,3 +53,30 @@ compose.desktop {
         }
     }
 }
+
+// libmpv 随包分发：把 desktop/mpv/libmpv-2.dll 拷进 appImage（AVBox.exe 同目录）。
+// LoadLibrary 会搜索 exe 所在目录，JNA 的 "libmpv-2" 回退名即可命中；没有 dll 时
+// player 安全空转（行为等同未启用 mpv 内核）。
+// dll 来源：shinchiro/mpv-winbuild-cmake releases 的 mpv-dev-x86_64-*.7z（约 123MB，
+// 静态自包含）；该文件不入库（.gitignore），缺失时仅告警，构建不失败。
+fun copyMpvDllIfPresent() {
+    val dll = file("mpv/libmpv-2.dll")
+    if (!dll.isFile) {
+        println("[AVBox] 警告: desktop/mpv/libmpv-2.dll 不存在，产物将不含 mpv 播放内核")
+        println("[AVBox]       获取方式: shinchiro/mpv-winbuild-cmake releases -> mpv-dev-x86_64-*.7z")
+        println("[AVBox]       (py7zr 不支持 BCJ2，需用 7zr.exe 解压) 解出后放到 desktop/mpv/")
+        return
+    }
+    val appImageDir = layout.buildDirectory.dir("compose/binaries/main/app/AVBox").get().asFile
+    val dest = appImageDir.resolve("libmpv-2.dll")
+    if (dest.isFile && dest.length() == dll.length()) {
+        println("[AVBox] libmpv-2.dll 已在产物中（" + dest.length() / 1024 / 1024 + " MB），跳过拷贝")
+    } else {
+        dll.copyTo(dest, overwrite = true)
+        println("[AVBox] 已拷贝 libmpv-2.dll -> " + dest.parentFile.name + "/" + dest.name)
+    }
+}
+
+tasks.matching { it.name in setOf("packageAppImage", "packageReleaseAppImage") }.configureEach {
+    doLast { copyMpvDllIfPresent() }
+}

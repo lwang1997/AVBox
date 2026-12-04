@@ -128,3 +128,5 @@ logs/
 .iso_forensics/
 # 本机构建指南（含机器本地路径，不入库）
 BUILD.local.md
+# libmpv 二进制缓存（123MB，不入库；缺失时构建自动从 shinchiro release 下载）
+desktop/mpv/*.dll
