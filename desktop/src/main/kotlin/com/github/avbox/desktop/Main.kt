@@ -72,11 +72,13 @@ import java.util.function.Supplier
 /** 桌面端数据目录：`~/.avbox`（与安装目录分离，便于升级不丢配置）。 */
 private fun appDataDir(): File = File(System.getProperty("user.home"), ".avbox")
 
-/** 顶部两个调试入口：共享 UI 与配置解析。 */
+/** 顶部调试入口：共享 UI、配置解析、桌面专属页。 */
 private enum class DebugTab(val title: String) {
     Theme("共享 UI（主题设置）"),
     Tmdb("共享 UI（TMDB 配置页）"),
     ConfigDebug("配置解析（:core 调试）"),
+    Folder("分区页（桌面）"),
+    Web("网页（JavaFX WebView）"),
     Log("桌面日志"),
 }
 
@@ -152,6 +154,11 @@ private fun Shell(dataDir: File) {
                 DebugTab.Theme -> ThemeSettingsScreen(onNavigateBack = {})
                 DebugTab.Tmdb -> SharedTmdbDemo()
                 DebugTab.ConfigDebug -> ConfigScreen(dataDir)
+                DebugTab.Folder -> com.github.avbox.desktop.page.DesktopFolderDemo()
+                DebugTab.Web -> com.github.avbox.desktop.page.DesktopWebPage(
+                    initialUrl = "https://www.bing.com",
+                    onNavigateBack = {},
+                )
                 DebugTab.Log -> com.github.avbox.desktop.page.DesktopLogPage()
             }
         }

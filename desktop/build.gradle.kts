@@ -18,6 +18,18 @@ dependencies {
     implementation(compose.desktop.currentOs)
     // T8：libmpv 播放内核走 JNA 直连 client API
     implementation("net.java.dev.jna:jna:5.14.0")
+    // T8：JavaFX WebView（JFXPanel 嵌入 SwingPanel），与上游 DesktopWebHost 同实现路线
+    val javafxVersion = "21.0.4"
+    val javafxClassifier = when {
+        org.gradle.internal.os.OperatingSystem.current().isWindows -> "win"
+        org.gradle.internal.os.OperatingSystem.current().isMacOsX -> "mac"
+        else -> "linux"
+    }
+    implementation("org.openjfx:javafx-base:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-graphics:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-controls:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-web:$javafxVersion:$javafxClassifier")
+    implementation("org.openjfx:javafx-swing:$javafxVersion:$javafxClassifier")
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
 }
