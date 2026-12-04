@@ -43,6 +43,7 @@ import com.github.avbox.osc.ui.page.ConfigTmdbActions
 import com.github.avbox.osc.ui.page.ConfigTmdbScreen
 import com.github.avbox.osc.ui.page.ConfigTmdbState
 import com.github.avbox.osc.ui.page.TmdbPosterStyle
+import com.github.avbox.osc.ui.page.ThemeSettingsScreen
 import com.github.avbox.osc.ui.page.TmdbTest
 import com.github.avbox.osc.ui.theme.AVBoxTheme
 import com.github.avbox.osc.util.AppLog
@@ -85,7 +86,8 @@ private fun appDataDir(): File = File(System.getProperty("user.home"), ".avbox")
 
 /** 顶部两个调试入口：共享 UI 与配置解析。 */
 private enum class DebugTab(val title: String) {
-    SharedUi("共享 UI（TMDB 配置页）"),
+    Theme("共享 UI（主题设置）"),
+    Tmdb("共享 UI（TMDB 配置页）"),
     ConfigDebug("配置解析（:core 调试）"),
 }
 
@@ -116,7 +118,7 @@ fun main() {
 
 @Composable
 private fun Shell(dataDir: File) {
-    var tab by remember { mutableStateOf(DebugTab.SharedUi) }
+    var tab by remember { mutableStateOf(DebugTab.Theme) }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -134,7 +136,8 @@ private fun Shell(dataDir: File) {
         HorizontalDivider()
         Box(modifier = Modifier.fillMaxSize()) {
             when (tab) {
-                DebugTab.SharedUi -> SharedTmdbDemo()
+                DebugTab.Theme -> ThemeSettingsScreen(onNavigateBack = {})
+                DebugTab.Tmdb -> SharedTmdbDemo()
                 DebugTab.ConfigDebug -> ConfigScreen(dataDir)
             }
         }

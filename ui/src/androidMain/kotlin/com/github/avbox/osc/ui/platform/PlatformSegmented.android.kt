@@ -1,4 +1,4 @@
-package com.github.avbox.osc.ui.components
+package com.github.avbox.osc.ui.platform
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
@@ -24,6 +24,8 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.ToggleButton
 import androidx.compose.material3.ToggleButtonDefaults
 import androidx.compose.material3.ToggleButtonShapes
+import com.github.avbox.osc.ui.platform.SegmentOption
+import com.github.avbox.osc.ui.platform.SegmentStyle
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -31,8 +33,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
@@ -40,9 +40,6 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.material3.ButtonShapes
-
-enum class SegmentStyle { Connected, Track, Separated }
 
 private val TrackShape = RoundedCornerShape(percent = 50)
 
@@ -52,13 +49,7 @@ private val CapsuleToggleShapes = ToggleButtonShapes(
     checkedShape = TrackShape,
 )
 
-/** 胶囊 ↔ 方角：按下时圆角从 50% 收到 8dp（Expressive 的"形变"语言） */
-internal val MorphPressCornerRadius = 8.dp
-
-internal val PressMorphButtonShapes = ButtonShapes(
-    shape = RoundedCornerShape(percent = 50),
-    pressedShape = RoundedCornerShape(MorphPressCornerRadius),
-)
+private val MorphPressCornerRadius = 8.dp
 
 private val PressMorphCapsuleShapes = ToggleButtonShapes(
     shape = TrackShape,
@@ -76,38 +67,31 @@ private val SeparatedSegmentSpacing = 8.dp
 
 private val SeparatedContentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp)
 
-data class SegmentOption<T>(
-    val label: String,
-    val value: T,
-    val icon: ImageVector? = null,
-    val iconPainter: Painter? = null,
-    val badge: String? = null,
-)
-
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun <T> CapsuleSegmentedButton(
+actual fun <T> PlatformSegmentedButton(
     options: List<SegmentOption<T>>,
     selectedValue: T,
     onOptionSelected: (T) -> Unit,
-    modifier: Modifier = Modifier,
-    style: SegmentStyle = SegmentStyle.Connected,
-    containerColor: Color = MaterialTheme.colorScheme.surfaceContainer,
-    pressMorph: Boolean = false,
+    modifier: Modifier,
+    style: SegmentStyle,
+    containerColor: Color,
+    pressMorph: Boolean,
     /** 选中态只换颜色、保持与未选中相同的形状（Connected 下避免变成药丸凸起）。 */
-    stableShape: Boolean = false,
+    stableShape: Boolean,
     /**
      * `selectedValue` 不在 [options] 里时允许"一个都不选中"。
      * 默认 false（维持旧行为：落回第一段高亮）；只有"选项之外还有第三态"的场景才该打开。
      */
-    allowUnselected: Boolean = false,
+    allowUnselected: Boolean,
     /**
      * 每段固定高度；`null` = 沿用 ToggleButton 自身高度（由内容撑开）。
      * 同一页面里有两组分段控件时（一组带图标、一组纯文字）显式传同一个值，
      * 否则带图标的那组会被 24dp 图标顶高、与纯文字组高度不等。
      */
-    segmentHeight: Dp? = null,
+    segmentHeight: Dp?,
 ) {
+    val resolvedContainer = segmentContainerColor(containerColor)
     val matchedIndex = options.indexOfFirst { it.value == selectedValue }
     val selectedIndex = when {
         matchedIndex >= 0 -> matchedIndex
@@ -119,7 +103,7 @@ fun <T> CapsuleSegmentedButton(
         Surface(
             modifier = modifier,
             shape = TrackShape,
-            color = containerColor,
+            color = resolvedContainer,
         ) {
             Row(
                 modifier = Modifier.padding(TrackPadding),
@@ -135,6 +119,7 @@ fun <T> CapsuleSegmentedButton(
                         count = options.size,
                         style = style,
                         pressMorph = pressMorph,
+                        stableShape = false,
                         modifier = Modifier.weight(1f),
                         segmentHeight = segmentHeight,
                     )
@@ -158,8 +143,9 @@ fun <T> CapsuleSegmentedButton(
                     index = index,
                     count = options.size,
                     style = style,
-                    containerColor = containerColor,
+                    containerColor = resolvedContainer,
                     pressMorph = pressMorph,
+                    stableShape = false,
                     modifier = Modifier.weight(1f),
                     segmentHeight = segmentHeight,
                 )
@@ -181,7 +167,7 @@ fun <T> CapsuleSegmentedButton(
                 index = index,
                 count = options.size,
                 style = style,
-                containerColor = containerColor,
+                containerColor = resolvedContainer,
                 pressMorph = pressMorph,
                 stableShape = stableShape,
                 segmentHeight = segmentHeight,
@@ -203,8 +189,8 @@ private fun <T> CapsuleToggleButton(
     modifier: Modifier = Modifier,
     containerColor: Color = MaterialTheme.colorScheme.surfaceContainerHighest,
     pressMorph: Boolean = false,
-    stableShape: Boolean = false,
-    segmentHeight: Dp? = null,
+    stableShape: Boolean,
+    segmentHeight: Dp?,
 ) {
     val interactionSource = remember { MutableInteractionSource() }
     val isPressed by interactionSource.collectIsPressedAsState()
