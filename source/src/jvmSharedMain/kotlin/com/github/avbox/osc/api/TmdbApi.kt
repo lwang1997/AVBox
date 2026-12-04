@@ -337,7 +337,7 @@ object TmdbApi {
         return if (ratio in MIN_SEGMENTS_PER_EPISODE..MAX_SEGMENTS_PER_EPISODE) ratio else 0
     }
 
-    internal fun mapEpisodesByNumber(
+    fun mapEpisodesByNumber(
         seasons: List<TmdbSeason>,
         episodeCount: Int,
         seasonHint: Int?,

@@ -90,7 +90,7 @@ object TmdbPoster {
 
     private fun isActive(): Boolean = TmdbImages.isActive()
 
-    internal fun nameCandidates(name: String?, altName: String?): List<String> {
+    fun nameCandidates(name: String?, altName: String?): List<String> {
         val primary = name.orEmpty().trim()
         val alt = altName.orEmpty().trim()
         return when {
@@ -332,10 +332,10 @@ object TmdbPoster {
         return episodes
     }
 
-    internal fun encodeHitsValue(hits: List<TmdbSearchHit>, now: Long): String =
+    fun encodeHitsValue(hits: List<TmdbSearchHit>, now: Long): String =
         if (hits.isEmpty()) NEGATIVE_MARK + (now + NEGATIVE_TTL_MS) else gson.toJson(hits, hitsType)
 
-    internal fun decodeHitsValue(raw: String, now: Long): List<TmdbSearchHit>? {
+    fun decodeHitsValue(raw: String, now: Long): List<TmdbSearchHit>? {
         if (raw.startsWith(NEGATIVE_MARK)) {
             val expireAt = raw.substring(1).toLongOrNull() ?: return null
             return if (expireAt > now) emptyList() else null
@@ -348,13 +348,13 @@ object TmdbPoster {
         }
     }
 
-    internal fun decodeImagesValue(raw: String, now: Long): List<String>? {
+    fun decodeImagesValue(raw: String, now: Long): List<String>? {
         if (!raw.startsWith(NEGATIVE_MARK)) return splitPaths(raw)
         val expireAt = raw.substring(1).toLongOrNull() ?: return null
         return if (expireAt > now) emptyList() else null
     }
 
-    internal fun bestHit(
+    fun bestHit(
         hits: List<TmdbSearchHit>,
         name: String?,
         year: Int,
@@ -442,7 +442,7 @@ object TmdbPoster {
 
     private fun seasonKey(tvId: Int, seasonNumber: Int): String = SEASON_CACHE_PREFIX + tvId + "_" + seasonNumber
 
-    internal fun decodeAliasHitValue(raw: String): TmdbSearchHit? = try {
+    fun decodeAliasHitValue(raw: String): TmdbSearchHit? = try {
         gson.fromJson(raw, aliasHitType)
     } catch (e: Exception) {
         AppLog.e("TmdbPoster", e)
@@ -544,7 +544,7 @@ object TmdbPoster {
         null
     }
 
-    internal fun decodeEpisodesValue(raw: String): List<TmdbEpisode>? = try {
+    fun decodeEpisodesValue(raw: String): List<TmdbEpisode>? = try {
         gson.fromJson<List<TmdbEpisode>>(raw, episodeListType).orEmpty()
     } catch (e: Exception) {
         AppLog.e("TmdbPoster", e)

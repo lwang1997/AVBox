@@ -14,11 +14,11 @@ class SearchHitsTest {
         return item
     }
 
-    private fun result(key: String, arrivedAt: Int, hits: Int): SearchViewModel.SourceResult =
-        SearchViewModel.SourceResult(
+    private fun result(key: String, arrivedAt: Int, hits: Int): SearchSourceResult =
+        SearchSourceResult(
             sourceKey = key,
             sourceName = key,
-            state = SearchViewModel.ResultState.Done,
+            state = SearchResultState.Done,
             videos = (1..hits).map { video("$key-$it") },
             arrivedAt = arrivedAt,
         )
@@ -37,10 +37,10 @@ class SearchHitsTest {
 
     @Test
     fun sources_dropsPendingSourcesWithoutHits() {
-        val pending = SearchViewModel.SourceResult(
+        val pending = SearchSourceResult(
             sourceKey = "d",
             sourceName = "d",
-            state = SearchViewModel.ResultState.Pending,
+            state = SearchResultState.Pending,
             videos = emptyList(),
         )
         assertTrue(SearchHits.sources(listOf(result("a", 1, 0), pending)).isEmpty())
