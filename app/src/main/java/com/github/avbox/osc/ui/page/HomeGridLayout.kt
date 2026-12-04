@@ -52,15 +52,12 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
-import androidx.compose.ui.res.painterResource
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.ui.WindowSize
@@ -274,7 +271,7 @@ fun HomeGridLayout(
                             ) {
                                 Text(
                                     text = stringResource(
-                    if (tabPartition.hasMore) R.string.common_loading_more else R.string.common_no_more,
+                    if (tabPartition.hasMore) Res.string.common_loading_more else Res.string.common_no_more,
                 ),
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,

@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -17,6 +16,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -39,11 +39,18 @@ import androidx.compose.ui.window.rememberWindowState
 import com.github.avbox.osc.api.ConfigFetcher
 import com.github.avbox.osc.api.ConfigParser
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.ui.page.ConfigTmdbActions
+import com.github.avbox.osc.ui.page.ConfigTmdbScreen
+import com.github.avbox.osc.ui.page.ConfigTmdbState
+import com.github.avbox.osc.ui.page.TmdbPosterStyle
+import com.github.avbox.osc.ui.page.TmdbTest
+import com.github.avbox.osc.ui.theme.AVBoxTheme
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.LogSink
 import com.github.avbox.osc.util.PropertiesFileStore
+import com.github.avbox.osc.util.TmdbImageQuality
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -76,6 +83,12 @@ private class DesktopLogSink(private val dataDir: File) : LogSink {
 /** 桌面端数据目录：`~/.avbox`（与安装目录分离，便于升级不丢配置）。 */
 private fun appDataDir(): File = File(System.getProperty("user.home"), ".avbox")
 
+/** 顶部两个调试入口：共享 UI 与配置解析。 */
+private enum class DebugTab(val title: String) {
+    SharedUi("共享 UI（TMDB 配置页）"),
+    ConfigDebug("配置解析（:core 调试）"),
+}
+
 fun main() {
     val dataDir = appDataDir()
     dataDir.mkdirs()
@@ -88,15 +101,91 @@ fun main() {
     application {
         Window(
             onCloseRequest = ::exitApplication,
-            title = "AVBox Desktop · 配置加载",
-            state = rememberWindowState(width = 1000.dp, height = 700.dp),
+            title = "AVBox Desktop",
+            state = rememberWindowState(width = 1000.dp, height = 760.dp),
         ) {
-            MaterialTheme {
+            // 与手机端同一个主题实现（:ui 的 AVBoxTheme），平台差异由 PlatformTheme 的 jvm actual 处理
+            AVBoxTheme(manageStatusBarIcons = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    ConfigScreen(dataDir)
+                    Shell(dataDir)
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun Shell(dataDir: File) {
+    var tab by remember { mutableStateOf(DebugTab.SharedUi) }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            DebugTab.entries.forEach { entry ->
+                FilterChip(
+                    selected = tab == entry,
+                    onClick = { tab = entry },
+                    label = { Text(entry.title) },
+                )
+            }
+        }
+        HorizontalDivider()
+        Box(modifier = Modifier.fillMaxSize()) {
+            when (tab) {
+                DebugTab.SharedUi -> SharedTmdbDemo()
+                DebugTab.ConfigDebug -> ConfigScreen(dataDir)
+            }
+        }
+    }
+}
+
+/**
+ * 直接渲染 `:ui` 里的 `ConfigTmdbScreen`（与手机端逐行同一份代码）。
+ *
+ * 这里只喂假 state / 空 actions，用来验收「共享 Compose UI 能在桌面端编译并正常显示」；
+ * 真正的配置读写接 AppBootstrap 后再替换。
+ */
+@Composable
+private fun SharedTmdbDemo() {
+    var state by remember {
+        mutableStateOf(
+            ConfigTmdbState(
+                enabled = true,
+                posterStyle = TmdbPosterStyle.Fixed,
+                logoEnabled = true,
+                imageQuality = TmdbImageQuality.Standard,
+                apiKey = "",
+                apiBase = "",
+                imageBase = "",
+            ),
+        )
+    }
+    var testing by remember { mutableStateOf(TmdbTest.None) }
+    val actions = remember {
+        ConfigTmdbActions(
+            setEnabled = { state = state.copy(enabled = it) },
+            setPosterStyle = { state = state.copy(posterStyle = it) },
+            setLogoEnabled = { state = state.copy(logoEnabled = it) },
+            setImageQuality = { state = state.copy(imageQuality = it) },
+            setApiKey = { state = state.copy(apiKey = it) },
+            setApiBase = { state = state.copy(apiBase = it) },
+            setImageBase = { state = state.copy(imageBase = it) },
+            commitApiBase = {},
+            commitImageBase = {},
+            testApi = { testing = TmdbTest.Api },
+            testImage = { testing = TmdbTest.Image },
+        )
+    }
+    Column(modifier = Modifier.fillMaxSize()) {
+        Text(
+            "共享 UI 冒烟：:ui 的 ConfigTmdbScreen 直接跑在 Compose Desktop 上（同一份源码）",
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        ConfigTmdbScreen(state = state, actions = actions, testing = testing)
     }
 }
 
@@ -213,7 +302,9 @@ private fun StatusRow(state: LoadState) {
             "解析出 ${state.sites.size} 个站点（配置原始 ${state.rawCount} 条）· ${state.bytes} 字节 · ${state.millis} ms"
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        if (state is LoadState.Loading) CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+        if (state is LoadState.Loading) {
+            CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+        }
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium,

@@ -13,6 +13,8 @@ kotlin {
 dependencies {
     // 共享业务层（纯 JVM）：bean / net / data / proxy 及 AppLog、KV 门面
     implementation(project(":core"))
+    // S4：桌面端复用共享 Compose UI（与手机同一套页面，只替换平台实现）
+    implementation(project(":ui"))
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
