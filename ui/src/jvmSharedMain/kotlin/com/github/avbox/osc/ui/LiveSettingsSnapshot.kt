@@ -3,7 +3,7 @@ package com.github.avbox.osc.ui
 import com.github.avbox.osc.bean.LiveChannelItem
 import com.github.avbox.osc.bean.LiveSettingGroup
 
-internal interface LiveSettingsSource {
+public interface LiveSettingsSource {
     fun settingGroups(): List<LiveSettingGroup>
 
     fun playerScale(): Int
@@ -21,14 +21,14 @@ internal interface LiveSettingsSource {
     fun isLiveApiLineMode(): Boolean
 }
 
-internal data class LiveSettingsItemUi(
+public data class LiveSettingsItemUi(
     val itemIndex: Int,
     val title: String,
     val checked: Boolean = false,
     val selected: Boolean = false,
 )
 
-internal data class LiveSettingsGroupUi(
+public data class LiveSettingsGroupUi(
     val groupIndex: Int,
     val title: String,
     val switchRow: Boolean = false,
@@ -36,15 +36,15 @@ internal data class LiveSettingsGroupUi(
     val items: List<LiveSettingsItemUi> = emptyList(),
 )
 
-internal data class LiveSettingsUi(
+public data class LiveSettingsUi(
     val sheetVisible: Boolean = false,
     val groups: List<LiveSettingsGroupUi> = emptyList(),
 )
 
-internal object LiveSettingsSnapshot {
+public object LiveSettingsSnapshot {
 
-    internal const val SWITCH_GROUP_INDEX = 4
-    internal const val CONFIG_GROUP_INDEX = 6
+    public const val SWITCH_GROUP_INDEX = 4
+    public const val CONFIG_GROUP_INDEX = 6
 
     fun of(source: LiveSettingsSource, channel: LiveChannelItem?, sourceIndex: Int): List<LiveSettingsGroupUi> {
         val groups = LiveSettingsRules.visibleGroups(source.settingGroups(), LiveSettingsRules.hasChannelSource(channel, sourceIndex))

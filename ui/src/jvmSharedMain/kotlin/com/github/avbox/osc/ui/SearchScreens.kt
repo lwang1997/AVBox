@@ -80,7 +80,7 @@ import org.jetbrains.compose.resources.stringResource
 @OptIn(ExperimentalFoundationApi::class)
 
 @Composable
-internal fun LayoutSwitchAction(
+public fun LayoutSwitchAction(
     selected: SearchSettingsState.SearchLayout,
     onSelect: (SearchSettingsState.SearchLayout) -> Unit,
 ) {
@@ -133,7 +133,7 @@ internal fun LayoutSwitchAction(
 }
 
 @Composable
-internal fun LayoutSwitchCard(
+public fun LayoutSwitchCard(
     iconRes: DrawableResource,
     label: String,
     selected: Boolean,
@@ -176,13 +176,13 @@ internal fun LayoutSwitchCard(
     }
 }
 
-internal val SearchRailWidth = 140.dp
+public val SearchRailWidth = 140.dp
 
 private val SearchRailFilterHeight = 44.dp
 
 @Composable
-internal fun RailResults(
-    hits: List<SearchViewModel.SourceResult>,
+public fun RailResults(
+    hits: List<SearchSourceResult>,
     running: Boolean,
     selectedSource: String?,
     onSelectSource: (String?) -> Unit,
@@ -428,7 +428,7 @@ private fun RailSiteFilterField(
 }
 
 @Composable
-internal fun SearchRailItem(
+public fun SearchRailItem(
     name: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -472,7 +472,7 @@ internal fun SearchRailItem(
 }
 
 @Composable
-internal fun SearchResultRow(
+public fun SearchResultRow(
     video: Movie.Video,
     siteName: String?,
     onClick: () -> Unit,
@@ -563,7 +563,7 @@ internal fun SearchResultRow(
     }
 }
 
-internal fun searchMetaText(video: Movie.Video): String = listOfNotNull(
+public fun searchMetaText(video: Movie.Video): String = listOfNotNull(
     video.year.takeIf { it > 0 }?.toString(),
     video.area?.takeIf { it.isNotBlank() },
     video.type?.takeIf { it.isNotBlank() },

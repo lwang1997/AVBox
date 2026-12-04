@@ -4,9 +4,9 @@ import com.github.avbox.osc.bean.LiveChannelGroup
 import com.github.avbox.osc.bean.LiveChannelItem
 import java.util.Locale
 
-internal object LiveChannelNavigator {
+public object LiveChannelNavigator {
 
-    internal fun nextPosition(
+    public fun nextPosition(
         groups: List<LiveChannelGroup>,
         currentGroupIndex: Int,
         currentChannelIndex: Int,
@@ -36,7 +36,7 @@ internal object LiveChannelNavigator {
         return intArrayOf(groupIndex, channelIndex)
     }
 
-    internal fun firstChannelByName(
+    public fun firstChannelByName(
         groups: List<LiveChannelGroup>,
         keyword: String?,
         needsPassword: (Int) -> Boolean,
@@ -57,7 +57,7 @@ internal object LiveChannelNavigator {
         return null
     }
 
-    internal fun firstUnlockedGroupIndex(groups: List<LiveChannelGroup>): Int {
+    public fun firstUnlockedGroupIndex(groups: List<LiveChannelGroup>): Int {
         for (group in groups) {
             if (group.groupPassword.isNullOrEmpty()) return group.groupIndex
         }

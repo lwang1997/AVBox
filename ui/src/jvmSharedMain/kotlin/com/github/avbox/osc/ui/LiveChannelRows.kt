@@ -4,14 +4,14 @@ import com.github.avbox.osc.bean.LiveChannelGroup
 import com.github.avbox.osc.bean.LiveChannelItem
 import java.util.ArrayList
 
-internal class LiveListRow(
+public class LiveListRow(
     val group: LiveChannelGroup?,
     val channel: LiveChannelItem?,
     val channelPos: Int,
     val key: String,
 )
 
-internal object LiveChannelRows {
+public object LiveChannelRows {
 
     fun of(
         groups: List<LiveChannelGroup>,

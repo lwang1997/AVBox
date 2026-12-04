@@ -192,6 +192,7 @@ fun SearchScreen(vm: SearchViewModel = rememberSearchViewModel()) {
                     },
                     onCardLongClick = { vodMenu.show(it) },
                     onLoadMore = vm::loadMore,
+                    onOpenPartition = { videos, name -> PartitionListActivity.startForSearch(context, videos, name) },
                 )
             }
         }
@@ -217,7 +218,7 @@ private fun SearchEmptyBox(topPad: Dp, text: String) {
 @Composable
 private fun SearchResultsContent(
     tmdbCache: TmdbPosterCache,
-    results: List<SearchViewModel.SourceResult>,
+    results: List<SearchSourceResult>,
     running: Boolean,
     selectedSource: String?,
     onSelectSource: (String?) -> Unit,
@@ -229,6 +230,7 @@ private fun SearchResultsContent(
     onCardClick: (Movie.Video) -> Unit,
     onCardLongClick: (Movie.Video) -> Unit,
     onLoadMore: (String) -> Unit,
+    onOpenPartition: (List<Movie.Video>, String) -> Unit,
 ) {
     val hits = SearchHits.sources(results)
     if (hits.isEmpty() && !running) {
@@ -286,6 +288,7 @@ private fun SearchResultsContent(
                     onCardClick = onCardClick,
                     onCardLongClick = onCardLongClick,
                     onLoadMore = onLoadMore,
+                    onOpenPartition = onOpenPartition,
                 )
             }
         }

@@ -41,20 +41,6 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
     override fun tmdbCachedPoster(name: String?, year: Int, altName: String?): String? =
         TmdbPoster.cachedPoster(name, year, altName)
 
-    enum class ResultState { Pending, Done }
-
-    data class SourceResult(
-        val sourceKey: String,
-        val sourceName: String,
-        val state: ResultState,
-        val videos: List<Movie.Video>,
-        val arrivedAt: Int = Int.MAX_VALUE,
-        val page: Int = 1,
-        val hasMore: Boolean = false,
-        val loadingMore: Boolean = false,
-        val matchedTitle: String? = null,
-    )
-
     private data class SearchPage(
         val videos: List<Movie.Video>,
         val page: Int,
@@ -62,7 +48,7 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
         val total: Int,
     )
 
-    private val _results = MutableStateFlow<List<SourceResult>>(emptyList())
+    private val _results = MutableStateFlow<List<SearchSourceResult>>(emptyList())
     val results = _results.asStateFlow()
     private val _running = MutableStateFlow(false)
     val running = _running.asStateFlow()
@@ -282,7 +268,7 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
             .filter { it.isSearchable() && picked.contains(it.key) }
             .sortedBy { it.key != home.key }
         arriveSeq = 0
-        _results.value = sources.map { SourceResult(it.key.orEmpty(), it.name.orEmpty(), ResultState.Pending, emptyList()) }
+        _results.value = sources.map { SearchSourceResult(it.key.orEmpty(), it.name.orEmpty(), SearchResultState.Pending, emptyList()) }
         _sitesEmpty.value = sources.isEmpty()
         if (sources.isEmpty()) {
             _running.value = false
@@ -364,7 +350,7 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
     /** 搜索结果按源翻页：把下一页追加到该源的结果里。 */
     fun loadMore(sourceKey: String) {
         val result = _results.value.firstOrNull { it.sourceKey == sourceKey } ?: return
-        if (result.state != ResultState.Done || result.loadingMore || !result.hasMore) return
+        if (result.state != SearchResultState.Done || result.loadingMore || !result.hasMore) return
         if (!moreSources.add(sourceKey)) return
         updateLoadingMore(sourceKey, true)
         val myToken = token
@@ -395,10 +381,10 @@ class SearchViewModel(initialTitle: String? = null) : ViewModel(), TmdbPosterCac
     ) {
         _results.value = _results.value.map {
             if (it.sourceKey == sourceKey) {
-                SourceResult(
+                SearchSourceResult(
                     sourceKey,
                     it.sourceName,
-                    ResultState.Done,
+                    SearchResultState.Done,
                     videos,
                     ++arriveSeq,
                     page,

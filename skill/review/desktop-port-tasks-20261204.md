@@ -244,10 +244,22 @@ desktop (JVM + Compose Desktop)
 | `server` | 6 | 3 | 后置，先留 app |
 | `catvod.crawler` | 第三方 jar | — | 桌面侧需 jar 加载器；第一版可只支持 py/API 源 |
 
-- [ ] 建 `PlaybackPort`（`PlaybackService` 的启停/状态）、`SourceServerPort`（`server/*`）后搬 `api`。
-- [ ] 搬 `sourcedata`：`Thunder` 走 `androidMain`，或抽 `DownloadEngine` 端口。
-- [ ] `:app` 删除同名文件（同批，防重复类）；每包一个提交。
-- [ ] 验收：真机搜索 / 详情 / 播放四链路回归；`:core:jvmTest` 仍绿。
+### 2026-12-04 实做结论（部分完成，主体锁死在 app）
+
+- [x] 第一批迁移（提交 `T2-2 第一批`）：`TmdbApi` / `TmdbPoster` / `TheIntroDbApi` / `server` 的
+      `ServerQueryPorts`+`RequestProcess`+`MediaRequestProcess` / `PushUrlParser` / `SourceHealthCache` /
+      `SourceHealthModels` 共 9 文件迁 `:source`。新增 `:core` 的 `LocalePort`（app 注入
+      `LanguageManager::resolve`，替代 TmdbApi 的 Context 依赖）；`:source` 加 nanohttpd；
+      `SourceDebugger.redact` 抽成 `:source` 的 `SourceRedactor`。
+- [x] **关键架构结论：api/sourcedata 主体无法迁入 `:source`，不必再尝试**。
+      实测 `ApiConfig` / `SpiderLoader` / `ConfigLoader` / 全部 Loader 都依赖 `com.github.catvod.crawler.Spider`
+      引擎，而外部 jar spider 通过**反射按 `init(Context)` 签名**调用（JarLoader 用 `DexClassLoader` 加载第三方 jar），
+      `JsLoader` 用 quickjs-android、`pyLoader` 用 Chaquopy、`SpiderApi` 用 `Activity`/`Surface`/`WindowManager`——
+      这是 Android 无法跨平台的内核。**上游桌面端同样只支持 py/API 源，没有 jar 加载器**，所以保留现状与上游同构。
+      不要再为这批建 `PlaybackPort`/`SourceServerPort` 端口（投入产出比极低）。
+- [ ] 剩余可选项（低优先）：`SiteHealthChecker` 的 `ProcessLifecycleOwner` 可抽 `ForegroundPort`；
+      `FollowTmdbRefresh` 可抽 `FollowRepositoryPort`。收益小，暂不做。
+- [x] 验收：`:source:compileKotlinJvm` + `:app:compileDebugKotlin` 全绿。真机四链路回归见最终门禁。
 
 ---
 

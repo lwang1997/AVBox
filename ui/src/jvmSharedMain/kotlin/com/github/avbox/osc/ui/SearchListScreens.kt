@@ -22,14 +22,13 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearWavyProgressIndicator
+import com.github.avbox.osc.ui.platform.PlatformLinearProgress
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -43,8 +42,8 @@ import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
 @Composable
-internal fun SearchListResults(
-    done: List<SearchViewModel.SourceResult>,
+public fun SearchListResults(
+    done: List<SearchSourceResult>,
     running: Boolean,
     selectedSource: String?,
     onSelectSource: (String?) -> Unit,
@@ -53,8 +52,8 @@ internal fun SearchListResults(
     onCardClick: (Movie.Video) -> Unit,
     onCardLongClick: (Movie.Video) -> Unit,
     onLoadMore: (String) -> Unit,
+    onOpenPartition: (List<Movie.Video>, String) -> Unit,
 ) {
-    val context = LocalContext.current
     val focusManager = LocalFocusManager.current
     val shown = if (selectedSource == null) done else done.filter { it.sourceKey == selectedSource }
     LazyColumn(
@@ -68,7 +67,7 @@ internal fun SearchListResults(
             item(key = "search_leading") {
                 Column {
                     if (running) {
-                        LinearWavyProgressIndicator(
+                        PlatformLinearProgress(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .padding(horizontal = 16.dp, vertical = 12.dp),
@@ -126,7 +125,7 @@ internal fun SearchListResults(
                             .clip(RoundedCornerShape(18.dp))
                             .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.7f))
                             .clickable {
-                                PartitionListActivity.startForSearch(context, result.videos, result.sourceName)
+                                onOpenPartition(result.videos, result.sourceName)
                             }
                             .padding(horizontal = 8.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -158,7 +157,7 @@ internal fun SearchListResults(
                             aspectRatio = result.videos.firstOrNull()?.style.cardAspectRatio() ?: (2f / 3f),
                         )
                     }
-                    if (result.state == SearchViewModel.ResultState.Done && (result.hasMore || result.loadingMore)) {
+                    if (result.state == SearchResultState.Done && (result.hasMore || result.loadingMore)) {
                         item(key = "more_${result.sourceKey}") {
                             Box(
                                 modifier = Modifier

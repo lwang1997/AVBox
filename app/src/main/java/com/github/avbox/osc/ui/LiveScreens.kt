@@ -486,9 +486,10 @@ private fun ChannelListSection(
         var target = -1
         for (i in channelList.rows.indices) {
             val row = channelList.rows[i]
-            if (row.channel != null &&
+            val channel = row.channel
+            if (channel != null &&
                 row.group?.groupIndex == channelList.playingGroupIndex &&
-                row.channel.channelIndex == channelList.playingChannelIndex
+                channel.channelIndex == channelList.playingChannelIndex
             ) {
                 target = i
                 break
