@@ -506,3 +506,62 @@ export JAVA_HOME="/c/Users/15937/.jdks/jbr-21.0.8"
    `HomeHeroBackdrop`、`HeroSpotlight`、`BottomSheet`、`OptionMenu`、`PlayerSheets` 都依赖它）。
 3. **T5a**：`ui/theme` 已搬完 8 个 → 接着 `ui/navbar`（5）→ `ui/components`（33）。
 4. T5b~T5d 与 T6 按原清单推进。
+
+---
+
+## 十、2026-12-04 本轮执行汇总（T2-2 / T5 续 / T8）
+
+### T2-2（部分完成，主体锁死 app，见 §T2-2 结论）
+
+- 已迁 `:source`：`TmdbApi` / `TmdbPoster` / `TheIntroDbApi` / `server` 的
+  `ServerQueryPorts`+`RequestProcess`+`MediaRequestProcess` / `PushUrlParser` /
+  `SourceHealthCache` / `SourceHealthModels`（9 文件）。
+- 新增接缝：`:core` 的 `LocalePort`（app 注入 `LanguageManager::resolve`，替代 TmdbApi 的 Context 依赖）；
+  `:source` 的 `SourceRedactor`（`SourceDebugger.redact` 下沉，两边共用）。
+- **架构结论**：`ApiConfig` / `SpiderLoader` / 全部 Loader 依赖 `com.github.catvod.crawler.Spider` 引擎，
+  外部 jar spider 靠**反射按 `init(Context)` 签名**加载（JarLoader 用 DexClassLoader、JsLoader 用 quickjs-android、
+  pyLoader 用 Chaquopy、SpiderApi 用 Activity/Surface/WindowManager）——不可跨平台。
+  **上游桌面端同样只支持 py/API 源，没有 jar 加载器**，故保留现状与上游同构，不再为这批建端口。
+
+### T5 页面下沉（本轮 4 批）
+
+| 批次 | 文件 | 契约/接缝 |
+|---|---|---|
+| Live+Search | `LiveChannelRows/Navigator/SettingsRules/SettingsSnapshot`、`SearchScreens/SearchListScreens/SearchHits` | `SearchSourceResult`+`SearchResultState`（SearchContracts）；`onOpenPartition` 回调；`LinearWavyProgressIndicator→PlatformLinearProgress` |
+| Home | `HomeContinueRow`、`HomeGridLayout`、`HomeCapsule` | `HomeGridState`+`HomeGridActions`+`PartitionState`+`Partition`（HomeGridContract）；app `HomeGridHost` 薄壳 |
+| DetailHero | `DetailHero`/`DetailHeroPoster`/`DetailActionRow`/`DetailTopScrim` | `DetailTmdbHost` 扩 6 flow+5 方法；`LocalConfiguration→screenWidthDp/screenHeightDp/smallestScreenWidthDp`；`repeatOnLifecycle→PlatformStartedEffect`；`ContainedLoadingIndicator→PlatformLoadingIndicator`；`Expressive Button→PlatformMorphButton`；`statusBarsIgnoringVisibility→statusBarInsetsIgnoringVisibility`；图片预加载→`platformPreloadImage` |
+| Proxy | `ProxySettingsPage`（1360 行） | `ProxyUiState`+`ProxyDelayState`+`ProxySettingsActions`（ProxySettingsContract）；`Toast→PlatformToast`；`MaterialShapes.Cookie7Sided→platformCookieShape`；`ProxyController.CORE_VERSION→PlatformBuildInfo.proxyCoreVersion` |
+
+- 新平台接缝：`PlatformBuildInfo`（object 注入，目前只有 proxyCoreVersion）、`smallestScreenWidthDp()`、`platformPreloadImage()`。
+- 薄壳命名沿用 `*Host`：`HomeGridHost` / `ProxySettingsHost`（不与 :ui 同名）。
+
+### T8 桌面专属页
+
+- `DesktopWebHost`：JavaFX WebView + JFXPanel + SwingPanel 嵌入（与上游同路线），attach/load/release/shutdown，
+  Worker 状态驱动加载态。
+- `DesktopWebPage`：地址栏 + 返回/刷新 + WebView 区域。
+- `DesktopFolderPage`：分区网格页（Adaptive 160dp + 滚动到底加载更多 + 空/错误/加载态）+ `DesktopFolderDemo`。
+- `DesktopPipWindow`：独立置顶浮层窗口壳（承载任意 Composable，待播放器接入）。
+- `desktop` 加 openjfx 21.0.4（按平台 classifier）；Main.kt 加 Folder/Web 两个调试 tab。
+
+### 验收（本轮实测）
+
+- [x] `:core:jvmTest` + `:ui:jvmTest` + `:source:compileKotlinJvm` + `:ui:compileDebugKotlinAndroid` 全绿
+- [x] `:app:assembleDebug` + `:app:compileDebugUnitTestKotlin` + `:app:assembleRelease`（52.5 MB）全绿
+- [x] `:desktop:compileKotlin` + `:desktop:packageAppImage`（293 MB 含 JavaFX）全绿；exe 启动 8s 无崩溃
+- [x] 真机 `cd57e506` 冷启动无 FATAL/ANR；首页、我的、网络代理页、搜索设置弹层截图正常
+
+### 仍留 app（不可迁，非技术债）
+
+- `api` 主体（ApiConfig/SpiderLoader/ConfigLoader/WarmQueue/ProxyEntry/SiteHealthChecker/AppBootstrap/ConfigApplier/DanmakuApi）
+- `sourcedata` Loader（SourceViewModel/SubtitleViewModel 绑 androidx ViewModel；List/Detail/Sort/Search/PlayLoader 绑 ApiConfig+SpiderReaper）、`Thunder`（迅雷 SDK）
+- player 的 media3 实现（40 文件）、`PlaybackController/Engine/Starter`、`LivePlayViewModel` 与 5 个 Live Controller
+- `DetailScreen/DetailContent`（首参是 DetailActivity）、`HomePage`（Toast/nativeCanvas/PageActions）、`SettingsPage`（多 Android 端口）、
+  `SearchScreen` 主壳、`ConfigManagePage`、`RecordsPage`、`MainScreen`
+
+### 下一步（按收益）
+
+1. 桌面端数据层：把 ConfigScreen 的「KV api_url → ConfigFetcher → ConfigParser」抽成 `DesktopConfigRepository`，
+   接 `PyProcessHost` 跑 py 源，让桌面端有真实的首页/搜索/详情。
+2. libmpv 实机验证（本机无 libmpv，仅编译过）。
+3. 可选：`SettingsPage` 的 UpdateManager/PermissionHelper 端口化后下沉；`ConfigManagePage` 契约化。
