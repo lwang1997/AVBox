@@ -32,13 +32,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowPlacement
-import androidx.compose.ui.window.WindowState
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import coil3.compose.setSingletonImageLoaderFactory
@@ -46,9 +44,10 @@ import coil3.ImageLoader
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
-import com.github.avbox.osc.api.ConfigFetcher
-import com.github.avbox.osc.api.ConfigParser
+import com.github.avbox.desktop.data.DesktopConfigRepository
+import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.ui.page.ConfigTmdbActions
 import com.github.avbox.osc.ui.page.ConfigTmdbScreen
 import com.github.avbox.osc.ui.page.ConfigTmdbState
@@ -58,36 +57,41 @@ import com.github.avbox.osc.ui.page.TmdbTest
 import com.github.avbox.osc.ui.theme.AVBoxTheme
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.KV
-import com.github.avbox.osc.util.KVKeys
-import com.github.avbox.osc.util.LogSink
 import com.github.avbox.osc.util.PropertiesFileStore
 import com.github.avbox.osc.util.TmdbImageQuality
-import com.google.gson.JsonParser
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 import java.io.File
-import java.util.function.Supplier
 
 /** 桌面端数据目录：`~/.avbox`（与安装目录分离，便于升级不丢配置）。 */
 private fun appDataDir(): File = File(System.getProperty("user.home"), ".avbox")
 
 /** 顶部调试入口：共享 UI、配置解析、桌面专属页。 */
 private enum class DebugTab(val title: String) {
+    Browse("浏览（真实数据）"),
     Theme("共享 UI（主题设置）"),
     Tmdb("共享 UI（TMDB 配置页）"),
-    ConfigDebug("配置解析（:core 调试）"),
+    ConfigDebug("配置诊断"),
     Folder("分区页（桌面）"),
     Web("网页（JavaFX WebView）"),
     Log("桌面日志"),
 }
 
-fun main() {
+fun main(args: Array<String>) {
     val dataDir = appDataDir()
     DesktopPlatform.install(dataDir, versionName = "1.4.5")
     // 与上游桌面版同构的 kv.properties：可直接读到它们写下的 api_url / desktop_* / cache_*
     KV.install(PropertiesFileStore(dataDir))
+    // HttpClients 是 :core 里的共享 OkHttp 客户端（含 DoH / 代理选择器），业务请求都走它
+    HttpClients.init()
     AppLog.i("echo-desktop boot dataDir=" + dataDir.absolutePath)
+
+    // 无 GUI 自检：AVBox --selftest [源key]（验证「配置 → 分类 → 列表 → 详情 → 搜索」整条链路）
+    if (args.contains("--selftest")) {
+        val only = args.dropWhile { it != "--selftest" }.drop(1).firstOrNull { !it.startsWith("-") }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.run(dataDir, only)
+        println("[selftest] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
 
     application {
         val geometry = DesktopWindowStateStore.load()
@@ -133,7 +137,10 @@ fun main() {
 
 @Composable
 private fun Shell(dataDir: File) {
-    var tab by remember { mutableStateOf(DebugTab.Theme) }
+    var tab by remember { mutableStateOf(DebugTab.Browse) }
+    // 数据层单例：配置仓库（KV api_url + 磁盘缓存）+ 源访问客户端（type=1/4 纯 HTTP）
+    val repo = remember { DesktopConfigRepository(dataDir) }
+    val client = remember { DesktopSourceClient() }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
@@ -151,9 +158,10 @@ private fun Shell(dataDir: File) {
         HorizontalDivider()
         Box(modifier = Modifier.fillMaxSize()) {
             when (tab) {
+                DebugTab.Browse -> com.github.avbox.desktop.page.DesktopBrowsePage(repo, client)
                 DebugTab.Theme -> ThemeSettingsScreen(onNavigateBack = {})
                 DebugTab.Tmdb -> SharedTmdbDemo()
-                DebugTab.ConfigDebug -> ConfigScreen(dataDir)
+                DebugTab.ConfigDebug -> ConfigScreen(dataDir, repo)
                 DebugTab.Folder -> com.github.avbox.desktop.page.DesktopFolderDemo()
                 DebugTab.Web -> com.github.avbox.desktop.page.DesktopWebPage(
                     initialUrl = "https://www.bing.com",
@@ -219,7 +227,6 @@ private sealed interface LoadState {
     data object Loading : LoadState
     data class Ok(
         val sites: List<SourceBean>,
-        val rawCount: Int,
         val bytes: Int,
         val millis: Long,
         val resolvedUrl: String,
@@ -227,47 +234,28 @@ private sealed interface LoadState {
     data class Failed(val message: String) : LoadState
 }
 
-/**
- * 在 IO 线程完成「KV 取 api_url → configUrl 归一 → HTTP 拉取 → trimJsonObject → parseSites」。
- *
- * 这一串全部调用 `:core` 里与 Android 端同一份实现，因此桌面与手机解析结果应当逐字段一致。
- */
-private suspend fun loadConfig(apiUrl: String): LoadState = withContext(Dispatchers.IO) {
-    val startedAt = System.currentTimeMillis()
-    try {
-        val resolved = ConfigParser.configUrl(apiUrl, Supplier { "" })
-        AppLog.i("echo-desktop fetch " + resolved.url)
-        val text = ConfigFetcher.fetchText(resolved.url)
-        val trimmed = ConfigParser.trimJsonObject(text)
-        val root = JsonParser.parseString(trimmed).asJsonObject
-        val rawCount = if (root.has("sites") && root.get("sites").isJsonArray) {
-            root.getAsJsonArray("sites").size()
-        } else {
-            0
-        }
-        val sites = ConfigParser.parseSites(root)
-        LoadState.Ok(
-            sites = sites,
-            rawCount = rawCount,
-            bytes = text.toByteArray(Charsets.UTF_8).size,
-            millis = System.currentTimeMillis() - startedAt,
-            resolvedUrl = resolved.url,
-        )
-    } catch (t: Throwable) {
-        AppLog.e("echo-desktop config load failed: " + t.message)
-        LoadState.Failed((t.message ?: t.javaClass.simpleName) + "（" + t.javaClass.simpleName + "）")
-    }
-}
-
 @Composable
-private fun ConfigScreen(dataDir: File) {
+private fun ConfigScreen(dataDir: File, repo: DesktopConfigRepository) {
     val scope = rememberCoroutineScope()
-    var apiUrl by remember { mutableStateOf(KV.get(KVKeys.API_URL, "")) }
+    var apiUrl by remember { mutableStateOf(repo.apiUrl) }
     var state by remember { mutableStateOf<LoadState>(LoadState.Idle) }
 
     fun trigger() {
         state = LoadState.Loading
-        scope.launch { state = loadConfig(apiUrl.trim()) }
+        scope.launch {
+            val startedAt = System.currentTimeMillis()
+            state = repo.loadFrom(apiUrl.trim(), useCache = false).fold(
+                onSuccess = { sites ->
+                    LoadState.Ok(
+                        sites = sites,
+                        bytes = repo.lastLoadBytes,
+                        millis = System.currentTimeMillis() - startedAt,
+                        resolvedUrl = repo.resolvedUrl,
+                    )
+                },
+                onFailure = { t -> LoadState.Failed((t.message ?: t.javaClass.simpleName)) },
+            )
+        }
     }
 
     Column(modifier = Modifier.fillMaxSize().padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -323,7 +311,7 @@ private fun StatusRow(state: LoadState) {
         LoadState.Loading -> "请求中…"
         is LoadState.Failed -> "失败"
         is LoadState.Ok ->
-            "解析出 ${state.sites.size} 个站点（配置原始 ${state.rawCount} 条）· ${state.bytes} 字节 · ${state.millis} ms"
+            "解析出 ${state.sites.size} 个站点 · ${state.bytes} 字节 · ${state.millis} ms"
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (state is LoadState.Loading) {

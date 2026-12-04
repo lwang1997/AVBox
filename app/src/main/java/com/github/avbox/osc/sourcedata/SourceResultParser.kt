@@ -6,11 +6,8 @@ import com.github.avbox.osc.bean.AbsJson
 import com.github.avbox.osc.bean.AbsSortJson
 import com.github.avbox.osc.bean.AbsSortXml
 import com.github.avbox.osc.bean.AbsXml
-import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.util.AppLog
 import com.google.gson.Gson
-import com.google.gson.JsonObject
-import com.google.gson.JsonParser
 import com.google.gson.reflect.TypeToken
 import com.thoughtworks.xstream.XStream
 import com.thoughtworks.xstream.io.xml.DomDriver
@@ -18,7 +15,6 @@ import kotlinx.coroutines.CancellationException
 
 
 import java.util.ArrayList
-import java.util.LinkedHashMap
 
 class SourceResultParser(
     private val gson: Gson,
@@ -27,67 +23,17 @@ class SourceResultParser(
     private val pushDetailResolver: PushDetailResolver,
 ) {
 
-    private fun getSortFilter(obj: JsonObject): MovieSort.SortFilter {
-        val key = obj.get("key").asString
-        val name = obj.get("name").asString
-        val kv = obj.getAsJsonArray("value")
-        val values = LinkedHashMap<String, String>()
-        for (ele in kv) {
-            val ele_obj = ele.asJsonObject
-            val values_value = if (ele_obj.has("v")) ele_obj.get("v").asString else ""
-            val values_name = if (ele_obj.has("n")) ele_obj.get("n").asString else ""
-            values[values_value] = values_name
-        }
-        val filter = MovieSort.SortFilter()
-        filter.key = key
-        filter.name = name
-        filter.values = values
-        return filter
-    }
-
     fun sortJson(result: SourceChannel<AbsSortXml?>?, json: String?): AbsSortXml? {
-        try {
-            if (TextUtils.isEmpty(json)) {
-                return AbsSortJson().toAbsSortXml()
-            }
-            val obj = JsonParser.parseString(requireNotNull(json) { "source json missing" }).asJsonObject
-            val sortJson = gson.fromJson<AbsSortJson>(obj, object : TypeToken<AbsSortJson>() {}.type)
-            val data = sortJson.toAbsSortXml()
-            try {
-                if (obj.has("filters")) {
-                    val sortFilters = LinkedHashMap<String?, ArrayList<MovieSort.SortFilter>>()
-                    val filters = obj.getAsJsonObject("filters")
-                    for (key in filters.keySet()) {
-                        val sortFilter = ArrayList<MovieSort.SortFilter>()
-                        val one = filters.get(key)
-                        if (one.isJsonObject) {
-                            sortFilter.add(getSortFilter(one.asJsonObject))
-                        } else {
-                            for (ele in one.asJsonArray) {
-                                sortFilter.add(getSortFilter(ele.asJsonObject))
-                            }
-                        }
-                        sortFilters[key] = sortFilter
-                    }
-                    val sortList = data.classes?.sortList
-                    if (sortList != null) {
-                        for (sort in sortList) {
-                            val filters = sortFilters[sort.id]
-                            if (filters != null) {
-                                sort.filters = filters
-                            }
-                        }
-                    }
-                }
-            } catch (th: Throwable) {
-                AppLog.d("SourceViewModel", "sort filters parse failed, continue without filters")
-            }
-            return data
-        } catch (e: Exception) {
-            val head = if (json == null) "null" else json.substring(0, Math.min(200, json.length))
-            AppLog.i("echo--parse-fail-sortJson: ex=$e head=$head")
-            return null
+        if (TextUtils.isEmpty(json)) {
+            return AbsSortJson().toAbsSortXml()
         }
+        // 分类/筛选解析已下沉 :core 的 SourceJsonParser（与桌面端同一份实现）
+        val data = SourceJsonParser.parseSort(gson, json)
+        if (data == null) {
+            val head = if (json == null) "null" else json.substring(0, Math.min(200, json.length))
+            AppLog.i("echo--parse-fail-sortJson: head=$head")
+        }
+        return data
     }
 
     fun sortXml(result: SourceChannel<AbsSortXml?>?, xml: String?): AbsSortXml? {
@@ -189,7 +135,7 @@ class SourceResultParser(
                 throw IllegalStateException("json 非空但解析不出对象: $json")
             }
             var data = absJson.toAbsXml()
-            SourceHelper.absXml(data, sourceKey, searchToken)
+            SourceJsonParser.normalizeUrls(data, sourceKey, searchToken)
             data.detailToken = detailToken
             if (searchResult === result) {
                 searchResult.postValue(data)

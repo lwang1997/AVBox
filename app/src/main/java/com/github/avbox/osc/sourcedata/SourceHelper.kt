@@ -6,19 +6,16 @@ import com.github.catvod.net.OkHttp
 import com.github.avbox.osc.api.ApiConfig
 import com.github.avbox.osc.api.SiteHealthChecker
 import com.github.avbox.osc.bean.AbsXml
-import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.io.FileUtils
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.MD5
-import com.github.avbox.osc.util.RegexUtils
 import com.github.avbox.osc.util.net.Http
 import com.github.avbox.osc.util.net.HttpRequest
 import com.google.gson.Gson
 import com.google.gson.JsonParser
 import org.json.JSONObject
 
-import java.util.ArrayList
 import java.util.HashMap
 import java.util.Locale
 import java.util.concurrent.Callable
@@ -84,33 +81,8 @@ object SourceHelper {
 
     @JvmStatic
     fun absXml(data: AbsXml, sourceKey: String?, searchToken: String?) {
-        data.sourceKey = sourceKey
-        data.searchToken = searchToken
-        val videoList = data.movie?.videoList
-        if (videoList != null) {
-            for (video in videoList) {
-                val infoList = video.urlBean?.infoList
-                if (infoList != null) {
-                    for (urlInfo in infoList) {
-                        val urls = urlInfo.urls ?: continue
-                        val str: Array<String> = if (urls.contains("#")) RegexUtils.getPattern("#").split(urls) else arrayOf(urls)
-                        val infoBeanList = ArrayList<Movie.Video.UrlBean.UrlInfo.InfoBean>()
-                        for (s in str) {
-                            val ss = s.split(Regex("\\$"), 2)
-                            if (ss.isNotEmpty()) {
-                                if (ss.size >= 2) {
-                                    infoBeanList.add(Movie.Video.UrlBean.UrlInfo.InfoBean(ss[0], ss[1]))
-                                } else {
-                                    infoBeanList.add(Movie.Video.UrlBean.UrlInfo.InfoBean((infoBeanList.size + 1).toString(), ss[0]))
-                                }
-                            }
-                        }
-                        urlInfo.beanList = infoBeanList
-                    }
-                }
-                video.sourceKey = sourceKey
-            }
-        }
+        // 纯解析逻辑已下沉 :core 的 SourceJsonParser（桌面端复用同一份）
+        SourceJsonParser.normalizeUrls(data, sourceKey, searchToken)
     }
 
     @JvmStatic

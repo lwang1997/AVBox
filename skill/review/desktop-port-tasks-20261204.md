@@ -565,3 +565,73 @@ export JAVA_HOME="/c/Users/15937/.jdks/jbr-21.0.8"
    接 `PyProcessHost` 跑 py 源，让桌面端有真实的首页/搜索/详情。
 2. libmpv 实机验证（本机无 libmpv，仅编译过）。
 3. 可选：`SettingsPage` 的 UpdateManager/PermissionHelper 端口化后下沉；`ConfigManagePage` 契约化。
+
+---
+
+## 十一、2026-12-04 桌面数据层落地（桌面端从「调试壳」到「能浏览」）
+
+### 关键发现：现有配置里没有 py 源
+
+实测 `~/.avbox/kv.properties` 里上游桌面版缓存的 `desktop_vod_config_json`：
+**69 个站点全部是 `type=4`**（`http://192.210.228.222:18080/tv/<key>` + `ext={"token":"..."}`），
+零个 `type=3`（py）。因此「接 PyProcessHost 跑 py 源」对当前配置毫无收益，
+本批改为把 **type=1/4 的纯 HTTP 链路**打通；`PyProcessHost` + `adapter.py` 保持原样待用。
+
+### 新增（`:desktop`）
+
+| 文件 | 职责 |
+|---|---|
+| `data/DesktopConfigRepository` | KV `api_url` → `ConfigParser.configUrl` → `ConfigFetcher.fetchText` → `parseSites`；内存 + 磁盘缓存（`~/.avbox/config_cache.json` + `.url` 戳）；`sites()/find()/homeSource()/searchableSites()/switchTo()` |
+| `data/DesktopSourceClient` | `type=1/4` 的 `sorts / category / search / detail`，逐参数对齐 app 的 Sort/List/Search/DetailLoader；返回 `Outcome.Ok/Err` 不抛异常 |
+| `data/DesktopSelfTest` | 无 GUI 自检 `--selftest [源key]`：配置 → 分类 → 列表 → 详情 → 搜索，打 stdout + 退出码 |
+| `page/DesktopBrowsePage` | 直接复用 `:ui` 的 `HomeGridLayout`；`DesktopBrowseController` 组装 `HomeGridState`/`HomeGridActions`（桌面端无 ViewModel，用状态持有者替代）；源下拉、搜索框、刷新、错误条 |
+| `page/DesktopDetailPage` | 海报/元数据/简介 + 线路 chips + 剧集 chips + 播放地址（复制 / 用系统浏览器打开） |
+
+### 复用而非复制
+
+把 app 侧 `SourceResultParser.sortJson` 与 `SourceHelper.absXml` 的**纯解析**部分下沉到
+`:core` 的 `SourceJsonParser`（`parseSort` / `parseList` / `normalizeUrls` / `extendParam`）：
+
+- `parseSort`：`AbsSortJson.toAbsSortXml()` + `filters` 展开（`key/name/value[{n,v}]` → `SortFilter`）；
+- `parseList`：`AbsJson.toAbsXml()`；
+- `normalizeUrls`：`线路1$url1#线路2$url2` → `UrlInfo.beanList` + 打 `sourceKey`（原 `SourceHelper.absXml` 逐字搬迁）。
+
+app 侧改为委托调用，**行为不变**，桌面端零复制复用同一份解析。
+
+### 三处必须知道的实现细节
+
+1. `Http.get` 依赖 `HttpClients.defaultClient` —— 桌面端此前从未初始化，
+   现在 `main()` 里 `KV.install` 之后调用 `HttpClients.init()`（DoH / 代理选择器 / 信任所有证书都在里面）。
+2. **上游缓存键可直接复用**：`desktop_vod_config_json`（配置原文）+ `desktop_vod_config_label`（对应 url）。
+   `DesktopConfigRepository.load(useCache=true)` 先读它，网络失败时也退回它 →
+   换源前桌面端首屏 0 网络请求（实测 10~12 ms 解析出 69 个站点）。
+3. **分页兜底**：少数接口不下发 `pagecount`，`hasMore` 会永远为真。
+   `loadPartition` 里「追加页返回空列表 → `maxPage = page - 1`」；追加失败不清空已有列表、不置 Error 态。
+
+### 自检实测（`./gradlew :desktop:run --args="--selftest ffzy"`）
+
+```
+[selftest] 站点 69 个，首页源=4KAV，耗时 11 ms
+[selftest] - ffzy 分类 4 个: 电影片, 连续剧, 综艺片, 动漫片
+[selftest]   ffzy 分类「电影片」第 1 页 50 条 / 共 893 页，示例=疯人：妓女与妓女…
+[selftest]   ffzy 详情「…」线路 2 条，首条剧集 1 集
+[selftest]   ffzy 搜索「…」→ 1 条
+[selftest] 通过 1/1 个源
+[selftest] exit=0
+```
+
+`4KAV` 也能跑通（2 分类 / 第 1 页 24 条 / 详情 1 线路 104 集），但它的**上游搜索接口本身是坏的**
+（代理把域名拼成 `4k-av.comf`，返回 `ConnectionError`），所以搜索 0 条不是本端问题。
+
+### 桌面端仍不支持
+
+- `type=0`（XML 接口源）：需要 xstream 解 XML，桌面端未加依赖；
+- `type=3`（py 脚本源）：`PyProcessHost` + `adapter.py` 已就绪但缺 `downloadPlugin` 桥接，
+  当前配置用不到，暂不实现（要做时在 adapter 加 `prepare(apiUrl, baseDir, extend)` 一步到位）。
+- 播放：`MpvKernelPlayer` 仍无 libmpv 可验，详情页暂时「复制地址 / 交给系统浏览器」。
+
+### 下一步
+
+1. libmpv 实机验证（本机无 libmpv，仅编译过）；或把 `DesktopPipWindow` + `MpvKernelPlayer` 接进详情页。
+2. `:desktop` 加 `desktop/src/test` 跑 `DesktopSelfTest`（需接受它依赖外网，或改成录制样本）。
+3. 可选下沉继续：`SettingsPage`（UpdateManager/PermissionHelper 端口化）、`ConfigManagePage`、`RecordsPage`。
