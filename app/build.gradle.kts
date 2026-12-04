@@ -130,9 +130,6 @@ configurations.configureEach {
     }
 }
 
-ksp {
-    arg("room.schemaLocation", "$projectDir/schemas")
-}
 // 内置代理内核：构建期下载 mihomo 官方 Android arm64 二进制并作为 libmihomo.so 打进 APK。
 // 二进制不进 git，缓存到 ~/.gradle/caches/avbox-mihomo；离线构建复用缓存。
 abstract class PrepareMihomoCoreTask : DefaultTask() {
@@ -225,7 +222,6 @@ dependencies {
     implementation(libs.snakeyaml)
     implementation(libs.androidx.webkit)
     implementation(libs.kotlinx.coroutines.android)
-    ksp(libs.androidx.room.compiler)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.sqlite.bundled)
     implementation(libs.okio)

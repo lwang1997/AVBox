@@ -40,7 +40,7 @@ interface DownloadRepository {
     suspend fun delete(id: String)
 }
 
-internal class RoomDownloadRepository(
+class RoomDownloadRepository(
     private val dao: () -> DownloadTaskDao,
 ) : DownloadRepository {
 

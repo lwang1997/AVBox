@@ -11,6 +11,10 @@ import kotlinx.coroutines.runBlocking
 
 object HistoryWriter {
 
+    /** 平台侧注入仓储（app=AppGraph，desktop=DesktopGraph）；未注入时写入静默丢弃。 */
+    @Volatile
+    var historyRepository: HistoryRepository? = null
+
     private val writer: ExecutorService by lazy {
         Executors.newSingleThreadExecutor { runnable -> Thread(runnable, "vod-history-writer") }
     }
@@ -34,8 +38,9 @@ object HistoryWriter {
         sourceKey?.takeIf { it.isNotEmpty() } ?: info.sourceKey.orEmpty()
 
     private fun touchNow(sourceKey: String, vodId: String) {
+        val repo = historyRepository ?: return
         val updated = try {
-            runBlocking { AppGraph.historyRepository.touchVodRecord(sourceKey, vodId) }
+            runBlocking { repo.touchVodRecord(sourceKey, vodId) }
         } catch (th: Throwable) {
             AppLog.e("HistoryWriter", "echo-history touch failed: " + th, th)
             return
@@ -49,8 +54,9 @@ object HistoryWriter {
     }
 
     private fun writeNow(sourceKey: String, info: VodInfo) {
+        val repo = historyRepository ?: return
         try {
-            runBlocking { AppGraph.historyRepository.insertVodRecord(sourceKey, info) }
+            runBlocking { repo.insertVodRecord(sourceKey, info) }
         } catch (th: Throwable) {
             AppLog.e("HistoryWriter", "echo-history insert failed: " + th, th)
             return

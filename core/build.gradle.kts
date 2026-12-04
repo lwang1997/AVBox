@@ -3,6 +3,7 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
 }
 
 // T0：:core 从 kotlin("jvm") 改为 KMP。
@@ -49,6 +50,8 @@ kotlin {
                 implementation(libs.okhttp.dnsoverhttps)
                 api(libs.okio)
                 api(libs.kotlinx.coroutines.core)
+                // Room 数据层（实体/DAO/仓储）：room3 是 KMP 构件，双目标各自解析实现
+                implementation(libs.androidx.room.runtime)
                 // org.json：Android 由 android.jar 提供（同名同 API），桌面端才需要真实 jar。
                 // 若这里用 api，APK 的 dex 会同时看到平台实现与 jar 里的实现，出现 duplicate class。
                 compileOnly(libs.json)
@@ -81,6 +84,15 @@ kotlin {
 configurations.named("jvmSharedMainImplementation") {
     exclude(group = "xmlpull", module = "xmlpull")
     exclude(group = "xpp3", module = "xpp3_min")
+}
+
+// Room 编译器：实体/DAO 在 jvmSharedMain，按目标各自处理生成代码
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
+}
+dependencies {
+    add("kspAndroid", libs.androidx.room.compiler)
+    add("kspJvm", libs.androidx.room.compiler)
 }
 
 android {

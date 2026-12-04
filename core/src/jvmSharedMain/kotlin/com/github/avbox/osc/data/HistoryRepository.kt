@@ -1,6 +1,6 @@
 package com.github.avbox.osc.data
 
-import android.text.TextUtils
+
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.HistoryHelper
@@ -33,7 +33,7 @@ interface HistoryRepository {
     suspend fun deleteVodRecordAll()
 }
 
-internal class RoomHistoryRepository(
+class RoomHistoryRepository(
     private val records: () -> VodRecordDao,
 ) : HistoryRepository {
 
@@ -62,7 +62,7 @@ internal class RoomHistoryRepository(
     override suspend fun getVodInfo(sourceKey: String, vodId: String): VodInfo? {
         val record = records().getVodRecord(CurrentSubscription.cid(), sourceKey, vodId)
         try {
-            if (record != null && record.dataJson != null && !TextUtils.isEmpty(record.dataJson)) {
+            if (record != null && record.dataJson != null && !record.dataJson.isNullOrEmpty()) {
                 val vodInfo = vodInfoGson().fromJson<VodInfo>(record.dataJson, vodInfoType())
                 if (vodInfo.name == null) return null
                 return vodInfo
@@ -80,7 +80,7 @@ internal class RoomHistoryRepository(
 
     private fun parseRecord(record: VodRecord): VodInfo? {
         try {
-            if (record.dataJson != null && !TextUtils.isEmpty(record.dataJson)) {
+            if (record.dataJson != null && !record.dataJson.isNullOrEmpty()) {
                 val parsed = vodInfoGson().fromJson<VodInfo>(record.dataJson, vodInfoType())
                 if (parsed.name != null) {
                     return parsed.copy(sourceKey = record.sourceKey, updateTime = record.updateTime)

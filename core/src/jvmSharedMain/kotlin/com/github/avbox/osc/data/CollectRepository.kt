@@ -22,7 +22,7 @@ interface CollectRepository {
     suspend fun deleteVodCollectAll()
 }
 
-internal class RoomCollectRepository(
+class RoomCollectRepository(
     private val collects: () -> VodCollectDao,
 ) : CollectRepository {
 

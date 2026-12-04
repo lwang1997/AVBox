@@ -1,7 +1,7 @@
 package com.github.avbox.osc.util
 
 object HistoryMerge {
-    internal const val KEY = "history_merge"
+    const val KEY = "history_merge"
 
     private val YEAR_PATTERN = Regex("(?:19|20)\\d{2}")
 

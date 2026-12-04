@@ -43,6 +43,8 @@ object AppDataManager {
                     .setJournalMode(RoomDatabase.JournalMode.TRUNCATE)
                     .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .build()
+                // :core 的 HistoryWriter 走可插拔仓储（app=AppGraph，desktop=DesktopGraph）
+                HistoryWriter.historyRepository = AppGraph.historyRepository
             }
             return requireNotNull(dbInstance) { "database instance not created" }
         }

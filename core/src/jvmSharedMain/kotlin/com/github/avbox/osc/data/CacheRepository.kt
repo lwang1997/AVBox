@@ -19,7 +19,7 @@ interface CacheRepository : WatchProgressCachePort {
     override suspend fun clearAllProgress(): List<String>
 }
 
-internal class RoomCacheRepository(
+class RoomCacheRepository(
     private val caches: () -> CacheDao,
 ) : CacheRepository {
 

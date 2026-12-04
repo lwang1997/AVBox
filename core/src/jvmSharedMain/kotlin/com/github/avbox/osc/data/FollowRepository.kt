@@ -36,7 +36,7 @@ interface FollowRepository {
     suspend fun deleteSelected(ids: List<Int>)
 }
 
-internal class RoomFollowRepository(
+class RoomFollowRepository(
     private val follows: () -> VodFollowDao,
 ) : FollowRepository {
 

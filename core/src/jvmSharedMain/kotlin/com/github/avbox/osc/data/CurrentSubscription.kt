@@ -4,7 +4,7 @@ import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.KV
 
-internal object CurrentSubscription {
+object CurrentSubscription {
 
     fun cid(): String {
         val apiUrl = KV.get(KVKeys.API_URL, "")
