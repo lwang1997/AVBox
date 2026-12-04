@@ -699,3 +699,44 @@ gradle 运行与**打包产物 exe** 都通过（exe 里 dll 放 AVBox.exe 同�
   pause/resume/seek 状态机全部正确——**产物开箱即含播放内核**。
 - 关于「嵌入 exe 单文件」：123MB DLL 无法也无需嵌进 exe（mpv 要求真实文件路径），
   目录分发是标准做法；如需单文件交付可再包 jpackage 的 exe/msi 安装器（内部同样是解目录）。
+
+## 十三、主界面导航壳下沉（MainShell，同日）
+
+**动机**：用户反馈桌面 UI 与手机端不一致——桌面此前是精简调试壳，导航视觉与手机完全两套。
+目标是走原作者路线：导航壳下沉到 `:ui`，桌面直接复用同一份 Compose 代码，后续不再双端维护。
+
+### 下沉内容
+
+- `:ui/page/MainShell.kt`（新）：自 app `MainScreen.kt` 的 `MainContent` 整体下沉——
+  HorizontalPager + ShortNavigationBar/NavigationRail/FloatingNavBar 三种导航形态 +
+  SheetHost + 液态玻璃背景带，tab 列表与页面内容参数化
+  （`MainShellTab(labelRes, icon)` + `page(index, contentPadding, selectTab)` 插槽）。
+- app `MainScreen.kt` 变薄壳：只保留 Boot 弹窗 / 更新弹窗 / 返回退出 / 直播跳转 / HomeViewModel。
+- 桌面 `Main.kt` 默认走 MainShell 产品壳（浏览 tab）；debug 标签页移到 `--debug-ui` 参数。
+
+### 新接缝与坑
+
+- **`PlatformPageLifecycleOwner`**（expect/actual，PlatformLifecycle.kt）：对应 androidx
+  `rememberLifecycleOwner(maxLifecycle)`——该 API 要 lifecycle 2.11，桌面 KMP 构件
+  （org.jetbrains delegate → androidx 2.9.4）没有。Android actual 用原 API；桌面 actual
+  透传 `LocalLifecycleOwner.current`（桌面 tab 极少，门控暂无收益）。
+- **`kotlinx-coroutines-swing`**：lifecycle-compose 2.9.x 的 `collectAsStateWithLifecycle`
+  内部 `repeatOnLifecycle` 用 `Dispatchers.Main`，JVM 上缺失会在**组合期直接崩**
+  （"Main dispatcher is missing"）。desktop 模块补 swing 依赖后 GUI 冒烟通过。
+- `ShortNavigationBar` 两端都是稳定 API（1.5.0-alpha29 / 1.12.0-alpha03 反编译确认 0 处
+  Expressive OptIn）；原 app 文件级 `@OptIn(ExperimentalMaterial3ExpressiveApi)` 是冗余的，
+  且该注解在桌面 material3 里 internal，共享层不能引用。
+
+### 验收
+
+- `:ui` 双目标 / `:desktop:compileKotlin` / `:app:assembleDebug` / `assembleRelease` /
+  `compileDebugUnitTestKotlin` / `:core:jvmTest` `:ui:jvmTest` 全绿；
+- 打包产物 `AVBox.exe --selftest ffzy` exit=0；GUI 冒烟启动无异常；
+- 真机 debug 包安装启动 + 三 tab 切换无 FATAL。
+
+### 后续（UI 一致性路线，按此范式继续）
+
+1. HomePage 下沉（HomePage 774 行，耦合 HomeViewModel/Activity 跳转/Toast，量大）
+2. SettingsPage 壳 / RecordsPage / ConfigManagePage
+3. DetailScreen（DetailActivity 935 + DetailViewModel 1489，最大件）
+4. 桌面 tab 扩容：Records/Following/Settings 需要桌面数据层（Room/VM 等价物）先行

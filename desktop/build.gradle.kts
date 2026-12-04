@@ -32,6 +32,9 @@ dependencies {
     implementation("org.openjfx:javafx-swing:$javafxVersion:$javafxClassifier")
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
+    // lifecycle-compose 的 collectAsStateWithLifecycle/repeatOnLifecycle 内部用 Dispatchers.Main，
+    // JVM 上由 coroutines-swing 提供（缺失会在 UI 组合期抛 "Main dispatcher is missing"）
+    implementation(libs.kotlinx.coroutines.swing)
 }
 
 compose.desktop {

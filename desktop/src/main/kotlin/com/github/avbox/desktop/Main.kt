@@ -46,11 +46,14 @@ import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
 import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.desktop.data.DesktopSourceClient
+import com.github.avbox.desktop.page.DesktopBrowsePage
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.ui.page.ConfigTmdbActions
 import com.github.avbox.osc.ui.page.ConfigTmdbScreen
 import com.github.avbox.osc.ui.page.ConfigTmdbState
+import com.github.avbox.osc.ui.page.MainShell
+import com.github.avbox.osc.ui.page.MainShellTab
 import com.github.avbox.osc.ui.page.TmdbPosterStyle
 import com.github.avbox.osc.ui.page.ThemeSettingsScreen
 import com.github.avbox.osc.ui.page.TmdbTest
@@ -59,6 +62,9 @@ import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.PropertiesFileStore
 import com.github.avbox.osc.util.TmdbImageQuality
+import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.ic_tab_home
+import com.github.avbox.ui.resources.tab_home
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -78,6 +84,7 @@ private enum class DebugTab(val title: String) {
 
 fun main(args: Array<String>) {
     val dataDir = appDataDir()
+    val debugUi = args.contains("--debug-ui")
     DesktopPlatform.install(dataDir, versionName = "1.4.5")
     // 与上游桌面版同构的 kv.properties：可直接读到它们写下的 api_url / desktop_* / cache_*
     KV.install(PropertiesFileStore(dataDir))
@@ -146,7 +153,7 @@ fun main(args: Array<String>) {
             // 与手机端同一个主题实现（:ui 的 AVBoxTheme），平台差异由 PlatformTheme 的 jvm actual 处理
             AVBoxTheme(manageStatusBarIcons = false) {
                 Surface(modifier = Modifier.fillMaxSize()) {
-                    Shell(dataDir)
+                    Shell(dataDir, debugUi)
                 }
             }
         }
@@ -154,11 +161,32 @@ fun main(args: Array<String>) {
 }
 
 @Composable
-private fun Shell(dataDir: File) {
-    var tab by remember { mutableStateOf(DebugTab.Browse) }
+private fun Shell(dataDir: File, debugUi: Boolean) {
     // 数据层单例：配置仓库（KV api_url + 磁盘缓存）+ 源访问客户端（type=1/4 纯 HTTP）
     val repo = remember { DesktopConfigRepository(dataDir) }
     val client = remember { DesktopSourceClient() }
+    if (debugUi) {
+        DebugShell(repo, client, dataDir)
+    } else {
+        // 产品壳：与手机端同一个 MainShell（:ui 共享代码），导航视觉完全一致
+        MainShell(
+            tabs = listOf(
+                MainShellTab(Res.string.tab_home, Res.drawable.ic_tab_home),
+            ),
+            page = { _, contentPadding, _ ->
+                DesktopBrowsePage(repo, client, contentPadding = contentPadding)
+            },
+        )
+    }
+}
+
+@Composable
+private fun DebugShell(
+    repo: DesktopConfigRepository,
+    client: DesktopSourceClient,
+    dataDir: File,
+) {
+    var tab by remember { mutableStateOf(DebugTab.Browse) }
     Column(modifier = Modifier.fillMaxSize()) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),

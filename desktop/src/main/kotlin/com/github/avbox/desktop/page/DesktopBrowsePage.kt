@@ -58,6 +58,7 @@ import kotlinx.coroutines.launch
 fun DesktopBrowsePage(
     repo: DesktopConfigRepository,
     client: DesktopSourceClient,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     val scope = rememberCoroutineScope()
     val controller = remember(repo, client) { DesktopBrowseController(repo, client, scope) }
@@ -126,7 +127,7 @@ fun DesktopBrowsePage(
                 state = controller.gridState,
                 actions = controller.actions,
                 topPadding = 0.dp,
-                contentPadding = PaddingValues(0.dp),
+                contentPadding = contentPadding,
                 pullState = pullState,
                 onCardClick = { video ->
                     val source = controller.source
