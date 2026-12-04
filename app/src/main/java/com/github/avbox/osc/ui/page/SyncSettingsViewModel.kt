@@ -13,21 +13,6 @@ import com.github.avbox.osc.sync.SyncResult
 import com.github.avbox.osc.util.PendingRestart
 import kotlinx.coroutines.launch
 
-data class SyncSettingsState(
-    val url: String = "",
-    val user: String = "",
-    val password: String = "",
-    val encryptPassword: String = "",
-    val autoEnabled: Boolean = false,
-    val syncHistory: Boolean = true,
-    val syncCollect: Boolean = true,
-    val syncFollow: Boolean = true,
-    val syncProgress: Boolean = true,
-    val busy: Boolean = false,
-    val testing: Boolean = false,
-    val lastSyncAt: Long = 0L,
-)
-
 /** 同步页状态容器。网络操作在 ViewModel，UI 只读 state。 */
 class SyncSettingsViewModel : ViewModel() {
 

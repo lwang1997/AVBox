@@ -7,34 +7,25 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.viewmodel.compose.viewModel
-import com.github.avbox.osc.R
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
+import com.github.avbox.osc.ui.components.RestartPromptDialog
 import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
-import com.github.avbox.osc.ui.components.RestartPromptDialog
 import com.github.avbox.osc.ui.components.SettingsGroup
 import com.github.avbox.osc.ui.components.SettingsRow
 import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.SettingsTestButton
 import com.github.avbox.osc.ui.components.SettingsTextFieldRow
 import com.github.avbox.osc.ui.components.TopBarActionBox
-import java.text.SimpleDateFormat
-import java.util.Date
-import java.util.Locale
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
 
@@ -47,11 +38,10 @@ private val FieldHeight = 44.dp
 @Composable
 fun SyncSettingsScreen(
     onNavigateBack: () -> Unit,
-    vm: SyncSettingsViewModel = viewModel(),
+    state: SyncSettingsState,
+    actions: SyncSettingsActions,
 ) {
-    val context = LocalContext.current
-    val state by vm.state
-    var showRestartPrompt by remember { mutableStateOf(false) }
+    val showRestartPrompt = remember { mutableStateOf(false) }
 
     AppTopBarScaffold(
         titleContent = {
@@ -81,7 +71,7 @@ fun SyncSettingsScreen(
                     SettingsTextFieldRow(
                         label = stringResource(Res.string.settings_sync_url),
                         value = state.url,
-                        onValueChange = vm::setUrl,
+                        onValueChange = actions.setUrl,
                         modifier = Modifier.padding(horizontal = CardContentPadding, vertical = FieldVerticalPadding),
                         placeholder = stringResource(Res.string.settings_sync_url_hint),
                         fieldShape = FieldShape,
@@ -92,7 +82,7 @@ fun SyncSettingsScreen(
                     SettingsTextFieldRow(
                         label = stringResource(Res.string.settings_sync_user),
                         value = state.user,
-                        onValueChange = vm::setUser,
+                        onValueChange = actions.setUser,
                         modifier = Modifier.padding(horizontal = CardContentPadding, vertical = FieldVerticalPadding),
                         clearable = true,
                         fieldShape = FieldShape,
@@ -103,7 +93,7 @@ fun SyncSettingsScreen(
                     SettingsTextFieldRow(
                         label = stringResource(Res.string.settings_sync_password),
                         value = state.password,
-                        onValueChange = vm::setPassword,
+                        onValueChange = actions.setPassword,
                         modifier = Modifier.padding(horizontal = CardContentPadding, vertical = FieldVerticalPadding),
                         masked = true,
                         fieldShape = FieldShape,
@@ -114,7 +104,7 @@ fun SyncSettingsScreen(
                     Column(modifier = Modifier.padding(CardContentPadding)) {
                         SettingsTestButton(
                             text = stringResource(Res.string.settings_sync_test),
-                            onClick = { vm.testConnection(context) },
+                            onClick = actions.testConnection,
                             loading = state.testing,
                         )
                     }
@@ -127,7 +117,7 @@ fun SyncSettingsScreen(
                     SettingsTextFieldRow(
                         label = stringResource(Res.string.settings_sync_encrypt_password),
                         value = state.encryptPassword,
-                        onValueChange = vm::setEncryptPassword,
+                        onValueChange = actions.setEncryptPassword,
                         modifier = Modifier.padding(horizontal = CardContentPadding, vertical = FieldVerticalPadding),
                         placeholder = stringResource(Res.string.settings_sync_encrypt_hint),
                         masked = true,
@@ -144,7 +134,7 @@ fun SyncSettingsScreen(
                         title = stringResource(Res.string.settings_sync_auto_enable),
                         subtitle = stringResource(Res.string.settings_sync_auto_subtitle),
                         checked = state.autoEnabled,
-                        onCheckedChange = vm::setAuto,
+                        onCheckedChange = actions.setAuto,
                     )
                 }
             }
@@ -155,28 +145,28 @@ fun SyncSettingsScreen(
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_sync_item_history),
                         checked = state.syncHistory,
-                        onCheckedChange = vm::setItemHistory,
+                        onCheckedChange = actions.setItemHistory,
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_sync_item_collect),
                         checked = state.syncCollect,
-                        onCheckedChange = vm::setItemCollect,
+                        onCheckedChange = actions.setItemCollect,
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_sync_item_follow),
                         checked = state.syncFollow,
-                        onCheckedChange = vm::setItemFollow,
+                        onCheckedChange = actions.setItemFollow,
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_sync_item_progress),
                         checked = state.syncProgress,
-                        onCheckedChange = vm::setItemProgress,
+                        onCheckedChange = actions.setItemProgress,
                     )
                 }
             }
@@ -188,7 +178,7 @@ fun SyncSettingsScreen(
                         title = stringResource(Res.string.settings_sync_now),
                         subtitle = stringResource(Res.string.settings_sync_now_subtitle),
                         enabled = !state.busy,
-                        onClick = { vm.syncNow(context) },
+                        onClick = actions.syncNow,
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
@@ -196,7 +186,7 @@ fun SyncSettingsScreen(
                         title = stringResource(Res.string.settings_sync_upload_settings),
                         subtitle = stringResource(Res.string.settings_sync_settings_subtitle),
                         enabled = !state.busy,
-                        onClick = { vm.uploadSettings(context) },
+                        onClick = actions.uploadSettings,
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
@@ -204,7 +194,7 @@ fun SyncSettingsScreen(
                         title = stringResource(Res.string.settings_sync_download_settings),
                         subtitle = stringResource(Res.string.settings_sync_settings_subtitle),
                         enabled = !state.busy,
-                        onClick = { vm.downloadSettings(context) { showRestartPrompt = true } },
+                        onClick = { actions.downloadSettings { showRestartPrompt.value = true } },
                     )
                 }
             }
@@ -214,7 +204,7 @@ fun SyncSettingsScreen(
                 SettingsCard(SettingsCardPosition.SINGLE) {
                     SettingsRow(
                         title = stringResource(Res.string.settings_sync_last),
-                        valueText = if (state.lastSyncAt > 0) formatTime(state.lastSyncAt)
+                        valueText = if (state.lastSyncAt > 0) formatSyncTime(state.lastSyncAt)
                         else stringResource(Res.string.settings_sync_never),
                     )
                 }
@@ -224,12 +214,7 @@ fun SyncSettingsScreen(
         }
     }
 
-    if (showRestartPrompt) {
-        RestartPromptDialog(Res.string.settings_restart_after_sync) { showRestartPrompt = false }
+    if (showRestartPrompt.value) {
+        RestartPromptDialog(Res.string.settings_restart_after_sync) { showRestartPrompt.value = false }
     }
-}
-
-private fun formatTime(ms: Long): String {
-    val fmt = SimpleDateFormat("yyyy-MM-dd HH:mm", Locale.getDefault())
-    return fmt.format(Date(ms))
 }
