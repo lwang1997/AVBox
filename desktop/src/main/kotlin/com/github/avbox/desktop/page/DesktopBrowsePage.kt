@@ -85,8 +85,6 @@ fun DesktopBrowsePage(
     repo: DesktopConfigRepository,
     client: DesktopSourceClient,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    /** 播放页开关：供 MainShell 收起底部导航（否则导航浮层会压住播放控制条）。 */
-    onPlayerOpenChange: (Boolean) -> Unit = {},
     /** 二级页面（详情/分区）开关：进入后隐藏左侧 tab 栏，让内容铺满窗口。 */
     onSecondaryOpenChange: (Boolean) -> Unit = {},
     /** 详情页开关：与原版一致，详情内容从窗口顶部开始（背幕铺到标题栏下）。 */
@@ -106,13 +104,11 @@ fun DesktopBrowsePage(
     val playedPercents by PlaybackProgress.percents.collectAsState()
     val episodeTotals = remember(controller.continueWatching) { EpisodeTotals.snapshot() }
     var detailTarget by remember { mutableStateOf<DetailTarget?>(null) }
-    var playerTarget by remember { mutableStateOf<PlayerLaunch?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchPartitionTarget by remember { mutableStateOf<SearchPartitionTarget?>(null) }
     var configOpen by remember { mutableStateOf(false) }
     var partitionTarget by remember { mutableStateOf<MovieSort.SortData?>(null) }
 
-    LaunchedEffect(playerTarget != null) { onPlayerOpenChange(playerTarget != null) }
     val secondaryOpen = detailTarget != null || partitionTarget != null || searchOpen
     LaunchedEffect(secondaryOpen) { onSecondaryOpenChange(secondaryOpen) }
     LaunchedEffect(detailTarget != null) { onDetailOpenChange(detailTarget != null) }
@@ -158,23 +154,6 @@ fun DesktopBrowsePage(
         }
     }
 
-    val player = playerTarget
-    if (player != null) {
-        // 播放页放在页面插槽内即可，但必须让 MainShell 把底部导航胶囊收起来
-        // （否则控制条正好被导航玻璃带压住）。打开/关闭时通过 onPlayerOpenChange 通知上层。
-        DesktopPlayerPage(
-            client = player.client,
-            source = player.source,
-            playFlag = player.playFlag,
-            url = player.url,
-            title = player.title,
-            episodes = player.episodes,
-            initialIndex = player.index,
-            onClose = { playerTarget = null },
-        )
-        return
-    }
-
     val target = detailTarget
     if (target != null) {
         DesktopDetailPage(
@@ -186,7 +165,9 @@ fun DesktopBrowsePage(
             contentPadding = contentPadding,
             onBack = { detailTarget = null },
             onPlay = { url, label, episodes, index, playFlag ->
-                playerTarget = PlayerLaunch(url, label, episodes, index, client, target.source, playFlag)
+                DesktopPlayerLauncher.open(
+                    PlayerLaunch(url, label, episodes, index, client, target.source, playFlag),
+                )
             },
         )
         return
@@ -304,17 +285,6 @@ internal data class DetailTarget(
 internal data class SearchPartitionTarget(
     val videos: List<Movie.Video>,
     val title: String,
-)
-
-/** 详情页点剧集后启动内置播放的参数（url/标题/整季剧集列表/当前集下标/站点上下文）。 */
-internal data class PlayerLaunch(
-    val url: String,
-    val title: String,
-    val episodes: List<Pair<String, String>>,
-    val index: Int,
-    val client: DesktopSourceClient,
-    val source: SourceBean,
-    val playFlag: String?,
 )
 
 /** 分区全量页：顶部返回 + 网格（筛选/翻页与首页同一套控制器逻辑）。 */

@@ -1,0 +1,277 @@
+package com.github.avbox.desktop.danmaku
+
+import com.github.avbox.osc.net.HttpClients
+import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.DanmuSettingsConfig
+import com.github.avbox.osc.util.DanmuSettingsState
+import com.google.gson.JsonArray
+import com.google.gson.JsonElement
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import java.net.URLEncoder
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import okhttp3.Request
+
+/** 一条弹幕：mode 1/2/3 滚动，4 底部固定，5 顶部固定。 */
+data class DanmuItem(
+    val timeMs: Long,
+    val mode: Int,
+    val color: Int,
+    val size: Float,
+    val text: String,
+)
+
+/**
+ * 桌面端弹幕数据：优先用站点 play 接口直接返回的 danmaku 地址；
+ * 没有时按手机版逻辑走内置弹幕 API（也支持设置里填的自定义 API，接口同 /api/v2 规范）。
+ */
+object DesktopDanmaku {
+
+    private const val BUILTIN_API = "https://danmuapi-lilac-tau.vercel.app/87654321"
+
+    /**
+     * 解析一集的弹幕。阻塞 IO 已切到 [Dispatchers.IO]，调用方直接在 LaunchedEffect 里调用即可。
+     *
+     * @param inline 站点 play 返回的 danmaku 字段（URL / XML / JSON），可为空
+     * @param title 片名（自动搜索用）
+     * @param episode 集名（如「第01集」，自动搜索用）
+     */
+    suspend fun resolve(
+        inline: String?,
+        title: String,
+        episode: String,
+    ): List<DanmuItem> = withContext(Dispatchers.IO) {
+        val config = DanmuSettingsState.config
+        val inlineItems = runCatching {
+            val raw = fetchInline(inline) ?: return@runCatching emptyList()
+            parse(raw, config)
+        }.getOrElse {
+            AppLog.e("desktop-danmaku inline error: " + it.message)
+            emptyList()
+        }
+        if (inlineItems.isNotEmpty()) return@withContext inlineItems
+        if (!config.autoSearch) return@withContext emptyList()
+
+        val base = config.api.trim().trimEnd('/').ifBlank { BUILTIN_API }
+        val comment = runCatching { searchComment(base, title, episode) }.getOrElse {
+            AppLog.e("desktop-danmaku search error: " + it.message)
+            null
+        } ?: return@withContext emptyList()
+        runCatching { parse(comment, config) }.getOrElse {
+            AppLog.e("desktop-danmaku parse error: " + it.message)
+            emptyList()
+        }
+    }
+
+    private fun fetchInline(inline: String?): String? {
+        val value = inline?.trim().orEmpty()
+        if (value.isEmpty()) return null
+        if (value.startsWith("<") || value.startsWith("{") || value.startsWith("[")) return value
+        if (value.startsWith("http", ignoreCase = true)) return httpText(value)
+        return null
+    }
+
+    /* ---------------------------------------------------------- 自动搜索 */
+
+    private fun searchComment(base: String, title: String, episode: String): String? {
+        val number = Regex("\\d+").find(episode)?.value?.toIntOrNull()
+        val name = URLEncoder.encode(title, "UTF-8")
+        val episodeQuery = if (number != null) "&episode=" + number else ""
+        val listBody = httpText(base + "/api/v2/search/episodes?anime=" + name + episodeQuery)
+        var id = listBody?.let { findEpisodeId(it, number) }
+        if (id == null) {
+            // 集列表查不到时退回 anime 搜索 → bangumi 详情
+            val animeId = httpText(base + "/api/v2/search/anime?keyword=" + name)
+                ?.let(::findAnimeId)
+            if (animeId != null) {
+                id = httpText(base + "/api/v2/bangumi/" + animeId)
+                    ?.let { findEpisodeId(it, number) }
+            }
+        }
+        if (id.isNullOrBlank()) {
+            AppLog.i("desktop-danmaku no match, title=$title, episode=$episode")
+            return null
+        }
+        return httpText(base + "/api/v2/comment/" + id + "?format=json")
+    }
+
+    private fun findAnimeId(body: String): String? {
+        val root = runCatching { JsonParser.parseString(body) }.getOrNull() ?: return null
+        val arrays = listOf("animes", "anime", "data")
+        for (key in arrays) {
+            val array = (root.asObjectOrNull()?.get(key) as? JsonArray) ?: continue
+            val first = array.firstOrNull { it.isJsonObject }?.asJsonObject ?: continue
+            val id = first.str("animeId") ?: first.str("id")
+            if (!id.isNullOrBlank()) return id
+        }
+        return null
+    }
+
+    private fun findEpisodeId(body: String, number: Int?): String? {
+        val root = runCatching { JsonParser.parseString(body) }.getOrNull() ?: return null
+        val episodes = ArrayList<JsonObject>()
+        collectEpisodes(root, episodes)
+        val candidates = episodes.filter { !it.str("episodeId").isNullOrBlank() || !it.str("id").isNullOrBlank() }
+        if (candidates.isEmpty()) return null
+        val matched = if (number == null) {
+            null
+        } else {
+            candidates.firstOrNull { episodeNumber(it) == number }
+                ?: candidates.firstOrNull { extractNumber(titleOf(it)) == number }
+        }
+        val chosen = matched ?: candidates.first()
+        return chosen.str("episodeId") ?: chosen.str("id")
+    }
+
+    private fun collectEpisodes(element: JsonElement, out: MutableList<JsonObject>) {
+        when {
+            element.isJsonArray -> element.asJsonArray.forEach { collectEpisodes(it, out) }
+            element.isJsonObject -> {
+                val obj = element.asJsonObject
+                (obj.get("episodes") as? JsonArray)?.forEach {
+                    if (it.isJsonObject) out.add(it.asJsonObject)
+                }
+                obj.entrySet().forEach { (key, value) ->
+                    if (key != "episodes") collectEpisodes(value, out)
+                }
+            }
+        }
+    }
+
+    private fun episodeNumber(obj: JsonObject): Int? {
+        for (key in listOf("episodeNumber", "number", "sort")) {
+            val value = extractNumber(obj.str(key) ?: "0")
+            if (value > 0) return value
+        }
+        return null
+    }
+
+    private fun titleOf(obj: JsonObject): String =
+        obj.str("episodeTitle") ?: obj.str("title") ?: obj.str("name") ?: ""
+
+    private fun extractNumber(text: String): Int =
+        Regex("\\d+").find(text)?.value?.toIntOrNull() ?: -1
+
+    /* ---------------------------------------------------------- 解析 */
+
+    private fun parse(raw: String, config: DanmuSettingsConfig): List<DanmuItem> {
+        val text = raw.trim()
+        if (text.isEmpty()) return emptyList()
+        val items = if (text.startsWith("<")) parseXml(text) else parseJson(text)
+        val offsetMs = config.timeOffsetSeconds * 1000L
+        val out = ArrayList<DanmuItem>(items.size)
+        for (item in items) {
+            val time = item.timeMs + offsetMs
+            if (time < 0) continue
+            val color = if (config.randomColor) DanmuSettingsState.randomColor() else item.color
+            out.add(item.copy(timeMs = time, color = color))
+        }
+        out.sortBy { it.timeMs }
+        AppLog.i("desktop-danmaku loaded count=" + out.size)
+        return out
+    }
+
+    private val xmlRegex = Regex(
+        """<d\s+p=["']([^"']*)["'][^>]*>([\s\S]*?)</d>""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private fun parseXml(xml: String): List<DanmuItem> {
+        val out = ArrayList<DanmuItem>()
+        xmlRegex.findAll(xml).forEach { match ->
+            val param = match.groupValues[1]
+            val content = decodeXml(match.groupValues[2])
+            parseOne(param, content)?.let { out.add(it) }
+        }
+        return out
+    }
+
+    private fun parseJson(json: String): List<DanmuItem> {
+        val root = runCatching { JsonParser.parseString(json) }.getOrNull() ?: return emptyList()
+        val out = ArrayList<DanmuItem>()
+        collectComments(root, out)
+        return out
+    }
+
+    private fun collectComments(element: JsonElement, out: MutableList<DanmuItem>) {
+        when {
+            element.isJsonArray -> element.asJsonArray.forEach { collectComments(it, out) }
+            element.isJsonObject -> {
+                val obj = element.asJsonObject
+                val param = obj.str("p")
+                val text = obj.str("m") ?: obj.str("text")
+                if (!param.isNullOrBlank() && !text.isNullOrBlank()) {
+                    parseOne(param, text)?.let { out.add(it) }
+                } else {
+                    obj.entrySet().forEach { (key, value) ->
+                        if (key != "p" && key != "m" && key != "text") collectComments(value, out)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun parseOne(param: String, text: String): DanmuItem? {
+        val content = text.trim()
+        if (content.isEmpty()) return null
+        val values = param.split(',')
+        if (values.size < 4) return null
+        val timeSec = values[0].toFloatOrNull() ?: return null
+        val mode = values[1].toIntOrNull() ?: 1
+        var size = values[2].toFloatOrNull() ?: 25f
+        var color = parseColor(values[3])
+        // 部分弹幕 API 把颜色放在 size 位、size 放在 color 位
+        if (size > 0xFFFFFF) {
+            color = size.toLong()
+            size = 25f
+        }
+        val argb = (0xFF000000L or (color and 0xFFFFFFL)).toInt()
+        return DanmuItem(
+            timeMs = (timeSec * 1000f).toLong(),
+            mode = mode,
+            color = argb,
+            size = size.coerceIn(12f, 64f),
+            text = content,
+        )
+    }
+
+    private fun parseColor(raw: String): Long {
+        val text = raw.trim()
+        return runCatching {
+            when {
+                text.startsWith("#") -> text.substring(1).toLong(16)
+                text.startsWith("0x", true) -> text.substring(2).toLong(16)
+                else -> text.toLong()
+            }
+        }.getOrDefault(0xFFFFFFL)
+    }
+
+    private fun decodeXml(text: String): String = text
+        .replace("&amp;", "&")
+        .replace("&quot;", "\"")
+        .replace("&apos;", "'")
+        .replace("&gt;", ">")
+        .replace("&lt;", "<")
+        .replace("&#39;", "'")
+
+    /* ---------------------------------------------------------- HTTP */
+
+    private fun httpText(url: String): String? {
+        val client = HttpClients.defaultClient ?: return null
+        val request = Request.Builder().url(url).get().build()
+        return runCatching {
+            client.newCall(request).execute().use { response ->
+                if (!response.isSuccessful) return@use null
+                response.body?.string()
+            }
+        }.getOrNull()
+    }
+
+    private fun JsonElement.asObjectOrNull(): JsonObject? = takeIf { it.isJsonObject }?.asJsonObject
+
+    private fun JsonObject.str(key: String): String? {
+        val value = get(key) ?: return null
+        return if (value.isJsonPrimitive) value.asString else null
+    }
+}

@@ -65,13 +65,57 @@ object DesktopFullscreenWin {
     }
 
     /**
-     * 去掉标题栏并把窗口铺满 [width]×[height]。重复调用安全（只保存第一次的原样式）。
+     * 直接按 AWT 窗口句柄进入真全屏：去掉标题栏 + 铺满 [x],[y] 起点的 [width]×[height]。
+     *
+     * 比按标题 `FindWindowW` 稳：Compose 窗口标题可能是视频名，甚至在切换期短暂变化，
+     * 句柄由 JNA 直接取，不依赖标题匹配。
+     */
+    fun enter(
+        window: java.awt.Window,
+        width: Int,
+        height: Int,
+        x: Int = 0,
+        y: Int = 0,
+    ): Boolean {
+        val hwnd = runCatching { Native.getWindowPointer(window) }.getOrNull() ?: return false
+        return enterHwnd(hwnd, width, height, x, y)
+    }
+
+    /** 还原指定 AWT 窗口的样式。 */
+    fun exit(window: java.awt.Window): Boolean {
+        val hwnd = runCatching { Native.getWindowPointer(window) }.getOrNull() ?: return false
+        if (savedHwnd != null && savedHwnd != hwnd) return false
+        return exitHwnd()
+    }
+
+    /**
+     * 去掉标题栏并把窗口铺满 [x],[y] 起点的 [width]×[height]。重复调用安全（只保存第一次的原样式）。
      * 返回是否成功。
      */
-    fun enter(title: String, width: Int, height: Int): Boolean {
-        val api = user32 ?: return false
+    fun enter(
+        title: String,
+        width: Int,
+        height: Int,
+        x: Int = 0,
+        y: Int = 0,
+    ): Boolean {
         val hwnd = hwndOf(title) ?: return false
+        return enterHwnd(hwnd, width, height, x, y)
+    }
+
+    private fun enterHwnd(
+        hwnd: Pointer,
+        width: Int,
+        height: Int,
+        x: Int,
+        y: Int,
+    ): Boolean {
+        val api = user32 ?: return false
         return runCatching {
+            // 上一个播放窗口已销毁时 savedHwnd 会失效，这里按句柄变化自动丢弃旧样式
+            if (savedHwnd != null && savedHwnd != hwnd) {
+                savedHwnd = null
+            }
             if (savedHwnd == null) {
                 savedHwnd = hwnd
                 savedStyle = api.GetWindowLongPtrW(hwnd, GWL_STYLE)
@@ -81,7 +125,7 @@ object DesktopFullscreenWin {
             val style = savedStyle and removeMask
             api.SetWindowLongPtrW(hwnd, GWL_STYLE, style or WS_POPUP)
             api.SetWindowPos(
-                hwnd, null, 0, 0, width, height,
+                hwnd, null, x, y, width, height,
                 SWP_FRAMECHANGED or SWP_NOZORDER or SWP_SHOWWINDOW,
             )
             true
@@ -89,7 +133,9 @@ object DesktopFullscreenWin {
     }
 
     /** 还原原始窗口样式。 */
-    fun exit(title: String): Boolean {
+    fun exit(title: String): Boolean = exitHwnd()
+
+    private fun exitHwnd(): Boolean {
         val api = user32 ?: return false
         val hwnd = savedHwnd ?: return false
         return runCatching {

@@ -1,0 +1,241 @@
+package com.github.avbox.desktop.page
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shadow
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.drawText
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
+import androidx.compose.ui.unit.sp
+import com.github.avbox.desktop.danmaku.DanmuItem
+import com.github.avbox.osc.ui.player.playerTextSize
+import com.github.avbox.osc.util.DanmuSettingsConfig
+import com.github.avbox.osc.util.DanmuSettingsState
+import kotlin.math.abs
+
+/**
+ * 桌面弹幕层：按播放位置驱动，滚动弹幕从右往左、顶部/底部弹幕居中停留。
+ *
+ * 位置由 mpv tick（约 200ms）提供，帧间用 [withFrameNanos] 插值，避免弹幕一跳一跳。
+ * 设置项直接读共享的 [DanmuSettingsState]（开关 / 行数 / 速度 / 透明度 / 字号）。
+ */
+@Composable
+fun DesktopDanmakuOverlay(
+    items: List<DanmuItem>,
+    positionMs: () -> Long,
+    playing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val config = DanmuSettingsState.config
+    if (items.isEmpty()) return
+
+    val density = LocalDensity.current
+    val measurer = rememberTextMeasurer()
+    val baseSize = playerTextSize(24f)
+    val positionProvider by rememberUpdatedState(positionMs)
+
+    var nowMs by remember { mutableLongStateOf(positionProvider()) }
+
+    LaunchedEffect(playing, items) {
+        if (!playing) {
+            nowMs = positionProvider()
+            return@LaunchedEffect
+        }
+        var basePosition = positionProvider()
+        var baseNanos = 0L
+        while (true) {
+            withFrameNanos { frame ->
+                if (baseNanos == 0L) {
+                    baseNanos = frame
+                    basePosition = positionProvider()
+                }
+                val actual = positionProvider()
+                val interpolated = basePosition + (frame - baseNanos) / 1_000_000L
+                // 拖动进度/刚起播时位置会跳变，超过 0.5s 就重新对齐
+                if (abs(actual - interpolated) > 500L) {
+                    basePosition = actual
+                    baseNanos = frame
+                }
+                nowMs = basePosition + (frame - baseNanos) / 1_000_000L
+            }
+        }
+    }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+        if (widthPx <= 0f || heightPx <= 0f) return@BoxWithConstraints
+
+        val baseFontPx = with(density) { baseSize.toPx() }
+        val lineHeight = baseFontPx * 1.45f
+        val laneCount = config.maxLine
+            .coerceAtMost((heightPx * 0.6f / lineHeight).toInt().coerceAtLeast(1))
+        val baseFlightMs = (9000f / config.speed.coerceAtLeast(0.5f))
+            .toLong()
+            .coerceIn(4000L, 16000L)
+
+        val prepared = remember(
+            items,
+            widthPx,
+            lineHeight,
+            laneCount,
+            baseFontPx,
+            baseFlightMs,
+            config.sizeScale,
+            config.maxLine,
+            measurer,
+            density,
+        ) {
+            prepareDanmaku(
+                items = items,
+                widthPx = widthPx,
+                lineHeight = lineHeight,
+                laneCount = laneCount,
+                baseFontPx = baseFontPx,
+                baseFlightMs = baseFlightMs,
+                sizeScale = config.sizeScale,
+                measurer = measurer,
+                density = density,
+            )
+        }
+
+        val alpha = config.alpha
+        val height = heightPx
+        Canvas(Modifier.fillMaxSize()) {
+            val now = nowMs
+            for (item in prepared) {
+                if (now < item.startMs || now > item.endMs) continue
+                val elapsed = (now - item.startMs).toFloat()
+                val total = (item.endMs - item.startMs).toFloat().coerceAtLeast(1f)
+                val progress = (elapsed / total).coerceIn(0f, 1f)
+                val x = when (item.mode) {
+                    MODE_BOTTOM, MODE_TOP -> (size.width - item.width) / 2f
+                    else -> size.width - progress * (size.width + item.width)
+                }
+                val y = when (item.mode) {
+                    MODE_BOTTOM -> height - (item.lane + 1) * lineHeight
+                    else -> item.lane * lineHeight
+                }
+                drawText(
+                    textLayoutResult = item.layout,
+                    topLeft = Offset(x, y),
+                    color = item.color,
+                    alpha = alpha,
+                )
+            }
+        }
+    }
+}
+
+private const val MODE_BOTTOM = 4
+private const val MODE_TOP = 5
+
+private class PreparedDanmaku(
+    val layout: TextLayoutResult,
+    val color: Color,
+    val mode: Int,
+    val lane: Int,
+    val startMs: Long,
+    val endMs: Long,
+) {
+    val width: Float get() = layout.size.width.toFloat()
+}
+
+private fun prepareDanmaku(
+    items: List<DanmuItem>,
+    widthPx: Float,
+    lineHeight: Float,
+    laneCount: Int,
+    baseFontPx: Float,
+    baseFlightMs: Long,
+    sizeScale: Float,
+    measurer: TextMeasurer,
+    density: androidx.compose.ui.unit.Density,
+): List<PreparedDanmaku> {
+    val scrollFree = LongArray(laneCount)
+    val topFree = LongArray(laneCount)
+    val bottomFree = LongArray(laneCount)
+    val out = ArrayList<PreparedDanmaku>(items.size)
+
+    for (item in items) {
+        val fontPx = (baseFontPx * sizeScale * (item.size / 25f)).coerceIn(12f, baseFontPx * 2.4f)
+        val style = TextStyle(
+            fontSize = with(density) { fontPx.toSp() },
+            fontWeight = FontWeight.Medium,
+            color = Color(item.color),
+            shadow = Shadow(
+                color = Color.Black.copy(alpha = 0.9f),
+                offset = Offset(1.5f, 1.5f),
+                blurRadius = 2f,
+            ),
+        )
+        val layout = measurer.measure(
+            text = item.text,
+            style = style,
+            maxLines = 1,
+            softWrap = false,
+        )
+        val textWidth = layout.size.width.toFloat()
+        when (item.mode) {
+            MODE_TOP, MODE_BOTTOM -> {
+                val free = if (item.mode == MODE_TOP) topFree else bottomFree
+                val lane = (0 until laneCount).firstOrNull { free[it] <= item.timeMs }
+                if (lane == null) continue
+                free[lane] = item.timeMs + FIXED_DURATION_MS
+                out.add(
+                    PreparedDanmaku(
+                        layout = layout,
+                        color = Color(item.color),
+                        mode = item.mode,
+                        lane = lane,
+                        startMs = item.timeMs,
+                        endMs = item.timeMs + FIXED_DURATION_MS,
+                    ),
+                )
+            }
+
+            else -> {
+                val flight = (baseFlightMs * (widthPx + textWidth) / (widthPx + baseFontPx * 8f))
+                    .toLong()
+                    .coerceIn(3000L, 20000L)
+                val lane = (0 until laneCount).firstOrNull { scrollFree[it] <= item.timeMs }
+                if (lane == null) continue
+                // 前一条完全进入屏幕后才允许下一条进同一条轨道
+                val enterMs = (flight.toFloat() * widthPx / (widthPx + textWidth))
+                    .toLong()
+                    .coerceAtLeast(600L)
+                scrollFree[lane] = item.timeMs + enterMs + 80L
+                out.add(
+                    PreparedDanmaku(
+                        layout = layout,
+                        color = Color(item.color),
+                        mode = item.mode,
+                        lane = lane,
+                        startMs = item.timeMs,
+                        endMs = item.timeMs + flight,
+                    ),
+                )
+            }
+        }
+    }
+    return out
+}
+
+private const val FIXED_DURATION_MS = 4500L

@@ -1,50 +1,23 @@
 package com.github.avbox.desktop.page
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.interaction.MutableInteractionSource
-import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.itemsIndexed
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
-import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBackIosNew
-import androidx.compose.material.icons.filled.VolumeUp
-import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -61,14 +34,10 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.LocalAwtWindow
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -79,14 +48,12 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.github.avbox.desktop.data.DesktopSourceClient
+import com.github.avbox.desktop.danmaku.DanmuItem
+import com.github.avbox.desktop.danmaku.DesktopDanmaku
 import com.github.avbox.desktop.player.DesktopMpvPlayer
 import com.github.avbox.desktop.player.MpvFrameSink
 import com.github.avbox.desktop.player.MpvKernelListener
@@ -95,34 +62,45 @@ import com.github.avbox.desktop.player.MpvRenderHost
 import com.github.avbox.desktop.player.MpvSnapshot
 import com.github.avbox.desktop.player.MpvTrack
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.player.core.PlayState
+import com.github.avbox.osc.player.effect.PictureEffectUnavailableReason
+import com.github.avbox.osc.player.effect.PicturePreset
+import com.github.avbox.osc.player.effect.PictureProfile
+import com.github.avbox.osc.player.effect.anime4k.Anime4kMode
+import com.github.avbox.osc.player.gesture.VideoGestureActions
+import com.github.avbox.osc.player.gesture.VideoGestureHandler
+import com.github.avbox.osc.player.gesture.VideoGestureSession
+import com.github.avbox.osc.player.state.ParamsChoice
+import com.github.avbox.osc.player.state.ParamsSheetState
+import com.github.avbox.osc.player.state.PictureParamsState
+import com.github.avbox.osc.player.state.PlayerActions
+import com.github.avbox.osc.player.state.PlayerUiState
+import com.github.avbox.osc.player.state.SelectDialogState
+import com.github.avbox.osc.ui.player.PlayerLoadingLayer
+import com.github.avbox.osc.ui.player.PlayerParamsSheet
+import com.github.avbox.osc.ui.player.PlayerSeekHint
+import com.github.avbox.osc.ui.player.PlayerSelectDialog
+import com.github.avbox.osc.ui.player.PlayerSlideHint
+import com.github.avbox.osc.ui.player.PlayerSpeedBoostHint
+import com.github.avbox.osc.ui.player.PlayerTipLayer
+import com.github.avbox.osc.ui.player.playerDim
+import com.github.avbox.osc.ui.player.videoGestureLayer
+import com.github.avbox.osc.util.DanmuSettingsState
 import com.github.avbox.ui.resources.Res
-import com.github.avbox.ui.resources.player_ic_forward_10
-import com.github.avbox.ui.resources.player_ic_fullscreen
-import com.github.avbox.ui.resources.player_ic_menu_episodes
-import com.github.avbox.ui.resources.player_ic_menu_subtitle
-import com.github.avbox.ui.resources.player_ic_next
-import com.github.avbox.ui.resources.player_ic_params
-import com.github.avbox.ui.resources.player_ic_params_speed
-import com.github.avbox.ui.resources.player_ic_pause
 import com.github.avbox.ui.resources.player_ic_play
-import com.github.avbox.ui.resources.player_ic_prev
-import com.github.avbox.ui.resources.player_ic_replay_10
-import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import java.awt.Desktop
 import java.net.URI
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** 播放页右侧抽屉。 */
-private enum class PlayerPanel { Episodes, Settings }
-
 /**
- * 桌面端播放页：mpv software render → [MpvFrameSink] 位图，绘制阶段 `drawImage` 直显。
+ * 桌面端播放页：libmpv software render → [MpvFrameSink] 位图，绘制阶段 `drawImage` 直显。
  *
- * 控件对齐手机端播放器：顶栏（返回 / 标题 / 集次）、底部进度条 + 传输键
- * （上一集 / 后退 10s / 播放暂停 / 前进 10s / 下一集）、右侧选集抽屉（网格 + 当前集定位）、
- * 设置抽屉（倍速 / 画面比例 / 音量 / 字幕 / 音轨 / 硬解 / 截图）、全屏、播完自动连播下一集。
+ * UI 与本仓库手机版播放器同构：顶栏（关闭 / 标题 / 分辨率 / 字幕音轨 / 全屏）、
+ * 底部进度胶囊 + 传输键（后退 10s / 播放暂停 / 前进 10s / 上一集 / 下一集）+ 选集 / 参数、
+ * 共享参数面板、轨道选择弹层、信息 OSD、鼠标手势（单击控制条、双击全屏、横向拖动进度、长按倍速）。
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -135,7 +113,11 @@ fun DesktopPlayerPage(
     episodes: List<Pair<String, String>>,
     initialIndex: Int,
     onClose: () -> Unit,
+    fullscreen: Boolean = false,
+    onToggleFullscreen: (() -> Boolean)? = null,
 ) {
+    val ui = remember { PlayerUiState() }
+    val controller = remember { DesktopPlayerController(ui) }
     val sink = remember { MpvFrameSink() }
     val openErrorHolder = remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val tickHolder = remember { TickHolder() }
@@ -172,105 +154,134 @@ fun DesktopPlayerPage(
     var snapshot by remember { mutableStateOf<MpvSnapshot?>(null) }
     var renderHost by remember { mutableStateOf<MpvRenderHost?>(null) }
     var renderFailed by remember { mutableStateOf(false) }
+    var danmakuItems by remember { mutableStateOf<List<DanmuItem>>(emptyList()) }
 
     // UI 状态
-    var controlsVisible by remember { mutableStateOf(true) }
-    var autoHideKey by remember { mutableIntStateOf(0) }
-    var seeking by remember { mutableFloatStateOf(Float.NaN) }
-    var volumeVisible by remember { mutableStateOf(false) }
-    var panel by remember { mutableStateOf<PlayerPanel?>(null) }
+    val lastInteractionAt =
+        remember { java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()) }
+    var lastPointerX by remember { mutableFloatStateOf(Float.NaN) }
+    var lastPointerY by remember { mutableFloatStateOf(Float.NaN) }
     var resolving by remember { mutableStateOf(false) }
     var resolveError by remember { mutableStateOf<String?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
     var aspect by remember { mutableStateOf(ASPECT_AUTO) }
-    var tracks by remember { mutableStateOf<List<MpvTrack>>(emptyList()) }
     var hwdec by remember { mutableStateOf(true) }
-    var fullscreen by remember {
-        mutableStateOf(com.github.avbox.desktop.DesktopWindowHost.isFullscreen())
-    }
+    var tracks by remember { mutableStateOf<List<MpvTrack>>(emptyList()) }
 
     val scope = rememberCoroutineScope()
-    val awtWindow = LocalAwtWindow.current
     // 键盘快捷键要落在播放页根节点上：focusable() 只是「可获焦」，不主动 request 就永远拿不到按键
     val focusRequester = remember { FocusRequester() }
 
-    fun wakeControls() {
-        controlsVisible = true
-        autoHideKey++
-    }
-
-    fun maximizeFallback(window: java.awt.Window) {
-        val frame = window as? java.awt.Frame ?: return
-        val maximized =
-            (frame.extendedState and java.awt.Frame.MAXIMIZED_BOTH) == java.awt.Frame.MAXIMIZED_BOTH
-        frame.extendedState = if (maximized) java.awt.Frame.NORMAL else java.awt.Frame.MAXIMIZED_BOTH
-        fullscreen = !maximized
-    }
-
-    fun toggleFullscreen() {
-        // 优先走 Main 注册的 WindowPlacement 全屏（能隐藏标题栏 + 覆盖任务栏）
-        val viaHost = com.github.avbox.desktop.DesktopWindowHost.toggleFullscreen
-        if (viaHost != null) {
-            fullscreen = viaHost()
-            wakeControls()
-            return
-        }
-        val window = awtWindow as? java.awt.Window ?: return
-        val device = window.graphicsConfiguration?.device
-        if (device == null) return
-        try {
-            if (device.fullScreenWindow != null) {
-                device.fullScreenWindow = null
-                fullscreen = false
-            } else if (device.isFullScreenSupported) {
-                device.fullScreenWindow = window
-                fullscreen = true
-            } else {
-                maximizeFallback(window)
-            }
-        } catch (t: Throwable) {
-            // 独占全屏在某些显卡/远程桌面下会失败，退回最大化
-            maximizeFallback(window)
-        }
-        wakeControls()
+    fun wake() {
+        ui.updateControlsVisible(true)
+        lastInteractionAt.set(System.currentTimeMillis())
     }
 
     fun playEpisode(index: Int) {
         if (index !in episodes.indices) return
         currentIndex = index
-        seeking = Float.NaN
         resolveError = null
         playbackError = null
-        wakeControls()
+        wake()
     }
 
-    fun refreshTracks() {
-        val p = player ?: return
-        scope.launch { tracks = runCatching { p.readTracks() }.getOrDefault(emptyList()) }
+    fun toggleFullscreen(): Boolean {
+        wake()
+        return onToggleFullscreen?.invoke() ?: false
     }
+
+    val actions = controller.actions
+    val gestureHandler = remember {
+        VideoGestureHandler(
+            actions = controller.gestureActions,
+            longPressLockThresholdPx = 80f,
+        )
+    }
+
+    // 组合期把最新状态/回调注入控制器（控制器本身不持有 Compose 状态）
+    controller.player = player
+    controller.snapshot = snapshot
+    controller.currentIndex = currentIndex
+    controller.episodeCount = episodeCount
+    controller.episodes = episodes
+    controller.wake = { wake() }
+    controller.requestFocus = { runCatching { focusRequester.requestFocus() } }
+    controller.onClose = onClose
+    controller.toggleFullscreen = { toggleFullscreen() }
+    controller.playEpisode = { playEpisode(it) }
+    controller.aspect = aspect
+    controller.hwdec = hwdec
+    controller.setHwdec = {
+        hwdec = it
+        player?.setHwdec(it)
+    }
+    controller.openParams = {
+        ui.openParamsSheet(
+            paramsSheet(
+                currentSpeed = snapshot?.speed ?: 1f,
+                aspect = aspect,
+                onSpeed = { speed ->
+                    player?.setSpeed(speed)
+                    wake()
+                },
+                onAspect = { option ->
+                    aspect = option
+                    player?.setAspectOverride(aspectValueOf(option))
+                    player?.setPanscan(if (option == ASPECT_FILL) 1f else 0f)
+                },
+            ),
+        )
+    }
+    controller.openTracks = { type ->
+        val p = player
+        if (p != null) {
+            tracks = runCatching { p.readTracks() }.getOrDefault(emptyList())
+            openTrackDialog(ui, tracks, type) { track ->
+                when (type) {
+                    "audio" -> p.setAudioTrack(track.id)
+                    "sub" -> {
+                        p.setSubtitleVisible(true)
+                        p.setSubtitleTrack(track.id)
+                    }
+                }
+                tracks = runCatching { p.readTracks() }.getOrDefault(emptyList())
+            }
+        }
+    }
+    controller.cycleSpeed = {
+        val next = nextSpeed(snapshot?.speed ?: 1f)
+        player?.setSpeed(next)
+        wake()
+    }
+    controller.toggleOsd = {
+        val next = !ui.infoOsdVisible
+        ui.updateInfoOsdVisible(next)
+        if (next) {
+            fillInfoOsd(ui, title, snapshot, aspect, hwdec, controller.muted)
+        }
+        wake()
+    }
+    controller.screenshot = { player?.screenshot(screenshotPath()) }
+    controller.muteToggle = {
+        controller.muted = !controller.muted
+        player?.setMuted(controller.muted)
+        wake()
+    }
+
+    val danmuConfig = DanmuSettingsState.config
 
     LaunchedEffect(Unit) {
-        endFileHolder.onError = { playbackError = "播放失败（mpv error " + it + "），可换线路/换集重试" }
+        ui.updateTitle(title)
+        ui.updateControlsVisible(true)
+        endFileHolder.onError = { playbackError = "播放失败（mpv error $it），可换线路/换集重试" }
         // 播完自动下一集（与 APP 一致）；最后一集停在结尾
         endFileHolder.onEof = {
             if (currentIndex < episodeCount - 1) playEpisode(currentIndex + 1)
         }
     }
 
-    val videoWidth = snapshot?.width ?: 0
-    val videoHeight = snapshot?.height ?: 0
-
     DisposableEffect(Unit) {
         onDispose {
-            // 全屏是窗口级状态：离开播放页必须还原，否则列表页也停在全屏
-            runCatching { com.github.avbox.desktop.DesktopWindowHost.exitFullscreen?.invoke() }
-            runCatching {
-                val window = awtWindow as? java.awt.Window
-                val device = window?.graphicsConfiguration?.device
-                if (device != null && device.fullScreenWindow === window) {
-                    device.fullScreenWindow = null
-                }
-            }
             renderHost?.close()
             player?.close()
         }
@@ -285,15 +296,25 @@ fun DesktopPlayerPage(
 
     LaunchedEffect(Unit) {
         sink.onFrameReady = { frameTick++ }
-        tickHolder.onTick = { snapshot = it }
+        tickHolder.onTick = { s ->
+            snapshot = s
+            controller.muted = s.muted
+            updateUiFromSnapshot(ui, s)
+            if (ui.infoOsdVisible) fillInfoOsd(ui, title, s, aspect, hwdec, s.muted)
+        }
         // 等首帧组合完成再请求焦点（太早 request 会抛 NotInitialized）
         withFrameNanos { }
         runCatching { focusRequester.requestFocus() }
     }
 
-    LaunchedEffect(displaySize, videoWidth, videoHeight) {
+    LaunchedEffect(displaySize, snapshot?.width, snapshot?.height) {
         if (displaySize.width > 0 && displaySize.height > 0) {
-            sink.requestSurface(displaySize.width, displaySize.height, videoWidth, videoHeight)
+            sink.requestSurface(
+                displaySize.width,
+                displaySize.height,
+                snapshot?.width ?: 0,
+                snapshot?.height ?: 0,
+            )
         }
     }
 
@@ -304,62 +325,74 @@ fun DesktopPlayerPage(
         resolveError = null
         playbackError = null
         resolving = true
+        ui.updatePlayState(PlayState.PREPARING)
         when (val outcome = client.play(source, currentUrl, playFlag)) {
             is DesktopSourceClient.Outcome.Ok -> {
                 p.load(outcome.value.url, outcome.value.headers, hls = outcome.value.isHls)
+                resolving = false
+                // 站点自带弹幕优先；没有就按设置自动搜索（网络请求，不阻塞起播）
+                danmakuItems = emptyList()
+                val episodeLabel = episodes.getOrNull(currentIndex)?.first.orEmpty()
+                danmakuItems = DesktopDanmaku.resolve(
+                    inline = outcome.value.danmaku,
+                    title = title,
+                    episode = episodeLabel,
+                )
             }
 
             is DesktopSourceClient.Outcome.Err -> {
                 resolveError = outcome.message
+                ui.updatePlayState(PlayState.ERROR)
+                danmakuItems = emptyList()
             }
         }
         resolving = false
     }
 
-    // 控制条自动隐藏：暂停中 / 面板打开时不隐藏
-    LaunchedEffect(controlsVisible, autoHideKey, panel, snapshot?.paused) {
-        if (controlsVisible && panel == null && snapshot?.paused != true) {
-            kotlinx.coroutines.delay(CONTROLS_AUTO_HIDE_MS)
-            controlsVisible = false
+    // 控制条自动隐藏：只用「真实交互时间」驱动，避免触控板/合成 Move 事件不断续命
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(400)
+            val idle = System.currentTimeMillis() - lastInteractionAt.get()
+            if (ui.controlsVisible && !ui.overlayPanelOpen && idle >= CONTROLS_AUTO_HIDE_MS) {
+                ui.updateControlsVisible(false)
+                com.github.avbox.osc.util.AppLog.i("desktop-player auto-hide controls")
+            }
         }
     }
 
     fun keyboardAction(key: Key): Boolean = when (key) {
         Key.Spacebar -> {
-            player?.setPaused(!(snapshot?.paused ?: false))
-            wakeControls()
+            actions.onPlayPauseClicked()
             true
         }
 
         Key.DirectionLeft -> {
-            player?.seekTo((snapshot?.positionMs ?: 0L) - SEEK_STEP_MS)
-            wakeControls()
+            actions.onSeekRelative(-SEEK_STEP_MS)
             true
         }
 
         Key.DirectionRight -> {
-            player?.seekTo((snapshot?.positionMs ?: 0L) + SEEK_STEP_MS)
-            wakeControls()
+            actions.onSeekRelative(SEEK_STEP_MS)
             true
         }
 
         Key.DirectionUp -> {
-            player?.setVolume(((snapshot?.volume ?: 100) + 5).coerceAtMost(150))
-            wakeControls()
+            controller.changeVolume(5)
             true
         }
 
         Key.DirectionDown -> {
-            player?.setVolume(((snapshot?.volume ?: 100) - 5).coerceAtLeast(0))
-            wakeControls()
+            controller.changeVolume(-5)
             true
         }
 
         Key.Escape -> {
             // 先关面板，再退出播放
-            if (panel != null) {
-                panel = null
-                wakeControls()
+            if (ui.overlayPanelOpen) {
+                ui.clearOverlays()
+                wake()
+                runCatching { focusRequester.requestFocus() }
             } else {
                 onClose()
             }
@@ -372,12 +405,22 @@ fun DesktopPlayerPage(
         }
 
         Key.N -> {
-            if (currentIndex < episodeCount - 1) playEpisode(currentIndex + 1)
+            actions.onNextClicked()
             true
         }
 
         Key.B -> {
-            if (currentIndex > 0) playEpisode(currentIndex - 1)
+            actions.onPreClicked()
+            true
+        }
+
+        Key.I -> {
+            actions.onInfoOsdClicked()
+            true
+        }
+
+        Key.M -> {
+            controller.muteToggle()
             true
         }
 
@@ -388,6 +431,34 @@ fun DesktopPlayerPage(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            .videoGestureLayer(
+                handler = gestureHandler,
+                sessionProvider = { size, downY ->
+                    VideoGestureSession(
+                        inPlayback = snapshot?.paused != true,
+                        canChangePosition = true,
+                        enableInNormal = true,
+                        fullScreen = fullscreen,
+                        locked = false,
+                        previewMode = false,
+                        paused = snapshot?.paused == true,
+                        gestureEnabled = true,
+                        // 桌面端纵向滑动没有亮度语义，交给音量键/滚轮，避免误触
+                        verticalSlidingDisabled = true,
+                        width = size.width,
+                        height = size.height,
+                        screenWidth = displaySize.width,
+                        edge = false,
+                        fromTopBand = downY < size.height * 0.08f,
+                    )
+                },
+                onTapPending = {
+                    scope.launch {
+                        delay(GESTURE_DOUBLE_TAP_MS)
+                        gestureHandler.markSingleTapConfirmed()
+                    }
+                },
+            )
             // 视频帧：绘制阶段读 frameTick 驱动重绘 + drawImage
             // （组合阶段 pull 返回同一 ImageBitmap 实例，Compose 判定参数未变不会重绘 → 只出第一帧）
             .drawWithContent {
@@ -410,22 +481,20 @@ fun DesktopPlayerPage(
                 drawContent()
             }
             .onSizeChanged { displaySize = it }
-            .pointerMove { wakeControls() }
+            .onPointerEvent(PointerEventType.Move) { event ->
+                val pos = event.changes.firstOrNull()?.position
+                // 坐标没变就不算交互：Compose Desktop 在重绘/重聚焦时可能补发 Move
+                if (pos != null && (pos.x != lastPointerX || pos.y != lastPointerY)) {
+                    lastPointerX = pos.x
+                    lastPointerY = pos.y
+                    wake()
+                }
+            }
             .focusRequester(focusRequester)
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp) keyboardAction(event.key) else false
             }
-            .focusable()
-            .pointerInput(Unit) {
-                detectTapGestures(
-                    onTap = {
-                        controlsVisible = !controlsVisible
-                        autoHideKey++
-                        runCatching { focusRequester.requestFocus() }
-                    },
-                    onDoubleTap = { toggleFullscreen() },
-                )
-            },
+            .focusable(),
     ) {
         if (frameTick == 0) {
             Text(
@@ -437,26 +506,40 @@ fun DesktopPlayerPage(
         }
 
         if (snapshot?.pausedForCache == true || resolving) {
-            PlatformLoadingIndicator(
-                Modifier.align(Alignment.Center).size(48.dp),
+            Text(
+                "缓冲中…",
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.align(Alignment.Center),
             )
         }
 
         val openError = openErrorHolder.value
         val failMessage = resolveError ?: playbackError ?: openError
         if (player == null || renderFailed || failMessage != null) {
-            PlayerErrorCard(
-                message = failMessage
-                    ?: if (player == null) "libmpv-2.dll 未找到（应与 AVBox.exe 同目录）"
-                    else "视频渲染上下文创建失败（mpv_render_context_create）",
-                url = currentUrl,
-                onClose = onClose,
-            )
+            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                PlayerErrorCard(
+                    message = failMessage
+                        ?: if (player == null) "libmpv-2.dll 未找到（应与 AVBox.exe 同目录）"
+                        else "视频渲染上下文创建失败（mpv_render_context_create）",
+                    url = currentUrl,
+                    onClose = onClose,
+                )
+            }
             return@Box
         }
 
-        // 暂停时中央大播放键（APP 习惯）
-        if (snapshot?.paused == true && panel == null) {
+        // 弹幕层：位置由 mpv tick 提供、帧间插值；拖动进度或缓冲时暂停推进
+        if (danmuConfig.open && danmakuItems.isNotEmpty()) {
+            val s = snapshot
+            DesktopDanmakuOverlay(
+                items = danmakuItems,
+                positionMs = { snapshot?.positionMs ?: 0L },
+                playing = s != null && !s.paused && !s.pausedForCache && !resolving && !ui.dragging,
+            )
+        }
+
+        // 暂停时中央大播放键（与 APP 一致：控制条已隐藏才显示）
+        if (ui.pauseOverlayVisible && !ui.overlayPanelOpen) {
             Box(
                 modifier = Modifier
                     .align(Alignment.Center)
@@ -468,7 +551,7 @@ fun DesktopPlayerPage(
                         indication = null,
                     ) {
                         player.setPaused(false)
-                        wakeControls()
+                        wake()
                     },
                 contentAlignment = Alignment.Center,
             ) {
@@ -481,1017 +564,467 @@ fun DesktopPlayerPage(
             }
         }
 
-        AnimatedVisibility(
-            visible = controlsVisible || panel != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.TopCenter),
-        ) {
-            PlayerTopBarArea(
-                title = title,
-                currentIndex = currentIndex,
-                episodeCount = episodeCount,
-                videoWidth = videoWidth,
-                videoHeight = videoHeight,
-                onBack = onClose,
-                onEpisodes = { panel = if (panel == PlayerPanel.Episodes) null else PlayerPanel.Episodes },
-                onSettings = {
-                    panel = if (panel == PlayerPanel.Settings) null else PlayerPanel.Settings
-                    refreshTracks()
-                },
-                onFullscreen = { toggleFullscreen() },
-                fullscreen = fullscreen,
-                episodesActive = panel == PlayerPanel.Episodes,
-                settingsActive = panel == PlayerPanel.Settings,
-            )
+        // 共享层：提示 / 手势反馈 / 加载 / 参数面板 / 选择弹层
+        PlayerTipLayer(ui)
+        PlayerSeekHint(ui)
+        PlayerSlideHint(ui)
+        PlayerSpeedBoostHint(ui, actions::onSpeedBoostLockClicked)
+        PlayerLoadingLayer(ui)
+
+        if (ui.infoOsdVisible) {
+            DesktopPlayerInfoOsd(ui)
         }
 
-        AnimatedVisibility(
-            visible = controlsVisible || panel != null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.align(Alignment.BottomCenter),
-        ) {
-            PlayerBottomArea(
-                snapshot = snapshot,
-                seeking = seeking,
-                volumeVisible = volumeVisible,
-                currentIndex = currentIndex,
-                episodeCount = episodeCount,
-                onSeek = { seeking = it },
-                onSeekFinished = {
-                    if (!seeking.isNaN()) player.seekTo(seeking.toLong())
-                    seeking = Float.NaN
-                },
-                onPlayPause = {
-                    player.setPaused(!(snapshot?.paused ?: false))
-                    wakeControls()
-                },
-                onSeekBack = {
-                    player.seekTo((snapshot?.positionMs ?: 0L) - SEEK_STEP_MS)
-                    wakeControls()
-                },
-                onSeekForward = {
-                    player.seekTo((snapshot?.positionMs ?: 0L) + SEEK_STEP_MS)
-                    wakeControls()
-                },
-                onPrev = { if (currentIndex > 0) playEpisode(currentIndex - 1) },
-                onNext = { if (currentIndex < episodeCount - 1) playEpisode(currentIndex + 1) },
-                onVolumeToggle = { volumeVisible = !volumeVisible },
-                onVolume = { player.setVolume(it); player.setMuted(false) },
-                onMuteToggle = { player.setMuted(snapshot?.muted != true); wakeControls() },
-                onSpeed = { player.setSpeed(it); wakeControls() },
-                onSubtitleToggle = {
-                    player.setSubtitleVisible(snapshot?.subtitleVisible != true)
-                    wakeControls()
-                },
-                onEpisodes = { panel = if (panel == PlayerPanel.Episodes) null else PlayerPanel.Episodes },
-                onSettings = {
-                    panel = if (panel == PlayerPanel.Settings) null else PlayerPanel.Settings
-                    refreshTracks()
-                },
-                fullscreen = fullscreen,
-                onFullscreen = { toggleFullscreen() },
-            )
-        }
-
-        AnimatedVisibility(
-            visible = panel != null,
-            enter = slideInHorizontally { it },
-            exit = slideOutHorizontally { it },
-            modifier = Modifier.align(Alignment.CenterEnd),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .width(if (panel == PlayerPanel.Episodes) 440.dp else 408.dp)
-                    .background(Color(0xF21A1A1E)),
-            ) {
-                when (panel) {
-                    PlayerPanel.Episodes -> EpisodesPanel(
-                        episodes = episodes,
-                        currentIndex = currentIndex,
-                        onSelect = {
-                            playEpisode(it)
-                            panel = null
-                        },
-                        onClose = { panel = null },
-                    )
-
-                    PlayerPanel.Settings -> SettingsPanel(
-                        snapshot = snapshot,
-                        tracks = tracks,
-                        aspect = aspect,
-                        hwdec = hwdec,
-                        onAspect = {
-                            aspect = it
-                            player.setAspectOverride(aspectValueOf(it))
-                            player.setPanscan(if (it == ASPECT_FILL) 1f else 0f)
-                        },
-                        onHwdec = {
-                            hwdec = it
-                            player.setHwdec(it)
-                        },
-                        onSpeed = { player.setSpeed(it) },
-                        onVolume = { player.setVolume(it); player.setMuted(false) },
-                        onMute = { player.setMuted(it) },
-                        onSubtitle = { player.setSubtitleVisible(it) },
-                        onAudioTrack = { player.setAudioTrack(it); refreshTracks() },
-                        onSubtitleTrack = { player.setSubtitleTrack(it); refreshTracks() },
-                        onScreenshot = { player.screenshot(screenshotPath()) },
-                        onClose = { panel = null },
-                    )
-
-                    null -> Unit
-                }
+        if (ui.controlsVisible || ui.overlayPanelOpen) {
+            Box(Modifier.align(Alignment.TopCenter)) {
+                DesktopPlayerTopBar(
+                    state = ui,
+                    actions = actions,
+                    fullscreen = fullscreen,
+                    danmuOn = danmuConfig.open,
+                    onToggleDanmu = {
+                        actions.onDanmuSettingClicked()
+                        wake()
+                    },
+                    onToggleFullscreen = { toggleFullscreen() },
+                )
             }
+            Box(Modifier.align(Alignment.BottomCenter)) {
+                DesktopPlayerBottomBar(
+                    state = ui,
+                    actions = actions,
+                    onEpisodes = { actions.onEpisodeClicked() },
+                    onParams = { actions.onParamsClicked() },
+                )
+            }
+        }
+
+        val sheet = ui.paramsSheet
+        if (sheet != null) {
+            val decodeChoice = ParamsChoice(
+                options = listOf("硬件解码", "软件解码"),
+                selected = if (hwdec) 0 else 1,
+                onSelect = { if (it == 0 && !hwdec) controller.setHwdec(true) else if (it == 1 && hwdec) controller.setHwdec(false) },
+            )
+            PlayerParamsSheet(
+                sheet = sheet,
+                decodeChoice = decodeChoice,
+                tab = ui.paramsTab,
+                onTabSelected = ui::selectParamsTab,
+                osdVisible = ui.infoOsdVisible,
+                onToggleOsd = actions::onInfoOsdClicked,
+                slideFromEnd = true,
+                // 面板宽度跟随播放器缩放：全屏时 playerDim 会放大，固定 640dp 会让内容比例失衡
+                panelMaxWidth = playerDim(640f),
+                onDismiss = ui::dismissParamsSheet,
+            )
+        }
+
+        ui.selectDialog?.let { dialog ->
+            PlayerSelectDialog(
+                dialogState = dialog,
+                onDismiss = ui::dismissSelectDialog,
+            )
         }
     }
 }
 
-/* ------------------------------------------------------------------ 顶栏 */
+/* ------------------------------------------------------------------ 控制层 */
 
-@Composable
-private fun PlayerTopBarArea(
+private fun updateUiFromSnapshot(ui: PlayerUiState, s: MpvSnapshot) {
+    ui.updatePosition(s.positionMs.toInt())
+    ui.updateDuration(s.durationMs.toInt())
+    ui.updateBufferedPercent(
+        if (s.durationMs > 0) {
+            (s.cachedMs * 100 / s.durationMs).toInt().coerceIn(0, 100)
+        } else {
+            0
+        },
+    )
+    ui.updateVideoSize(if (s.width > 0 && s.height > 0) s.width.toString() + "×" + s.height else "")
+    ui.updatePlayState(
+        when {
+            s.eofReached -> PlayState.COMPLETED
+            s.pausedForCache -> PlayState.BUFFERING
+            s.paused -> PlayState.PAUSED
+            else -> PlayState.PLAYING
+        },
+    )
+    ui.updateSysTime(currentClock())
+}
+
+private fun fillInfoOsd(
+    ui: PlayerUiState,
     title: String,
-    currentIndex: Int,
-    episodeCount: Int,
-    videoWidth: Int,
-    videoHeight: Int,
-    onBack: () -> Unit,
-    onEpisodes: () -> Unit,
-    onSettings: () -> Unit,
-    onFullscreen: () -> Unit,
-    fullscreen: Boolean,
-    episodesActive: Boolean,
-    settingsActive: Boolean,
-) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Black.copy(alpha = 0.78f),
-                    0.45f to Color.Black.copy(alpha = 0.34f),
-                    1f to Color.Transparent,
-                )
-            )
-            .padding(start = 24.dp, end = 24.dp, top = 16.dp, bottom = 20.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        PlayerRoundButton(
-            icon = Icons.Filled.ArrowBackIosNew,
-            description = "返回",
-            box = 40.dp,
-            iconSize = 19.dp,
-            onClick = onBack,
-        )
-        Spacer(Modifier.width(14.dp))
-        Column(modifier = Modifier.weight(1f)) {
-            Text(
-                title.ifBlank { "播放中" },
-                color = Color.White,
-                fontSize = 19.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val meta = buildList {
-                if (videoWidth > 0 && videoHeight > 0) {
-                    add(videoWidth.toString() + "×" + videoHeight)
-                }
-                if (episodeCount > 1) {
-                    add("第 " + (currentIndex + 1) + " 集 / 共 " + episodeCount + " 集")
-                }
-            }.joinToString(" · ")
-            if (meta.isNotEmpty()) {
-                Text(
-                    meta,
-                    color = Color.White.copy(alpha = 0.7f),
-                    fontSize = 12.sp,
-                    modifier = Modifier.padding(top = 3.dp),
-                )
-            }
-        }
-        PlayerActionIcon(
-            iconRes = Res.drawable.player_ic_menu_episodes,
-            description = "选集",
-            active = episodesActive,
-            onClick = onEpisodes,
-        )
-        PlayerActionIcon(
-            iconRes = Res.drawable.player_ic_params,
-            description = "设置",
-            active = settingsActive,
-            onClick = onSettings,
-        )
-        PlayerActionIcon(
-            iconRes = Res.drawable.player_ic_fullscreen,
-            description = if (fullscreen) "退出全屏" else "全屏",
-            active = false,
-            onClick = onFullscreen,
-        )
-    }
-}
-
-/* ------------------------------------------------------------------ 底栏 */
-
-@Composable
-private fun PlayerBottomArea(
     snapshot: MpvSnapshot?,
-    seeking: Float,
-    volumeVisible: Boolean,
-    currentIndex: Int,
-    episodeCount: Int,
-    onSeek: (Float) -> Unit,
-    onSeekFinished: () -> Unit,
-    onPlayPause: () -> Unit,
-    onSeekBack: () -> Unit,
-    onSeekForward: () -> Unit,
-    onPrev: () -> Unit,
-    onNext: () -> Unit,
-    onVolumeToggle: () -> Unit,
-    onVolume: (Int) -> Unit,
-    onMuteToggle: () -> Unit,
-    onSpeed: (Float) -> Unit,
-    onSubtitleToggle: () -> Unit,
-    onEpisodes: () -> Unit,
-    onSettings: () -> Unit,
-    fullscreen: Boolean,
-    onFullscreen: () -> Unit,
-) {
-    val paused = snapshot?.paused ?: true
-    val position = snapshot?.positionMs ?: 0L
-    val duration = snapshot?.durationMs ?: 0L
-    val speed = snapshot?.speed ?: 1f
-    val volume = snapshot?.volume ?: 100
-    val muted = snapshot?.muted ?: false
-    val subtitleVisible = snapshot?.subtitleVisible ?: true
-    val shown = if (seeking.isNaN()) position else seeking.toLong()
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.verticalGradient(
-                    0f to Color.Transparent,
-                    0.35f to Color.Black.copy(alpha = 0.42f),
-                    1f to Color.Black.copy(alpha = 0.9f),
-                )
-            )
-            .padding(start = 26.dp, end = 26.dp, top = 44.dp, bottom = 16.dp),
-    ) {
-        // 时间胶囊（APP：左上角黑色圆角 pill「当前 / 总长」）
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            TimePill(position = shown, duration = duration)
-            Spacer(Modifier.weight(1f))
-            PlayerTextChip(
-                label = if (speed == 1f) "倍速" else formatSpeed(speed),
-                iconRes = Res.drawable.player_ic_params_speed,
-                onClick = { onSpeed(nextSpeed(speed)) },
-            )
-            Spacer(Modifier.width(8.dp))
-            PlayerTextChip(
-                label = if (subtitleVisible) "字幕开" else "字幕关",
-                iconRes = Res.drawable.player_ic_menu_subtitle,
-                active = !subtitleVisible,
-                onClick = onSubtitleToggle,
-            )
-        }
-
-        Spacer(Modifier.height(2.dp))
-
-        PlayerSeekBar(
-            position = position,
-            duration = duration,
-            seeking = seeking,
-            onSeek = onSeek,
-            onSeekFinished = onSeekFinished,
-        )
-
-        Spacer(Modifier.height(6.dp))
-
-        // 左音量 / 中传输键 / 右 chip：用三层对齐，避免中间组被左右不对称的宽度挤偏
-        Box(modifier = Modifier.fillMaxWidth().height(58.dp)) {
-            // 左：音量（图标 = 静音开关，数值 = 展开滑块）
-            Row(
-                modifier = Modifier.align(Alignment.CenterStart),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlayerRoundButton(
-                    icon = Icons.Filled.VolumeUp,
-                    description = if (muted) "取消静音" else "静音",
-                    box = 38.dp,
-                    iconSize = 20.dp,
-                    tint = Color.White.copy(alpha = if (muted) 0.45f else 1f),
-                    onClick = onMuteToggle,
-                )
-                Box(
-                    modifier = Modifier
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(50))
-                        .background(Color.Black.copy(alpha = 0.42f))
-                        .clickable(
-                            interactionSource = remember { MutableInteractionSource() },
-                            indication = null,
-                            onClick = onVolumeToggle,
-                        )
-                        .padding(horizontal = 10.dp),
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Text(
-                        (if (muted) 0 else volume).toString(),
-                        color = Color.White.copy(alpha = 0.85f),
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.Medium,
-                    )
-                }
-                AnimatedVisibility(visible = volumeVisible, enter = fadeIn(), exit = fadeOut()) {
-                    Slider(
-                        value = volume.toFloat(),
-                        valueRange = 0f..150f,
-                        onValueChange = { onVolume(it.roundToInt()) },
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = Color.White.copy(alpha = 0.26f),
-                        ),
-                        modifier = Modifier
-                            .width(130.dp)
-                            .height(22.dp)
-                            .padding(start = 6.dp),
-                    )
-                }
-            }
-
-            // 中：传输键（顺序对齐 APP：后退 10s / 播放暂停 / 前进 10s / 上一集 / 下一集）
-            Row(
-                modifier = Modifier.align(Alignment.Center),
-                horizontalArrangement = Arrangement.spacedBy(14.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlayerTransportButton(
-                    iconRes = Res.drawable.player_ic_replay_10,
-                    description = "后退 10 秒",
-                    onClick = onSeekBack,
-                )
-                PlayerTransportButton(
-                    iconRes = if (paused) Res.drawable.player_ic_play else Res.drawable.player_ic_pause,
-                    description = if (paused) "播放" else "暂停",
-                    primary = true,
-                    onClick = onPlayPause,
-                )
-                PlayerTransportButton(
-                    iconRes = Res.drawable.player_ic_forward_10,
-                    description = "前进 10 秒",
-                    onClick = onSeekForward,
-                )
-                PlayerTransportButton(
-                    iconRes = Res.drawable.player_ic_prev,
-                    description = "上一集",
-                    enabled = currentIndex > 0,
-                    onClick = onPrev,
-                )
-                PlayerTransportButton(
-                    iconRes = Res.drawable.player_ic_next,
-                    description = "下一集",
-                    enabled = currentIndex < episodeCount - 1,
-                    onClick = onNext,
-                )
-            }
-
-            // 右：选集 / 设置 / 全屏
-            Row(
-                modifier = Modifier.align(Alignment.CenterEnd),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PlayerTextChip(
-                    label = "选集",
-                    iconRes = Res.drawable.player_ic_menu_episodes,
-                    onClick = onEpisodes,
-                )
-                PlayerTextChip(
-                    label = "设置",
-                    iconRes = Res.drawable.player_ic_params,
-                    onClick = onSettings,
-                )
-                PlayerTextChip(
-                    label = if (fullscreen) "还原" else "全屏",
-                    iconRes = Res.drawable.player_ic_fullscreen,
-                    onClick = onFullscreen,
-                )
-            }
-        }
-    }
-}
-
-/** 时间胶囊：黑底圆角，白字「当前 / 总长」（对齐 APP 底部时间 pill）。 */
-@Composable
-private fun TimePill(position: Long, duration: Long) {
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(Color.Black.copy(alpha = 0.5f))
-            .padding(horizontal = 12.dp, vertical = 5.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            formatTime(position),
-            color = Color.White,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
-        Text(
-            " / " + formatTime(duration),
-            color = Color.White.copy(alpha = 0.6f),
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-        )
-    }
-}
-
-/**
- * 自绘进度条：轨道 5dp → hover/拖动 7dp，白色已播段 + 白色圆形滑块。
- * 拖动时只更新预览值，松手才 seek（避免每像素发一次 seek 命令）。
- */
-@OptIn(ExperimentalComposeUiApi::class)
-@Composable
-private fun PlayerSeekBar(
-    position: Long,
-    duration: Long,
-    seeking: Float,
-    onSeek: (Float) -> Unit,
-    onSeekFinished: () -> Unit,
-) {
-    val maxLen = if (duration > 0) duration.toFloat() else 1f
-    val enabled = duration > 0
-    var widthPx by remember { mutableFloatStateOf(1f) }
-    var hovered by remember { mutableStateOf(false) }
-    var dragging by remember { mutableStateOf(false) }
-    var dragX by remember { mutableFloatStateOf(0f) }
-
-    val baseFraction = if (!seeking.isNaN()) {
-        (seeking / maxLen).coerceIn(0f, 1f)
-    } else {
-        (position.toFloat() / maxLen).coerceIn(0f, 1f)
-    }
-    val fraction = if (dragging) (dragX / widthPx).coerceIn(0f, 1f) else baseFraction
-
-    val active = hovered || dragging
-    val trackDp by animateFloatAsState(
-        targetValue = if (active) 9f else 6f,
-        animationSpec = tween(120),
-        label = "seekTrack",
-    )
-    val thumbDp by animateFloatAsState(
-        targetValue = if (active) 16f else 10f,
-        animationSpec = tween(120),
-        label = "seekThumb",
-    )
-
-    Canvas(
-        modifier = Modifier
-            .fillMaxWidth()
-            .height(26.dp)
-            .onSizeChanged { widthPx = it.width.toFloat().coerceAtLeast(1f) }
-            .onPointerEvent(PointerEventType.Enter) { hovered = true }
-            .onPointerEvent(PointerEventType.Exit) { hovered = false }
-            .pointerInput(enabled, maxLen) {
-                if (!enabled) return@pointerInput
-                detectTapGestures { offset ->
-                    val f = (offset.x / widthPx).coerceIn(0f, 1f)
-                    onSeek(f * maxLen)
-                    onSeekFinished()
-                }
-            }
-            .pointerInput(enabled, maxLen) {
-                if (!enabled) return@pointerInput
-                detectHorizontalDragGestures(
-                    onDragStart = { offset ->
-                        dragging = true
-                        dragX = offset.x.coerceIn(0f, widthPx)
-                        onSeek((dragX / widthPx).coerceIn(0f, 1f) * maxLen)
-                    },
-                    onDragEnd = {
-                        if (dragging) {
-                            onSeek((dragX / widthPx).coerceIn(0f, 1f) * maxLen)
-                            onSeekFinished()
-                        }
-                        dragging = false
-                    },
-                    onDragCancel = { dragging = false },
-                ) { change, amount ->
-                    if (dragging) {
-                        dragX = (dragX + amount).coerceIn(0f, widthPx)
-                        onSeek((dragX / widthPx).coerceIn(0f, 1f) * maxLen)
-                        change.consume()
-                    }
-                }
-            },
-    ) {
-        val centerY = size.height / 2f
-        val trackH = trackDp.dp.toPx()
-        val thumbR = thumbDp.dp.toPx() / 2f
-        val corner = CornerRadius(trackH / 2f)
-        drawRoundRect(
-            color = Color.White.copy(alpha = if (active) 0.38f else 0.28f),
-            topLeft = Offset(0f, centerY - trackH / 2f),
-            size = androidx.compose.ui.geometry.Size(size.width, trackH),
-            cornerRadius = corner,
-        )
-        val playedW = size.width * fraction
-        if (playedW > 0f) {
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.95f),
-                topLeft = Offset(0f, centerY - trackH / 2f),
-                size = androidx.compose.ui.geometry.Size(playedW, trackH),
-                cornerRadius = corner,
-            )
-        }
-        val cx = (size.width * fraction).coerceIn(thumbR, size.width - thumbR)
-        if (thumbR > 0f) {
-            // 暗描边让白点在亮画面上不糊
-            drawCircle(
-                Color.Black.copy(alpha = 0.35f),
-                radius = thumbR + 1.5.dp.toPx(),
-                center = Offset(cx, centerY),
-            )
-            drawCircle(Color.White, radius = thumbR, center = Offset(cx, centerY))
-        }
-    }
-}
-
-/* ------------------------------------------------------------------ 控件 */
-
-@Composable
-private fun PlayerTransportButton(
-    iconRes: DrawableResource,
-    description: String,
-    onClick: () -> Unit,
-    enabled: Boolean = true,
-    primary: Boolean = false,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val box = if (primary) 58.dp else 46.dp
-    val icon = if (primary) 30.dp else 24.dp
-    val background = when {
-        primary && !hovered -> Color.White.copy(alpha = 0.94f)
-        primary -> Color.White
-        hovered && enabled -> Color.White.copy(alpha = 0.16f)
-        else -> Color.Transparent
-    }
-    Box(
-        modifier = Modifier
-            .size(box)
-            .clip(RoundedCornerShape(50))
-            .background(background)
-            .clickable(
-                enabled = enabled,
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = description,
-            tint = if (primary) {
-                Color.Black
-            } else {
-                Color.White.copy(alpha = if (enabled) 0.95f else 0.3f)
-            },
-            modifier = Modifier.size(icon),
-        )
-    }
-}
-
-/** 顶栏右上角圆形图标键（选集 / 设置 / 全屏），active 时反色。 */
-@Composable
-private fun PlayerActionIcon(
-    iconRes: DrawableResource,
-    description: String,
-    active: Boolean,
-    onClick: () -> Unit,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val background = when {
-        active -> Color.White
-        hovered -> Color.White.copy(alpha = 0.2f)
-        else -> Color.White.copy(alpha = 0.1f)
-    }
-    Box(
-        modifier = Modifier
-            .padding(start = 8.dp)
-            .size(40.dp)
-            .clip(RoundedCornerShape(50))
-            .background(background)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painter = painterResource(iconRes),
-            contentDescription = description,
-            tint = if (active) Color.Black else Color.White,
-            modifier = Modifier.size(20.dp),
-        )
-    }
-}
-
-/** 圆形图标键（返回 / 音量），带 hover 底色。 */
-@Composable
-private fun PlayerRoundButton(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    description: String,
-    box: Dp,
-    iconSize: Dp,
-    onClick: () -> Unit,
-    tint: Color = Color.White,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    Box(
-        modifier = Modifier
-            .size(box)
-            .clip(RoundedCornerShape(50))
-            .background(Color.White.copy(alpha = if (hovered) 0.18f else 0.1f))
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            icon,
-            contentDescription = description,
-            tint = tint,
-            modifier = Modifier.size(iconSize),
-        )
-    }
-}
-
-@Composable
-private fun PlayerTextChip(
-    label: String,
-    onClick: () -> Unit,
-    active: Boolean = false,
-    iconRes: DrawableResource? = null,
-) {
-    val interaction = remember { MutableInteractionSource() }
-    val hovered by interaction.collectIsHoveredAsState()
-    val background = when {
-        active -> Color.White.copy(alpha = 0.9f)
-        hovered -> Color.White.copy(alpha = 0.24f)
-        else -> Color.White.copy(alpha = 0.13f)
-    }
-    val contentColor = if (active) Color.Black else Color.White
-    Row(
-        modifier = Modifier
-            .clip(RoundedCornerShape(50))
-            .background(background)
-            .clickable(
-                interactionSource = interaction,
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 12.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        if (iconRes != null) {
-            Icon(
-                painter = painterResource(iconRes),
-                contentDescription = label,
-                tint = contentColor,
-                modifier = Modifier.size(15.dp),
-            )
-            Spacer(Modifier.width(6.dp))
-        }
-        Text(
-            label,
-            color = contentColor,
-            fontSize = 12.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-        )
-    }
-}
-
-/* ------------------------------------------------------------------ 选集 */
-
-@Composable
-private fun EpisodesPanel(
-    episodes: List<Pair<String, String>>,
-    currentIndex: Int,
-    onSelect: (Int) -> Unit,
-    onClose: () -> Unit,
-) {
-    val gridState = rememberLazyGridState()
-    LaunchedEffect(currentIndex) {
-        if (episodes.isNotEmpty()) {
-            runCatching { gridState.scrollToItem(currentIndex.coerceIn(0, episodes.lastIndex)) }
-        }
-    }
-    Column(modifier = Modifier.fillMaxSize().padding(16.dp)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "选集",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            Text(
-                "共 " + episodes.size + " 集",
-                color = Color.White.copy(alpha = 0.6f),
-                fontSize = 12.sp,
-            )
-            Spacer(Modifier.width(10.dp))
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(50))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onClose,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("✕", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
-            }
-        }
-        Spacer(Modifier.height(12.dp))
-        LazyVerticalGrid(
-            columns = GridCells.Adaptive(64.dp),
-            state = gridState,
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            itemsIndexed(episodes) { index, item ->
-                EpisodeCell(
-                    text = item.first.ifEmpty { (index + 1).toString() },
-                    selected = index == currentIndex,
-                    onClick = { onSelect(index) },
-                )
-            }
-        }
-    }
-}
-
-@Composable
-private fun EpisodeCell(text: String, selected: Boolean, onClick: () -> Unit) {
-    Box(
-        modifier = Modifier
-            .heightIn(min = 42.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                if (selected) MaterialTheme.colorScheme.primary
-                else Color.White.copy(alpha = 0.09f)
-            )
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
-            )
-            .padding(horizontal = 8.dp, vertical = 10.dp),
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text,
-            color = if (selected) MaterialTheme.colorScheme.onPrimary else Color.White,
-            fontSize = 12.sp,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-/* ------------------------------------------------------------------ 设置 */
-
-@Composable
-private fun SettingsPanel(
-    snapshot: MpvSnapshot?,
-    tracks: List<MpvTrack>,
     aspect: String,
     hwdec: Boolean,
-    onAspect: (String) -> Unit,
-    onHwdec: (Boolean) -> Unit,
-    onSpeed: (Float) -> Unit,
-    onVolume: (Int) -> Unit,
-    onMute: (Boolean) -> Unit,
-    onSubtitle: (Boolean) -> Unit,
-    onAudioTrack: (Int) -> Unit,
-    onSubtitleTrack: (Int) -> Unit,
-    onScreenshot: () -> Unit,
-    onClose: () -> Unit,
+    muted: Boolean,
 ) {
-    val speed = snapshot?.speed ?: 1f
-    val volume = snapshot?.volume ?: 100
-    val muted = snapshot?.muted ?: false
-    val subtitleVisible = snapshot?.subtitleVisible ?: true
-    val audioTracks = tracks.filter { it.type == "audio" }
-    val subTracks = tracks.filter { it.type == "sub" }
+    val s = snapshot
+    ui.updateInfoOsdLeft(
+        listOf(
+            "标题" to title,
+            "分辨率" to if (s != null && s.width > 0) s.width.toString() + "×" + s.height else "-",
+            "进度" to (formatTime(s?.positionMs ?: 0L) + " / " + formatTime(s?.durationMs ?: 0L)),
+            "倍速" to formatSpeed(s?.speed ?: 1f),
+            "音量" to ((s?.volume ?: 100).toString() + if (muted) "（静音）" else ""),
+            "缓冲" to ((s?.cachedMs ?: 0L) / 1000L).toString() + "s",
+        ),
+    )
+    ui.updateInfoOsdRight(
+        listOf(
+            "播放器" to "libmpv",
+            "画面比例" to aspect,
+            "解码" to if (hwdec) "硬件" else "软件",
+            "字幕" to if (s?.subtitleVisible == true) "开" else "关",
+            "状态" to if (s?.paused == true) "暂停" else "播放",
+        ),
+    )
+    ui.updateInfoOsdFooter(null)
+}
 
-    Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                "播放设置",
-                color = Color.White,
-                fontSize = 16.sp,
-                fontWeight = FontWeight.Medium,
-                modifier = Modifier.weight(1f),
-            )
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .clip(RoundedCornerShape(50))
-                    .clickable(
-                        interactionSource = remember { MutableInteractionSource() },
-                        indication = null,
-                        onClick = onClose,
-                    ),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text("✕", color = Color.White.copy(alpha = 0.8f), fontSize = 14.sp)
+private fun paramsSheet(
+    currentSpeed: Float,
+    aspect: String,
+    onSpeed: (Float) -> Unit,
+    onAspect: (String) -> Unit,
+): ParamsSheetState {
+    return ParamsSheetState(
+        speed = ParamsChoice(
+            options = SPEED_OPTIONS.map(::formatSpeed),
+            selected = SPEED_OPTIONS.indexOfFirst { kotlin.math.abs(it - currentSpeed) < 0.01f }
+                .coerceAtLeast(0),
+            onSelect = { index -> onSpeed(SPEED_OPTIONS[index]) },
+        ),
+        player = ParamsChoice(
+            options = listOf("内置 libmpv"),
+            selected = 0,
+            onSelect = {},
+        ),
+        scale = ParamsChoice(
+            options = ASPECT_OPTIONS,
+            selected = ASPECT_OPTIONS.indexOf(aspect).coerceAtLeast(0),
+            onSelect = { index -> onAspect(ASPECT_OPTIONS[index]) },
+        ),
+        picture = PictureParamsState(
+            preset = PicturePreset.Original,
+            tuning = PictureProfile.OFF,
+            unavailableReason = PictureEffectUnavailableReason.DecoderUnsupported,
+            anime4kTierText = "",
+            anime4kEnabled = false,
+            anime4kUnavailable = true,
+            anime4kSharpen = 0f,
+            anime4kDeblur = false,
+            anime4kMode = Anime4kMode.Anime,
+            comparing = false,
+            onAnime4kToggled = {},
+            onAnime4kSharpenChanged = {},
+            onAnime4kDeblurToggled = {},
+            onAnime4kModeChanged = {},
+            onPresetSelected = {},
+            onTuningChanged = {},
+            onReset = {},
+            onCompareChanged = {},
+        ),
+        timeStartText = formatTime(0L),
+        timeEndText = formatTime(0L),
+        onSetTimeStart = {},
+        onSetTimeEnd = {},
+        onResetTime = {},
+        onSearchDanmu = null,
+        onSleepTimer = null,
+        onDownloadClicked = null,
+    )
+}
+
+private fun openTrackDialog(
+    ui: PlayerUiState,
+    tracks: List<MpvTrack>,
+    type: String,
+    onSelect: (MpvTrack) -> Unit,
+) {
+    val filtered = tracks.filter { it.type == type }
+    if (filtered.isEmpty()) return
+    val tip = when (type) {
+        "audio" -> "音轨"
+        "sub" -> "字幕"
+        else -> "轨道"
+    }
+    val labels = filtered.map { it.display(tip) }
+    val selected = filtered.indexOfFirst { it.selected }.coerceAtLeast(0)
+    ui.openSelectDialog(
+        SelectDialogState(
+            tip = tip,
+            items = labels,
+            defaultIndex = selected,
+            onSelected = { index -> filtered.getOrNull(index)?.let(onSelect) },
+        ),
+    )
+}
+
+/* ------------------------------------------------------------------ 控制器 */
+
+private class DesktopPlayerController(val ui: PlayerUiState) {
+
+    var player: DesktopMpvPlayer? = null
+    var snapshot: MpvSnapshot? = null
+    var fullscreen: Boolean = false
+    var currentIndex: Int = 0
+    var episodeCount: Int = 0
+    var episodes: List<Pair<String, String>> = emptyList()
+    var hwdec: Boolean = true
+    var wake: () -> Unit = {}
+    var requestFocus: () -> Unit = {}
+    var onClose: () -> Unit = {}
+    var toggleFullscreen: () -> Boolean = { false }
+    var playEpisode: (Int) -> Unit = {}
+    var openParams: () -> Unit = {}
+    var openTracks: (String) -> Unit = {}
+    var cycleSpeed: () -> Unit = {}
+    var toggleOsd: () -> Unit = {}
+    var screenshot: () -> Unit = {}
+    var muteToggle: () -> Unit = {}
+    var setHwdec: (Boolean) -> Unit = {}
+
+    var aspect: String = ASPECT_AUTO
+    var muted: Boolean = false
+
+    private var speedBeforeBoost = 1f
+    private var seekBaseMs = 0L
+    private var lastSeekAt = 0L
+
+    fun changeVolume(delta: Int) {
+        val p = player ?: return
+        val next = ((snapshot?.volume ?: 100) + delta).coerceIn(0, 150)
+        p.setVolume(next)
+        p.setMuted(false)
+        muted = false
+        wake()
+    }
+
+    val gestureActions = object : VideoGestureActions {
+        override fun inPlayback(): Boolean = player != null
+
+        override fun onSingleTap() {
+            ui.updateControlsVisible(!ui.controlsVisible)
+            if (ui.controlsVisible) wake()
+            requestFocus()
+        }
+
+        override fun onDoubleTapAt(xFraction: Float) {
+            toggleFullscreen()
+        }
+
+        override fun onLongPressStart() {
+            speedBeforeBoost = snapshot?.speed ?: 1f
+            player?.setSpeed(3f)
+            ui.updateSpeedBoostVisible(true)
+            ui.updateSpeedBoostValue(3f)
+            ui.updateSpeedBoostLocked(false)
+        }
+
+        override fun onLongPressSpeedMove(totalDeltaX: Float) {
+            val next = (3f + totalDeltaX / 240f).coerceIn(1f, 6f)
+            player?.setSpeed(next)
+            ui.updateSpeedBoostValue(next)
+        }
+
+        override fun onLongPressSpeedLock() {
+            ui.updateSpeedBoostLocked(true)
+        }
+
+        override fun onLongPressEnd(locked: Boolean) {
+            if (!locked) {
+                player?.setSpeed(speedBeforeBoost)
+                ui.updateSpeedBoostVisible(false)
             }
         }
 
-        Spacer(Modifier.height(10.dp))
-
-        rememberScrollState().let { scroll ->
-            Column(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .verticalScroll(scroll),
-            ) {
-                PanelSection("播放速度") {
-                    // 8 档塞一行会溢出（3x 被面板右边缘切掉），拆成两行各 4 档
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        SPEED_OPTIONS.chunked(4).forEach { row ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                row.forEach { option ->
-                                    PlayerTextChip(
-                                        label = formatSpeed(option),
-                                        active = kotlin.math.abs(speed - option) < 0.01f,
-                                        onClick = { onSpeed(option) },
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-
-                PanelSection("画面比例") {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ASPECT_OPTIONS.forEach { option ->
-                            PlayerTextChip(
-                                label = option,
-                                active = option == aspect,
-                                onClick = { onAspect(option) },
-                            )
-                        }
-                    }
-                }
-
-                PanelSection("音量") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Slider(
-                            value = volume.toFloat(),
-                            valueRange = 0f..150f,
-                            onValueChange = { onVolume(it.roundToInt()) },
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                inactiveTrackColor = Color.White.copy(alpha = 0.26f),
-                            ),
-                            modifier = Modifier.weight(1f).height(20.dp),
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            volume.toString(),
-                            color = Color.White.copy(alpha = 0.8f),
-                            fontSize = 12.sp,
-                            modifier = Modifier.width(30.dp),
-                        )
-                    }
-                    SwitchRow("静音", muted) { onMute(it) }
-                }
-
-                if (subTracks.isNotEmpty() || audioTracks.isNotEmpty()) {
-                    PanelSection("字幕") {
-                        SwitchRow("显示字幕", subtitleVisible) { onSubtitle(it) }
-                        subTracks.forEach { track ->
-                            PanelChoiceRow(
-                                text = track.display("字幕轨"),
-                                selected = track.selected,
-                            ) { onSubtitleTrack(if (track.selected) -1 else track.id) }
-                        }
-                    }
-                }
-
-                if (audioTracks.size > 1) {
-                    PanelSection("音轨") {
-                        audioTracks.forEach { track ->
-                            PanelChoiceRow(
-                                text = track.display("音轨"),
-                                selected = track.selected,
-                            ) { onAudioTrack(track.id) }
-                        }
-                    }
-                }
-
-                PanelSection("解码") {
-                    SwitchRow("硬件解码", hwdec) { onHwdec(it) }
-                }
-
-                PanelSection("其他") {
-                    PlayerTextChip(label = "截图保存", onClick = onScreenshot)
-                }
-
-                Spacer(Modifier.height(20.dp))
-                Text(
-                    "快捷键",
-                    color = Color.White.copy(alpha = 0.55f),
-                    fontSize = 11.sp,
-                    modifier = Modifier.padding(bottom = 6.dp),
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                    SHORTCUT_HINTS.forEach { hint ->
-                        Text(
-                            hint,
-                            color = Color.White.copy(alpha = 0.42f),
-                            fontSize = 11.sp,
-                            maxLines = 1,
-                        )
-                    }
-                }
+        override fun onSeekPreview(totalDeltaX: Float) {
+            val now = System.currentTimeMillis()
+            if (now - lastSeekAt > 400L) {
+                seekBaseMs = snapshot?.positionMs ?: 0L
             }
+            lastSeekAt = now
+            val duration = snapshot?.durationMs ?: 0L
+            val target = (seekBaseMs + (totalDeltaX / 600f * 60_000L).toLong())
+                .coerceIn(0L, if (duration > 0) duration else Long.MAX_VALUE)
+            ui.updateDragging(true)
+            ui.updateSeekPreviewPositionMs(target)
+            ui.updateSeekHintVisible(true)
+            ui.updateSeekHintForward(totalDeltaX >= 0f)
+            ui.updateSeekHintText(formatTime(target))
         }
-    }
-}
 
-@Composable
-private fun PanelSection(title: String, content: @Composable () -> Unit) {
-    Column(modifier = Modifier.padding(bottom = 18.dp)) {
-        Text(
-            title,
-            color = Color.White.copy(alpha = 0.55f),
-            fontSize = 11.sp,
-            modifier = Modifier.padding(bottom = 8.dp),
-        )
-        content()
-    }
-}
+        override fun onSeekCommit() {
+            val target = ui.seekPreviewPositionMs
+            player?.seekTo(target)
+            ui.updatePosition(target.toInt())
+            ui.updateDragging(false)
+            ui.updateSeekHintVisible(false)
+            wake()
+        }
 
-@Composable
-private fun SwitchRow(label: String, checked: Boolean, onChange: (Boolean) -> Unit) {
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(label, color = Color.White, fontSize = 13.sp, modifier = Modifier.weight(1f))
-        Switch(checked = checked, onCheckedChange = onChange)
-    }
-}
+        override fun onSeekCancel() {
+            ui.updateDragging(false)
+            ui.updateSeekHintVisible(false)
+        }
 
-@Composable
-private fun PanelChoiceRow(text: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) Color.White.copy(alpha = 0.14f) else Color.Transparent)
-            .clickable(
-                interactionSource = remember { MutableInteractionSource() },
-                indication = null,
-                onClick = onClick,
+        override fun onBrightnessSlide(totalDeltaY: Float) = Unit
+
+        override fun onVolumeSlide(totalDeltaY: Float) = Unit
+    }
+
+    val actions = object : PlayerActions {
+        override fun toggleControls() {
+            ui.updateControlsVisible(!ui.controlsVisible)
+        }
+
+        override fun keepControlsAlive() = wake()
+
+        override fun onNextClicked() {
+            if (currentIndex < episodeCount - 1) playEpisode(currentIndex + 1)
+        }
+
+        override fun onPreClicked() {
+            if (currentIndex > 0) playEpisode(currentIndex - 1)
+        }
+
+        override fun onPlayPauseClicked() {
+            player?.setPaused(snapshot?.paused != true)
+            wake()
+        }
+
+        override fun onScaleClicked() = onAspectStep()
+
+        override fun onScaleLongClicked() = onAspectStep()
+
+        override fun onSpeedClicked() = cycleSpeed()
+
+        override fun onSpeedLongClicked() = cycleSpeed()
+
+        override fun onPlayerClicked() = wake()
+
+        override fun onPlayerLongClicked() = Unit
+
+        override fun onTimeStartClicked() = Unit
+
+        override fun onTimeStartLongClicked() = Unit
+
+        override fun onTimeEndClicked() = Unit
+
+        override fun onTimeEndLongClicked() = Unit
+
+        override fun onTimeResetClicked() = Unit
+
+        override fun onEpisodeClicked() {
+            if (episodes.size <= 1) return
+            val labels = episodes.mapIndexed { index, item ->
+                item.first.ifBlank { (index + 1).toString() }
+            }
+            ui.openSelectDialog(
+                SelectDialogState(
+                    tip = "选集",
+                    items = labels,
+                    defaultIndex = currentIndex,
+                    onSelected = { playEpisode(it) },
+                ),
             )
-            .padding(horizontal = 10.dp, vertical = 9.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(
-            text,
-            color = if (selected) Color.White else Color.White.copy(alpha = 0.72f),
-            fontSize = 13.sp,
-            modifier = Modifier.weight(1f),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        if (selected) {
-            Text("✓", color = MaterialTheme.colorScheme.primary, fontSize = 13.sp)
+            wake()
         }
+
+        override fun onCastClicked() = Unit
+
+        override fun onSubtitleClicked() = openTracks("sub")
+
+        override fun onSubtitleLongClicked() = openTracks("sub")
+
+        override fun onAudioTrackClicked() = openTracks("audio")
+
+        override fun onVideoTrackClicked() = Unit
+
+        override fun onDanmuSettingClicked() {
+            DanmuSettingsState.open = !DanmuSettingsState.open
+        }
+
+        override fun onDanmuSettingLongClicked() = onDanmuSettingClicked()
+
+        override fun onDanmuSearchClicked() = Unit
+
+        override fun onDanmuSearchLongClicked() = Unit
+
+        override fun onRotateClicked() = Unit
+
+        override fun onParamsClicked() {
+            openParams()
+            wake()
+        }
+
+        override fun onInfoOsdClicked() = toggleOsd()
+
+        override fun onBackClicked() = onClose()
+
+        override fun onLockClicked() = Unit
+
+        override fun onParseSelected(position: Int) = Unit
+
+        override fun onSeekStarted() {
+            ui.updateDragging(true)
+            ui.updateSeekPreviewPositionMs(snapshot?.positionMs ?: 0L)
+        }
+
+        override fun onSeekPreview(progress: Int) {
+            val duration = snapshot?.durationMs ?: 0L
+            val ms = (duration * (progress.coerceIn(0, 1000) / 1000f)).toLong()
+            ui.updateSeekPreviewPositionMs(ms)
+        }
+
+        override fun onSeekFinished(progress: Int) {
+            val duration = snapshot?.durationMs ?: 0L
+            val ms = (duration * (progress.coerceIn(0, 1000) / 1000f)).toLong()
+            player?.seekTo(ms)
+            ui.updatePosition(ms.toInt())
+            ui.updateDragging(false)
+            wake()
+        }
+
+        override fun onSeekCancelled() {
+            ui.updateDragging(false)
+        }
+
+        override fun onSeekStep(dir: Int) {
+            val target = (snapshot?.positionMs ?: 0L) + dir * 10_000L
+            player?.seekTo(target)
+            wake()
+        }
+
+        override fun onSeekRelative(deltaMs: Long) {
+            val target = (snapshot?.positionMs ?: 0L) + deltaMs
+            player?.seekTo(target)
+            wake()
+        }
+
+        override fun refreshSystemInfo() {
+            ui.updateSysTime(currentClock())
+        }
+
+        override fun hideSeekHint() {
+            ui.updateSeekHintVisible(false)
+        }
+
+        override fun hideSlideHint() {
+            ui.updateSlideHintVisible(false)
+        }
+    }
+
+    private fun onAspectStep() {
+        val current = ASPECT_OPTIONS.indexOf(aspect).coerceAtLeast(0)
+        val next = ASPECT_OPTIONS[(current + 1) % ASPECT_OPTIONS.size]
+        aspect = next
+        player?.setAspectOverride(aspectValueOf(next))
+        player?.setPanscan(if (next == ASPECT_FILL) 1f else 0f)
+        wake()
     }
 }
 
@@ -1526,11 +1059,6 @@ private fun PlayerErrorCard(message: String, url: String, onClose: () -> Unit) {
 
 /* ------------------------------------------------------------------ 工具 */
 
-/** 指针移动就唤醒控制条（桌面习惯：鼠标一动就出控制条）。 */
-@OptIn(ExperimentalComposeUiApi::class)
-private fun Modifier.pointerMove(onMove: () -> Unit): Modifier =
-    this.onPointerEvent(PointerEventType.Move) { onMove() }
-
 private fun formatTime(ms: Long): String {
     val total = ms / 1000
     val h = total / 3600
@@ -1559,6 +1087,15 @@ private fun aspectValueOf(name: String): String = when (name) {
     else -> "-1"
 }
 
+private fun currentClock(): String {
+    val cal = java.util.Calendar.getInstance()
+    return String.format(
+        "%02d:%02d",
+        cal.get(java.util.Calendar.HOUR_OF_DAY),
+        cal.get(java.util.Calendar.MINUTE),
+    )
+}
+
 private fun screenshotPath(): String {
     val dir = java.io.File(System.getProperty("user.home"), "Pictures")
         .takeIf { it.isDirectory }
@@ -1568,21 +1105,12 @@ private fun screenshotPath(): String {
 
 private const val CONTROLS_AUTO_HIDE_MS = 3500L
 private const val SEEK_STEP_MS = 10_000L
-
-private val SHORTCUT_HINTS = listOf(
-    "空格　播放 / 暂停",
-    "← →　后退 / 前进 10 秒",
-    "↑ ↓　音量 +5 / -5",
-    "F　全屏　　N / B　下一集 / 上一集",
-    "鼠标双击画面　全屏　单击　显示 / 隐藏控制条",
-    "Esc　关闭面板 / 退出播放",
-)
+private const val GESTURE_DOUBLE_TAP_MS = 300L
 
 private const val ASPECT_AUTO = "自动"
 private const val ASPECT_FILL = "铺满"
-private val ASPECT_OPTIONS = listOf(ASPECT_AUTO, "16:9", "4:3", ASPECT_FILL)
-
-private val SPEED_OPTIONS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f)
+internal val ASPECT_OPTIONS = listOf(ASPECT_AUTO, "16:9", "4:3", ASPECT_FILL)
+internal val SPEED_OPTIONS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f)
 
 /** Compose 外部回调的转发槽（listener 在 remember 里创建，无法直接持有 state）。 */
 private class TickHolder {

@@ -76,10 +76,13 @@ fun PlayerParamsSheet(
     onToggleOsd: () -> Unit,
     slideFromEnd: Boolean,
     onDismiss: () -> Unit,
+    /** END 变体的最大宽度；桌面按播放器缩放比例传入，手机保持默认由通用上限决定。 */
+    panelMaxWidth: androidx.compose.ui.unit.Dp? = null,
 ) {
     AVBoxBottomSheet(
         onDismissRequest = onDismiss,
         slideFromEnd = slideFromEnd,
+        panelMaxWidth = panelMaxWidth,
         title = stringResource(Res.string.player_menu_more),
         containerColor = MaterialTheme.colorScheme.surfaceContainer,
     ) {

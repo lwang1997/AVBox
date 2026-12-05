@@ -24,8 +24,11 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -60,8 +63,11 @@ import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.page.DesktopBrowsePage
 import com.github.avbox.desktop.page.DesktopFollowingPage
+import com.github.avbox.desktop.page.DesktopPlayerLauncher
+import com.github.avbox.desktop.page.DesktopPlayerPage
 import com.github.avbox.desktop.page.DesktopRecordsPage
 import com.github.avbox.desktop.page.DesktopSettingsPage
+import com.github.avbox.desktop.page.PlayerLaunch
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.ui.navbar.NavAxis
@@ -188,6 +194,7 @@ fun main(args: Array<String>) {
             placement = if (geometry.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
         )
         val windowIcon = remember { loadWindowIcon() }
+        val playerSession by DesktopPlayerLauncher.session.collectAsState()
         val closeApp = {
             DesktopWindowStateStore.save(
                 WindowGeometry(
@@ -275,6 +282,93 @@ fun main(args: Array<String>) {
                 }
             }
         }
+        // 独立播放窗口：主窗口保留在后台，可继续浏览；关闭播放窗口即结束会话
+        playerSession?.let { launch ->
+            // 同一窗口内换片源/换集时按会话重建播放页，避免旧 mpv 实例与下标残留
+            key(launch) {
+                DesktopPlayerWindow(launch = launch, onClose = { DesktopPlayerLauncher.close() })
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalComposeUiApi::class)
+@Composable
+private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
+    val windowState = rememberWindowState(
+        size = DpSize(1280.dp, 800.dp),
+        position = WindowPosition(Alignment.Center),
+    )
+    var fullscreen by remember { mutableStateOf(false) }
+    var placementBefore by remember { mutableStateOf(WindowPlacement.Floating) }
+    // Win32 直接改的是原生窗口，Compose 的 WindowState 会同步成全屏尺寸；
+    // 退出时必须显式还原进入前的 size/position，否则只改 placement 回不到原大小
+    var sizeBefore by remember { mutableStateOf(DpSize(1280.dp, 800.dp)) }
+    var positionBefore by remember {
+        mutableStateOf<WindowPosition>(WindowPosition(Alignment.Center))
+    }
+    val windowIcon = remember { loadWindowIcon() }
+    val windowTitle = remember(launch.title) { launch.title.ifBlank { "AVBox 播放器" } }
+    Window(
+        icon = windowIcon,
+        onCloseRequest = onClose,
+        title = windowTitle,
+        state = windowState,
+        decoration = WindowDecoration.SystemDefault,
+        // 全屏时置顶，保证盖住任务栏；普通窗口不受影响
+        alwaysOnTop = fullscreen,
+    ) {
+        val toggleFullscreen: () -> Boolean = {
+            if (fullscreen) {
+                DesktopFullscreenWin.exit(window)
+                windowState.placement = placementBefore
+                windowState.size = sizeBefore
+                windowState.position = positionBefore
+                fullscreen = false
+            } else {
+                placementBefore = windowState.placement
+                sizeBefore = windowState.size
+                positionBefore = windowState.position
+                // 按当前显示器边界铺满，避免多屏时跑到主屏
+                val bounds = window.graphicsConfiguration?.bounds
+                    ?: java.awt.Rectangle(java.awt.Toolkit.getDefaultToolkit().screenSize)
+                // 先改 Win32 样式再同步 Compose placement：句柄直取，不再按标题查找
+                val entered = DesktopFullscreenWin.enter(
+                    window,
+                    bounds.width,
+                    bounds.height,
+                    bounds.x,
+                    bounds.y,
+                )
+                if (entered) {
+                    windowState.placement = WindowPlacement.Fullscreen
+                    fullscreen = true
+                }
+            }
+            fullscreen
+        }
+        DisposableEffect(Unit) {
+            onDispose {
+                if (fullscreen) DesktopFullscreenWin.exit(window)
+            }
+        }
+        val playerBack = remember { PlatformBackDispatcher() }
+        CompositionLocalProvider(LocalPlatformBackDispatcher provides playerBack) {
+            AVBoxTheme(manageStatusBarIcons = false) {
+                DesktopPlayerPage(
+                    client = launch.client,
+                    source = launch.source,
+                    playFlag = launch.playFlag,
+                    url = launch.url,
+                    title = launch.title,
+                    episodes = launch.episodes,
+                    initialIndex = launch.index,
+                    onClose = onClose,
+                    fullscreen = fullscreen,
+                    onToggleFullscreen = toggleFullscreen,
+                )
+            }
+        }
     }
 }
 
@@ -286,16 +380,14 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
     if (debugUi) {
         DebugShell(repo, client, dataDir)
     } else {
-        // 播放页在页面插槽内渲染，播放期间必须收起导航浮层（否则控制条被压在下面）
-        var playerOpen by remember { mutableStateOf(false) }
         // 详情/分区/设置子页等二级页面：隐藏左侧 tab 栏，内容铺满窗口
         var secondaryOpen by remember { mutableStateOf(false) }
         // 详情页与原版一致：内容从窗口顶部开始（背幕铺到标题栏下），其余页面让出 36dp 标题栏
         var detailOpen by remember { mutableStateOf(false) }
         DesktopWindowFrame(
             onClose = onClose,
-            immersiveTitleBar = detailOpen || playerOpen,
-            contentTopInset = if (playerOpen || detailOpen) 0.dp else 36.dp,
+            immersiveTitleBar = detailOpen,
+            contentTopInset = if (detailOpen) 0.dp else 36.dp,
         ) {
         // 产品壳：与手机端同一个 MainShell（:ui 共享代码），导航视觉完全一致
         MainShell(
@@ -311,7 +403,6 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         repo = repo,
                         client = client,
                         contentPadding = contentPadding,
-                        onPlayerOpenChange = { playerOpen = it },
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                     )
@@ -319,7 +410,6 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         repo = repo,
                         client = client,
                         contentPadding = contentPadding,
-                        onPlayerOpenChange = { playerOpen = it },
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                     )
@@ -327,7 +417,6 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         repo = repo,
                         client = client,
                         contentPadding = contentPadding,
-                        onPlayerOpenChange = { playerOpen = it },
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                     )
@@ -341,7 +430,7 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
             },
             // 原版桌面固定左侧竖排玻璃胶囊（不随窗口宽度切成底部栏）
             navAxisOverride = NavAxis.Vertical,
-            navHidden = playerOpen || secondaryOpen,
+            navHidden = secondaryOpen,
         )
         }
     }
@@ -524,6 +613,7 @@ private fun StatusRow(state: LoadState) {
         LoadState.Loading -> "请求中…"
         is LoadState.Failed -> "失败"
         is LoadState.Ok ->
+        
             "解析出 ${state.sites.size} 个站点 · ${state.bytes} 字节 · ${state.millis} ms"
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {

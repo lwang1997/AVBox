@@ -42,8 +42,6 @@ fun DesktopFollowingPage(
     repo: DesktopConfigRepository,
     client: DesktopSourceClient,
     contentPadding: PaddingValues = PaddingValues(0.dp),
-    /** 播放页开关：供 MainShell 收起底部导航（否则导航浮层会压住播放控制条）。 */
-    onPlayerOpenChange: (Boolean) -> Unit = {},
     /** 二级页面（详情）开关：进入后隐藏左侧 tab 栏。 */
     onSecondaryOpenChange: (Boolean) -> Unit = {},
     /** 详情页开关：与原版一致，详情内容从窗口顶部开始。 */
@@ -51,7 +49,6 @@ fun DesktopFollowingPage(
 ) {
     val scope = rememberCoroutineScope()
     var detailTarget by remember { mutableStateOf<DetailTarget?>(null) }
-    var playerTarget by remember { mutableStateOf<PlayerLaunch?>(null) }
 
     var entries by remember { mutableStateOf<List<FollowListEntry>>(emptyList()) }
     var loading by remember { mutableStateOf(true) }
@@ -65,7 +62,6 @@ fun DesktopFollowingPage(
     val incognito = remember { HistoryHelper.isIncognito() }
     val today = FollowDays.todayIndex()
 
-    LaunchedEffect(playerTarget != null) { onPlayerOpenChange(playerTarget != null) }
     val secondaryOpen = detailTarget != null
     LaunchedEffect(secondaryOpen) { onSecondaryOpenChange(secondaryOpen) }
     LaunchedEffect(detailTarget != null) { onDetailOpenChange(detailTarget != null) }
@@ -105,21 +101,6 @@ fun DesktopFollowingPage(
         }
     }
 
-    val player = playerTarget
-    if (player != null) {
-        DesktopPlayerPage(
-            client = player.client,
-            source = player.source,
-            playFlag = player.playFlag,
-            url = player.url,
-            title = player.title,
-            episodes = player.episodes,
-            initialIndex = player.index,
-            onClose = { playerTarget = null },
-        )
-        return
-    }
-
     val detail = detailTarget
     if (detail != null) {
         DesktopDetailPage(
@@ -131,7 +112,9 @@ fun DesktopFollowingPage(
             contentPadding = contentPadding,
             onBack = { detailTarget = null },
             onPlay = { url, label, episodes, index, playFlag ->
-                playerTarget = PlayerLaunch(url, label, episodes, index, client, detail.source, playFlag)
+                DesktopPlayerLauncher.open(
+                    PlayerLaunch(url, label, episodes, index, client, detail.source, playFlag),
+                )
             },
         )
         return

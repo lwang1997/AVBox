@@ -56,6 +56,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.theme.ContinuousDialog
 import com.github.avbox.osc.ui.theme.ContinuousSheetStart
@@ -74,6 +75,8 @@ fun AVBoxBottomSheet(
     isScrollable: Boolean = true,
     headerContent: (@Composable () -> Unit)? = null,
     slideFromEnd: Boolean = false,
+    /** END 变体的最大宽度覆盖值（桌面播放器按播放器比例缩放用）；null 走通用上限。 */
+    panelMaxWidth: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) = OverlayRequest(
     onDismissRequest = onDismissRequest,
@@ -83,6 +86,7 @@ fun AVBoxBottomSheet(
     isScrollable = isScrollable,
     headerContent = headerContent,
     variant = if (slideFromEnd) SheetVariant.END else SheetVariant.BOTTOM,
+    panelMaxWidth = panelMaxWidth,
     content = content,
 )
 
@@ -96,6 +100,7 @@ fun OverlayRequest(
     headerContent: (@Composable () -> Unit)? = null,
     variant: SheetVariant = SheetVariant.BOTTOM,
     dismissible: Boolean = true,
+    panelMaxWidth: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val host = LocalSheetHost.current
@@ -109,6 +114,7 @@ fun OverlayRequest(
             headerContent = headerContent,
             variant = variant,
             dismissible = dismissible,
+            panelMaxWidth = panelMaxWidth,
             content = content,
         )
     } else {
@@ -117,7 +123,7 @@ fun OverlayRequest(
             host.submit(
                 SheetRequest(
                     id, onDismissRequest, modifier, title, containerColor, isScrollable, headerContent, variant,
-                    dismissible, content,
+                    dismissible, panelMaxWidth, content,
                 ),
             )
         }
@@ -208,6 +214,7 @@ class SheetRequest(
     val headerContent: (@Composable () -> Unit)?,
     val variant: SheetVariant,
     val dismissible: Boolean,
+    val panelMaxWidth: Dp?,
     val content: @Composable ColumnScope.() -> Unit,
 )
 
@@ -244,6 +251,7 @@ fun SheetHost(state: SheetHostState) {
                 headerContent = req.headerContent,
                 variant = req.variant,
                 dismissible = req.dismissible,
+                panelMaxWidth = req.panelMaxWidth,
                 content = req.content,
             )
         }
@@ -272,6 +280,7 @@ private fun SheetOverlay(
     headerContent: (@Composable () -> Unit)? = null,
     variant: SheetVariant = SheetVariant.BOTTOM,
     dismissible: Boolean = true,
+    panelMaxWidth: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -338,6 +347,7 @@ private fun SheetOverlay(
         containerColor = containerColor,
         isScrollable = isScrollable,
         headerContent = headerContent,
+        panelMaxWidth = panelMaxWidth,
         content = content,
     )
 }
@@ -358,6 +368,7 @@ private fun SheetSurface(
     containerColor: Color? = null,
     isScrollable: Boolean = true,
     headerContent: (@Composable () -> Unit)? = null,
+    panelMaxWidth: Dp? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val centered = variant == SheetVariant.CENTER
@@ -366,7 +377,8 @@ private fun SheetSurface(
     var panelWidthPx by remember { mutableIntStateOf(0) }
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val panelMaxHeight = maxHeight * SheetMaxHeightFraction
-        val panelMaxWidth = minOf(SheetMaxWidth, maxWidth * SHEET_END_WIDTH_FRACTION)
+        val panelMaxWidthResolved = panelMaxWidth
+            ?: minOf(SheetMaxWidth, maxWidth * SHEET_END_WIDTH_FRACTION)
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -411,7 +423,7 @@ private fun SheetSurface(
                                 .heightIn(max = panelMaxHeight)
 
                             fromEnd -> Modifier
-                                .widthIn(max = panelMaxWidth)
+                                .widthIn(max = panelMaxWidthResolved)
                                 .fillMaxWidth()
                                 .fillMaxHeight()
 

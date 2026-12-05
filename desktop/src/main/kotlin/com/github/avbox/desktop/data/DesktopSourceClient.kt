@@ -213,6 +213,8 @@ class DesktopSourceClient(
         val url: String,
         val headers: Map<String, String> = emptyMap(),
         val isHls: Boolean = false,
+        /** 站点 play 接口返回的弹幕地址（XML/JSON URL），为空表示需要自动搜索。 */
+        val danmaku: String? = null,
     )
 
     /**
@@ -304,7 +306,9 @@ class DesktopSourceClient(
             return Outcome.Err("该集需要网页嗅探解析（parse=" + parse + "）")
         }
         val isHls = url.contains(".m3u8", ignoreCase = true)
-        return Outcome.Ok(PlayResult(url, mergedHeaders(source, headers), isHls))
+        val danmaku = obj.str("danmaku")?.takeIf { it.isNotBlank() }
+            ?: obj.str("danmu")?.takeIf { it.isNotBlank() }
+        return Outcome.Ok(PlayResult(url, mergedHeaders(source, headers), isHls, danmaku))
     }
 
     /** 播放头（result.header）与站点 header 合并，站点配置兜底；key 忽略大小写去重（重复 UA 会被服务器拒）。 */
