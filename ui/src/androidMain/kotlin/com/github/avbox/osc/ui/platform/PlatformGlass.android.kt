@@ -44,6 +44,12 @@ actual fun isPlatformGlassSupported(): Boolean = isRenderEffectSupported()
 /** 手机端内容避让导航条（与既有排版一致）。 */
 actual fun platformGlassContentOverlapsNavbar(): Boolean = false
 
+/** 手机端保持既有字号（labelSmall 已是设计值）。 */
+actual fun platformNavLabelScale(): Float = 1f
+
+/** 手机端图标沿用设计稿 24dp。 */
+actual fun platformNavIconDp(): Int = 24
+
 /**
  * @param backdrop 采样源（单个录制层，或合并后的合成层）
  * @param layer 只有单层录制才有；`platformLayerBackdrop` 用它做录制挂载
@@ -100,6 +106,7 @@ actual fun Modifier.platformDrawBackdrop(
     innerShadow: (() -> GlassInnerShadow?)?,
     layerBlock: (GraphicsLayerScope.() -> Unit)?,
     onDrawSurface: (DrawScope.() -> Unit)?,
+    surfaceBehindContent: Boolean,
 ): Modifier {
     val source = backdrop.sourceOrNull() ?: return this.clip(shape()).background(fallbackColor)
     if (!isPlatformGlassSupported()) return this.clip(shape()).background(fallbackColor)

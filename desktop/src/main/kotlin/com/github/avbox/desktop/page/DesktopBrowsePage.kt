@@ -121,6 +121,7 @@ fun DesktopBrowsePage(
             videoId = target.videoId,
             fallbackTitle = target.title,
             fallbackPic = target.pic,
+            contentPadding = contentPadding,
             onBack = { detailTarget = null },
             onPlay = { url, label, episodes, index, playFlag ->
                 playerTarget = PlayerLaunch(url, label, episodes, index, client, target.source, playFlag)

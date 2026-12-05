@@ -38,6 +38,22 @@ expect fun isPlatformGlassSupported(): Boolean
  */
 expect fun platformGlassContentOverlapsNavbar(): Boolean
 
+/**
+ * 导航 tab 标签的字号缩放。
+ *
+ * 手机端 density≈2.5~3，11sp 的 labelSmall 相对屏宽已经够看；桌面 density=1，
+ * 同样 11sp 在大窗口里明显偏小 → 缩放 1.35 倍保证可读。
+ */
+expect fun platformNavLabelScale(): Float
+
+/**
+ * 导航 tab 图标边长（dp）。
+ *
+ * 手机端 24dp 落在 ~3x 屏幕上，线条有 4~5 个物理像素，抗锯齿后仍然锐利；
+ * 桌面 density=1 时同样的 24dp 只有 1~2 像素线宽，被抗锯齿稀释成浅灰（"看不清"的根因）。
+ */
+expect fun platformNavIconDp(): Int
+
 /** 背景快照句柄（Android = GraphicsLayer 录制的图层；桌面端为空壳） */
 interface GlassBackdrop
 
@@ -136,6 +152,14 @@ expect fun Modifier.platformDrawBackdrop(
     innerShadow: (() -> GlassInnerShadow?)? = null,
     layerBlock: (GraphicsLayerScope.() -> Unit)? = null,
     onDrawSurface: (DrawScope.() -> Unit)? = null,
+    /**
+     * [onDrawSurface] 是否垫在内容之下（默认 false = 盖在内容之上）。
+     *
+     * 盖在内容之上是玻璃面板的常规做法（表面着色压住底下的模糊，才有"玻璃"质感），
+     * 但侧边导航这类**背后没有内容可模糊**的场景会把整层 tab 图标和文字一起冲淡到看不清，
+     * 此时传 true 让表面色当底色用。
+     */
+    surfaceBehindContent: Boolean = false,
 ): Modifier
 
 /** 连续圆角（"曲率连续"的胶囊矩形）：Android 用 capsule 库，桌面退回普通圆角 */

@@ -252,6 +252,7 @@ actual fun Modifier.platformDrawBackdrop(
     innerShadow: (() -> GlassInnerShadow?)?,
     layerBlock: (GraphicsLayerScope.() -> Unit)?,
     onDrawSurface: (DrawScope.() -> Unit)?,
+    surfaceBehindContent: Boolean,
 ): Modifier {
     val resolvedShape = shape()
     val shadowSpec = shadow?.invoke()
@@ -289,6 +290,8 @@ actual fun Modifier.platformDrawBackdrop(
                             " filter=" + (sampleFilter != null)
                     )
                 }
+                // 表面色当底色用（侧边导航这类背后没内容的场景）：先铺底色再画内容，避免冲淡图标文字
+                if (surfaceBehindContent) onDrawSurface?.invoke(this)
                 if (blurLayer != null && srcLayer != null && src.hasContent) {
                     // 面板坐标 ↔ 根坐标对齐：把录制层整体平移后重放进 blurLayer
                     val dx = src.rootOffset.x - state.panelOffset.x
@@ -301,7 +304,7 @@ actual fun Modifier.platformDrawBackdrop(
                     drawRect(fallbackColor)
                 }
                 drawContent()
-                onDrawSurface?.invoke(this)
+                if (!surfaceBehindContent) onDrawSurface?.invoke(this)
                 if (highlightSpec != null && highlightSpec.alpha > 0f && highlightSpec.width > 0.dp) {
                     drawOutline(
                         outline = resolvedShape.createOutline(size, layoutDirection, this),
@@ -321,6 +324,12 @@ actual fun isPlatformGlassSupported(): Boolean = true
 
 /** 桌面端内容延伸到导航胶囊后面：背幕有内容流动，玻璃模糊才看得出。 */
 actual fun platformGlassContentOverlapsNavbar(): Boolean = true
+
+/** 桌面 density=1，导航标签 11sp 偏小 → 放大到可读尺寸。 */
+actual fun platformNavLabelScale(): Float = 1.55f
+
+/** 桌面 1x 渲染下细线图标被抗锯齿冲淡 → 图标放大到 30dp 保证笔画覆盖率。 */
+actual fun platformNavIconDp(): Int = 30
 
 /** 玻璃链路一次性诊断标记（定位采样失效后移除）。 */
 private object PlatformGlassDiag {

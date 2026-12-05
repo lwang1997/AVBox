@@ -7,6 +7,21 @@ import kotlin.concurrent.thread
 import kotlin.math.max
 import kotlin.math.min
 
+/** 一轨音轨/字幕（`track-list` 的投影）。 */
+data class MpvTrack(
+    val id: Int,
+    val type: String,
+    val title: String,
+    val lang: String,
+    val selected: Boolean,
+) {
+    /** 展示名：`标题 · 语言`，都为空时退回「音轨 N」。 */
+    fun display(typeLabel: String): String {
+        val parts = listOf(title, lang).filter { it.isNotBlank() }
+        return if (parts.isEmpty()) "$typeLabel $id" else parts.joinToString(" · ")
+    }
+}
+
 /** 一次 snapshot 的播放状态值（200ms 轮询）。 */
 data class MpvSnapshot(
     val positionMs: Long,
@@ -20,6 +35,8 @@ data class MpvSnapshot(
     val volume: Int,
     val voConfigured: Boolean,
     val cachedMs: Long,
+    val muted: Boolean = false,
+    val subtitleVisible: Boolean = true,
 )
 
 /** 播放事件回调。 */
@@ -114,6 +131,71 @@ class DesktopMpvPlayer private constructor(
         api.mpv_set_property_string(handle, "hwdec", hwdecValue())
     }
 
+    fun isMuted(): Boolean = MpvLibrary.flag(api, handle, "mute")
+
+    fun setMuted(muted: Boolean) {
+        if (closed) return
+        api.mpv_set_property_string(handle, "mute", if (muted) "yes" else "no")
+    }
+
+    /** 字幕开关（`sid` 在无字幕时为空，用 sub-visibility 控制显隐更稳）。 */
+    fun setSubtitleVisible(visible: Boolean) {
+        if (closed) return
+        api.mpv_set_property_string(handle, "sub-visibility", if (visible) "yes" else "no")
+    }
+
+    fun isSubtitleVisible(): Boolean = MpvLibrary.flag(api, handle, "sub-visibility")
+
+    /** 选择音轨 / 字幕轨；id = -1 表示关闭。 */
+    fun setAudioTrack(id: Int) {
+        if (closed) return
+        api.mpv_set_property_string(handle, "aid", if (id <= 0) "no" else id.toString())
+    }
+
+    fun setSubtitleTrack(id: Int) {
+        if (closed) return
+        api.mpv_set_property_string(handle, "sid", if (id <= 0) "no" else id.toString())
+    }
+
+    /**
+     * 画面比例覆盖。value 取 `"-1"`（按视频原始比例）/ `"16:9"` / `"4:3"` 等。
+     * mpv 0.36+ 用 `video-aspect-override`，旧版是 `video-aspect`，两个都写一次保证兼容。
+     */
+    fun setAspectOverride(value: String) {
+        if (closed) return
+        api.mpv_set_property_string(handle, "video-aspect-override", value)
+        api.mpv_set_property_string(handle, "video-aspect", value)
+    }
+
+    /** 画面填充（1.0 = 裁掉黑边铺满，0.0 = 完整显示）。 */
+    fun setPanscan(value: Float) {
+        if (closed) return
+        api.mpv_set_property_string(handle, "panscan", String.format(Locale.US, "%.2f", value))
+    }
+
+    /** 读取音轨/字幕轨列表（逐条读 track-list 的 N 号子属性，规避 node 格式转换）。 */
+    fun readTracks(): List<MpvTrack> {
+        if (closed) return emptyList()
+        val count = MpvLibrary.int64(api, handle, "track-list/count")?.toInt() ?: 0
+        if (count <= 0) return emptyList()
+        val out = ArrayList<MpvTrack>(count)
+        for (i in 0 until count.coerceAtMost(32)) {
+            val type = MpvLibrary.string(api, handle, "track-list/$i/type") ?: continue
+            val id = MpvLibrary.int64(api, handle, "track-list/$i/id")?.toInt() ?: continue
+            val title = MpvLibrary.string(api, handle, "track-list/$i/title").orEmpty()
+            val lang = MpvLibrary.string(api, handle, "track-list/$i/lang").orEmpty()
+            val selected = MpvLibrary.flag(api, handle, "track-list/$i/selected")
+            out.add(MpvTrack(id, type, title, lang, selected))
+        }
+        return out
+    }
+
+    /** 截取当前画面到文件（mpv screenshot 命令）。 */
+    fun screenshot(path: String) {
+        if (closed) return
+        api.mpv_command(handle, MpvLibrary.args("screenshot-to-file", path, "video"))
+    }
+
     fun stop() {
         if (!closed) api.mpv_command(handle, MpvLibrary.args("stop"))
     }
@@ -150,6 +232,8 @@ class DesktopMpvPlayer private constructor(
             volume = MpvLibrary.int64(api, handle, "volume")?.toInt() ?: 100,
             voConfigured = MpvLibrary.flag(api, handle, "vo-configured"),
             cachedMs = (cachedSec * 1000.0).toLong(),
+            muted = MpvLibrary.flag(api, handle, "mute"),
+            subtitleVisible = MpvLibrary.flag(api, handle, "sub-visibility"),
         )
     }
 

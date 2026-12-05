@@ -23,6 +23,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -30,6 +32,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
@@ -52,6 +58,8 @@ import com.github.avbox.desktop.page.DesktopRecordsPage
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.ui.navbar.NavAxis
+import com.github.avbox.osc.ui.platform.LocalPlatformBackDispatcher
+import com.github.avbox.osc.ui.platform.PlatformBackDispatcher
 import com.github.avbox.osc.ui.page.ConfigTmdbActions
 import com.github.avbox.osc.ui.page.ConfigTmdbScreen
 import com.github.avbox.osc.ui.page.ConfigTmdbState
@@ -154,6 +162,9 @@ fun main(args: Array<String>) {
 
     application {
         val geometry = DesktopWindowStateStore.load()
+        // 返回栈：共享层的 Sheet/Dialog 都用 PlatformBackHandler 压栈，桌面必须提供分发器，
+        // 否则任何弹层一显示就抛 "No PlatformBackDispatcher provided"（AWT 弹窗），表现为「一点就报错」
+        val backDispatcher = remember { PlatformBackDispatcher() }
         val windowState = rememberWindowState(
             size = DpSize(geometry.width.dp, geometry.height.dp),
             position = if (geometry.hasPosition) WindowPosition(geometry.x.dp, geometry.y.dp) else WindowPosition.PlatformDefault,
@@ -174,7 +185,47 @@ fun main(args: Array<String>) {
             },
             title = "AVBox Desktop",
             state = windowState,
+            // Esc / Backspace 统一走返回栈：弹层关闭、页面后退都能生效；
+            // 栈空时不消费，让播放页自己的按键处理接管
+            onPreviewKeyEvent = { event ->
+                if (event.type == KeyEventType.KeyUp &&
+                    (event.key == Key.Escape || event.key == Key.Backspace)
+                ) {
+                    backDispatcher.dispatch()
+                } else {
+                    false
+                }
+            },
         ) {
+            // 播放页要真正全屏（隐藏标题栏 + 覆盖任务栏）：WindowState 只在这里能拿到，
+            // 用接缝把切换闭包注册给子页面。退出时还原到进入前的放置状态（最大化 / 浮动）。
+            var placementBeforeFullscreen by remember { mutableStateOf(WindowPlacement.Maximized) }
+            LaunchedEffect(Unit) {
+                DesktopWindowHost.toggleFullscreen = {
+                    if (DesktopWindowHost.fullscreenActive) {
+                        DesktopWindowHost.fullscreenActive = false
+                        windowState.placement = placementBeforeFullscreen
+                        DesktopFullscreenWin.exit("AVBox Desktop")
+                        false
+                    } else {
+                        DesktopWindowHost.fullscreenActive = true
+                        placementBeforeFullscreen = windowState.placement
+                        windowState.placement = WindowPlacement.Fullscreen
+                        // Compose / AWT 的全屏都留着标题栏，这里把装饰位也去掉
+                        val screen = java.awt.Toolkit.getDefaultToolkit().screenSize
+                        DesktopFullscreenWin.enter("AVBox Desktop", screen.width, screen.height)
+                        true
+                    }
+                }
+                DesktopWindowHost.exitFullscreen = {
+                    if (DesktopWindowHost.fullscreenActive) {
+                        DesktopWindowHost.fullscreenActive = false
+                        windowState.placement = placementBeforeFullscreen
+                    }
+                    DesktopFullscreenWin.exit("AVBox Desktop")
+                }
+                DesktopWindowHost.isFullscreen = { DesktopWindowHost.fullscreenActive }
+            }
             // Coil3 单例：JVM 上走 OkHttp 网络抓取 + 内存缓存（AsyncImage 直接可用）
             setSingletonImageLoaderFactory { context ->
                 ImageLoader.Builder(context)
@@ -185,9 +236,11 @@ fun main(args: Array<String>) {
                     .build()
             }
             // 与手机端同一个主题实现（:ui 的 AVBoxTheme），平台差异由 PlatformTheme 的 jvm actual 处理
-            AVBoxTheme(manageStatusBarIcons = false) {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Shell(dataDir, debugUi)
+            CompositionLocalProvider(LocalPlatformBackDispatcher provides backDispatcher) {
+                AVBoxTheme(manageStatusBarIcons = false) {
+                    Surface(modifier = Modifier.fillMaxSize()) {
+                        Shell(dataDir, debugUi)
+                    }
                 }
             }
         }
@@ -223,8 +276,7 @@ private fun Shell(dataDir: File, debugUi: Boolean) {
                     else -> ThemeSettingsScreen(onNavigateBack = {})
                 }
             },
-            // 桌面宽窗口固定底部悬浮胶囊导航：与手机版设计一致，内容可滚到胶囊后面显出玻璃模糊
-            navAxisOverride = NavAxis.Horizontal,
+            // 导航形态交给 NavMetrics 按窗口宽度自动判定：宽窗口=左侧竖排玻璃胶囊（桌面保留原布局）
             navHidden = playerOpen,
         )
     }

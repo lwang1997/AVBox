@@ -49,6 +49,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -65,6 +66,8 @@ import kotlin.math.roundToInt
 import kotlin.math.sign
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.rememberPlatformCombinedBackdrop
+import com.github.avbox.osc.ui.platform.platformNavIconDp
+import com.github.avbox.osc.ui.platform.platformNavLabelScale
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformDrawBackdrop
 import com.github.avbox.osc.ui.platform.GlassBackdrop
@@ -143,8 +146,14 @@ fun FloatingNavBar(
     val isHorizontal = axis == NavAxis.Horizontal
 
     val accentColor = MaterialTheme.colorScheme.primary
+    // 竖排（侧边）胶囊背后通常没有内容可模糊（桌面/平板内容区会避让导航带），
+    // 0.4 的底色只会把胶囊冲成一层浅灰 → 图标和 tab 文字发虚看不清。竖排给接近实底的不透明度。
     val containerColor = MaterialTheme.colorScheme.surfaceContainer.copy(
-        alpha = if (isBlurEnabled) 0.4f * config.containerAlphaScale else 1f
+        alpha = if (isBlurEnabled) {
+            (if (isHorizontal) 0.4f else 0.75f) * config.containerAlphaScale
+        } else {
+            1f
+        }
     )
 
     val tabsBackdrop = rememberPlatformLayerBackdrop()
@@ -324,7 +333,10 @@ fun FloatingNavBar(
                             scaleY = scale
                         }
                     },
-                    onDrawSurface = { drawRect(containerColor) }
+                    onDrawSurface = { drawRect(containerColor) },
+                    // 竖排侧边胶囊背后没有可模糊内容：表面色若盖在内容之上会把整层
+                    // 图标和 tab 文字冲成浅灰（桌面"tab 栏文字看不清"的根因），改垫在内容之下
+                    surfaceBehindContent = !isHorizontal,
                 )
                 .then(interactiveHighlight?.modifier ?: Modifier)
                 .crossAxisSize(axis, 64.dp)
@@ -392,13 +404,24 @@ fun FloatingNavBar(
                             val progress = dampedDragAnimation.pressProgress
                             GlassHighlight.Default.copy(alpha = if (isBlurEnabled) progress else 0f)
                         },
-                        onDrawSurface = { drawRect(containerColor) }
+                        onDrawSurface = { drawRect(containerColor) },
+                        // 竖排胶囊背后没有内容可模糊 → 表面色必须垫在内容之下，
+                        // 否则 0.75 的浅色表面会把图标和 tab 文字整层冲淡（桌面反馈"文字看不清"）
+                        surfaceBehindContent = !isHorizontal,
                     )
                     .then(interactiveHighlight?.modifier ?: Modifier)
                     .crossAxisSize(axis, 56.dp)
                     .mainAxisStretch(axis)
                     .mainAxisPadding(axis, 4.dp)
-                    .graphicsLayer(colorFilter = ColorFilter.tint(accentColor)),
+                    // 竖排不要 accent tint：tint 会把整层内容（图标+文字）一起染成单色，
+                    // 侧边胶囊背后没有可模糊内容时会被冲成一片浅灰，tab 文字完全看不清。
+                    .then(
+                        if (isHorizontal) {
+                            Modifier.graphicsLayer(colorFilter = ColorFilter.tint(accentColor))
+                        } else {
+                            Modifier
+                        }
+                    ),
                 horizontalContent = {
                     NavSlotsRow(
                         tabs = tabs,
@@ -579,10 +602,14 @@ private fun NavTabItem(
     role: Role = Role.Tab,
 ) {
     val scale = LocalNavTabScale.current
+    // 选中用 onSecondaryContainer（近黑）；未选中用 onSurface 而非 onSurfaceVariant：
+    // 桌面 1x 渲染会把细线条冲淡，颜色本身必须够深才看得清
     val iconColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-    else MaterialTheme.colorScheme.onSurfaceVariant
+    else MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f)
     val textColor = if (selected) MaterialTheme.colorScheme.onSecondaryContainer
-    else MaterialTheme.colorScheme.onSurfaceVariant
+    else MaterialTheme.colorScheme.onSurface
+    val iconDp = platformNavIconDp().dp
+    val labelScale = platformNavLabelScale()
     Column(
         modifier = modifier
             .clip(ContinuousCapsule)
@@ -605,12 +632,15 @@ private fun NavTabItem(
             painter = painterResource(tab.iconRes),
             contentDescription = null,
             tint = iconColor,
-            modifier = Modifier.size(24.dp)
+            modifier = Modifier.size(iconDp)
         )
         if (selected) {
+            val labelStyle = MaterialTheme.typography.labelSmall
             Text(
                 text = tab.label,
-                style = MaterialTheme.typography.labelSmall,
+                style = labelStyle,
+                fontSize = labelStyle.fontSize * labelScale,
+                fontWeight = FontWeight.SemiBold,
                 color = textColor,
                 maxLines = 1
             )

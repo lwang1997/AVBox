@@ -2,7 +2,10 @@ package com.github.avbox.desktop.page
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.runtime.Composable
@@ -19,6 +22,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.data.DesktopSourceClient.Outcome
@@ -50,6 +54,7 @@ private fun DetailContent(
     info: VodInfo,
     displaySourceName: String,
     onBack: () -> Unit,
+    startInset: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
 ) {
     val listState = rememberLazyListState()
     // 桌面恒为 false（platformSupportsFlatDetailHero=false）：DetailHero 会走常规竖排版式，
@@ -103,20 +108,22 @@ private fun DetailContent(
                 )
             }
         }
-        DetailContentScreen(
-            host = host,
-            info = info,
-            displaySourceName = displaySourceName,
-            listState = listState,
-            onPosterPic = {},
-            onSeed = {},
-            onBack = onBack,
-            onSearch = { /* 桌面搜索入口在浏览页顶栏，详情页暂不跳转 */ },
-            onMusic = {},
-            onCast = {},
-            // 桌面内容延伸到悬浮导航胶囊后面：底部留出导航带高度，播放按钮/剧集才不会被压住
-            bottomContentPadding = 112.dp,
-        )
+        Box(modifier = Modifier.fillMaxSize().padding(start = startInset)) {
+            DetailContentScreen(
+                host = host,
+                info = info,
+                displaySourceName = displaySourceName,
+                listState = listState,
+                onPosterPic = {},
+                onSeed = {},
+                onBack = onBack,
+                onSearch = { /* 桌面搜索入口在浏览页顶栏，详情页暂不跳转 */ },
+                onMusic = {},
+                onCast = {},
+                // 侧边导航占宽时内容整体右移，导航胶囊才不会盖住标题/播放按钮
+                bottomContentPadding = 32.dp,
+            )
+        }
     }
 }
 
@@ -142,6 +149,7 @@ fun DesktopDetailPage(
     videoId: String,
     fallbackTitle: String,
     fallbackPic: String? = null,
+    contentPadding: PaddingValues = PaddingValues(0.dp),
     onBack: () -> Unit,
     onPlay: (url: String, label: String, episodes: List<Pair<String, String>>, index: Int, playFlag: String?) -> Unit = { _, _, _, _, _ -> },
 ) {
@@ -221,6 +229,7 @@ fun DesktopDetailPage(
                         info = info,
                         displaySourceName = source.name ?: source.key.orEmpty(),
                         onBack = onBack,
+                        startInset = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
                     )
                 } else {
                     // 兜底：既不在 loading 也没 error 但没内容（异常路径），给出可见提示而不是全白
