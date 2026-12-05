@@ -1,5 +1,6 @@
 package com.github.avbox.desktop.data
 
+import androidx.compose.ui.graphics.asSkiaBitmap
 import com.github.avbox.desktop.page.episodeLines
 import com.github.avbox.desktop.player.DesktopMpvPlayer
 import com.github.avbox.osc.bean.SourceBean
@@ -242,6 +243,171 @@ object DesktopSelfTest {
         0
     }
 
+    /**
+     * sw 渲染链自检（无 GUI）：`AVBox --selftest-render [url] [--mpv-dir <dll目录>]`。
+     *
+     * 与 --selftest-mpv 的差别：vo=libmpv + [MpvRenderHost] 完整渲染循环，
+     * 验证「render context → sw buffer → publish → pull → Skia 位图非全黑」，
+     * 直接对应「桌面黑屏有声音」症状。
+     */
+    fun runRender(dataDir: File, mpvDir: String?, url: String?): Int = runBlocking {
+        val dirCandidates = listOfNotNull(mpvDir, System.getenv("AVBOX_MPV_DIR"), dataDir.absolutePath)
+        val dll = dirCandidates.map { File(it, "libmpv-2.dll") }.firstOrNull { it.exists() }
+        if (dll != null) {
+            com.github.avbox.desktop.player.MpvLibrary.explicitLibraryPath = dll.absolutePath
+            println("[selftest-render] dll=" + dll.absolutePath)
+        }
+        if (com.github.avbox.desktop.player.MpvLibrary.load() == null) {
+            println("[selftest-render] FAIL libmpv 加载失败")
+            return@runBlocking 1
+        }
+
+        val target: Triple<String, Map<String, String>, Boolean> = url?.let { Triple(it, emptyMap(), false) }
+            ?: firstPlayableUrl(dataDir) ?: run {
+                println("[selftest-render] FAIL 取不到可播放地址")
+                return@runBlocking 2
+            }
+        println("[selftest-render] play url=" + target.first)
+
+        val sink = com.github.avbox.desktop.player.MpvFrameSink()
+        val holder = object : com.github.avbox.desktop.player.MpvKernelListener {
+            var onLoaded: (() -> Unit)? = null
+            override fun onFileLoaded() { onLoaded?.invoke() }
+            override fun onEndFile(reason: Int, error: Int) {
+                if (reason == com.github.avbox.desktop.player.MpvLibrary.END_FILE_REASON_ERROR) {
+                    println("[selftest-render] mpv END_FILE(ERROR) " + error)
+                }
+            }
+        }
+        val player = DesktopMpvPlayer.open(listener = holder)
+        if (player == null) {
+            println("[selftest-render] FAIL mpv 内核初始化失败")
+            return@runBlocking 1
+        }
+        val host = player.createRenderHost(sink)
+        if (host == null) {
+            println("[selftest-render] FAIL mpv_render_context_create 失败")
+            player.close()
+            return@runBlocking 3
+        }
+        println("[selftest-render] render host started")
+
+        val loaded = java.util.concurrent.CountDownLatch(1)
+        holder.onLoaded = { loaded.countDown() }
+        sink.requestSurface(1280, 720, 0, 0)
+        player.load(target.first, target.second, hls = target.third)
+
+        if (!loaded.await(45, java.util.concurrent.TimeUnit.SECONDS)) {
+            println("[selftest-render] FAIL 45s 未 PREPARED")
+            host.close(); player.close()
+            return@runBlocking 4
+        }
+        // 等渲染线程产出帧（30s）
+        var image: androidx.compose.ui.graphics.ImageBitmap? = null
+        val deadline = System.currentTimeMillis() + 30_000
+        while (System.currentTimeMillis() < deadline) {
+            sink.requestSurface(1280, 720, player.currentVideoSize().first, player.currentVideoSize().second)
+            if (sink.publishedFrames > 0) {
+                image = sink.pull()
+                if (image != null) break
+            }
+            kotlinx.coroutines.delay(200)
+        }
+        println("[selftest-render] publishedFrames=" + sink.publishedFrames)
+        if (image == null) {
+            println("[selftest-render] FAIL 渲染链无帧产出（黑屏根因复现）")
+            host.close(); player.close()
+            return@runBlocking 5
+        }
+
+        // 位图像素校验：非黑字节计数（API 不可用时跳过）
+        var nonBlack = -1
+        runCatching {
+            val bmp = image.asSkiaBitmap()
+            val pixels = bmp.readPixels(bmp.imageInfo, 0, 0, 0)
+            if (pixels != null && pixels.isNotEmpty()) {
+                nonBlack = 0
+                var i = 0
+                while (i < pixels.size) {
+                    if (i % 4 != 3 && pixels[i].toInt() != 0) nonBlack++
+                    i++
+                }
+            }
+        }
+        println("[selftest-render] bitmap " + (image.width) + "x" + (image.height) + " 非黑字节=" + nonBlack)
+        host.close(); player.close()
+        if (nonBlack == 0) {
+            println("[selftest-render] FAIL 位图全黑（渲染参数/格式不对）")
+            return@runBlocking 6
+        }
+        println("[selftest-render] PASS")
+        0
+    }
+
+    /**
+     * 全量站点体检（无 GUI）：`AVBox --selftest-sources`。
+     * 遍历所有 type=1/4 站点跑 sorts + 首分类第 1 页（即 UI「站点切换」触发的两条请求），
+     * 输出每个站点的 OK/FAIL 与原因，用于定位「切站点报错」。
+     */
+    fun runSources(dataDir: File): Int = runBlocking {
+        val repo = DesktopConfigRepository(dataDir)
+        val client = DesktopSourceClient()
+        val sites = repo.load(useCache = true).getOrElse {
+            println("[selftest-sources] FAIL 配置加载: " + it.message)
+            return@runBlocking 1
+        }
+        val supported = sites.filter { client.supports(it) }
+        val unsupported = sites - supported.toSet()
+        println("[selftest-sources] 共 ${sites.size} 站，支持 ${supported.size}，不支持 ${unsupported.size}（" +
+            unsupported.take(3).joinToString { it.key ?: "?" } + "…）")
+
+        var ok = 0
+        val failures = mutableListOf<String>()
+        for (site in supported) {
+            val name = site.key ?: site.name ?: "?"
+            val started = System.currentTimeMillis()
+            val sorts = client.sorts(site)
+            when (sorts) {
+                is DesktopSourceClient.Outcome.Err -> {
+                    failures += "$name sorts: ${sorts.message}"
+                    println("[selftest-sources] $name FAIL sorts: ${sorts.message} (${System.currentTimeMillis() - started}ms)")
+                    continue
+                }
+                is DesktopSourceClient.Outcome.Ok -> {}
+            }
+            val classes = sorts.value.classes?.sortList.orEmpty()
+            val first = classes.firstOrNull()
+            val listOutcome = if (first != null) {
+                client.category(site, first.id.orEmpty(), 1)
+            } else {
+                null
+            }
+            val listOk = when (listOutcome) {
+                null -> true
+                is DesktopSourceClient.Outcome.Ok -> {
+                    val n = listOutcome.value?.movie?.videoList.orEmpty().size
+                    if (n == 0) {
+                        failures += "$name category「${first?.name}」空列表"
+                        println("[selftest-sources] $name WARN 分类 ${classes.size} 个但「${first?.name}」空列表 (${System.currentTimeMillis() - started}ms)")
+                        true
+                    } else {
+                        println("[selftest-sources] $name OK 分类 ${classes.size} 个，首页 ${n} 条 (${System.currentTimeMillis() - started}ms)")
+                        true
+                    }
+                }
+                is DesktopSourceClient.Outcome.Err -> {
+                    failures += "$name category: ${listOutcome.message}"
+                    println("[selftest-sources] $name FAIL category: ${listOutcome.message} (${System.currentTimeMillis() - started}ms)")
+                    false
+                }
+            }
+            if (listOk) ok++
+        }
+        println("[selftest-sources] 通过 $ok/${supported.size}")
+        failures.take(12).forEach { println("[selftest-sources]   ✗ $it") }
+        if (ok == 0) 2 else 0
+    }
+
     /** 自动找一个真实可播的剧集：ffzy 首个分类 → 第 1 条 → 详情 → play 接口解析首集直链。 */
     private suspend fun firstPlayableUrl(
         dataDir: File,
@@ -289,7 +455,7 @@ object DesktopSelfTest {
         return null
     }
 
-    /** 无依赖直链探测：HEAD/GET 状态码 2xx 即可播。 */
+    /** 无依赖直链探测：2xx 且 m3u8 内容里真的有 #EXTM3U（防错误页/限流页假 200）。 */
     private fun probePlayable(url: String, headers: Map<String, String>): Boolean {
         return try {
             val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
@@ -298,10 +464,19 @@ object DesktopSelfTest {
             conn.instanceFollowRedirects = true
             headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
             val code = conn.responseCode
-            conn.inputStream.use { it.readNBytes(64) }
+            var contentOk = true
+            if (code in 200..299) {
+                val head = conn.inputStream.use { it.readNBytes(512) }.toString(Charsets.UTF_8)
+                // m3u8 必须看到 playlist 头；直连 mp4/其他格式只要求有字节
+                contentOk = if (url.contains(".m3u8", ignoreCase = true)) {
+                    head.contains("#EXTM3U")
+                } else {
+                    head.isNotEmpty()
+                }
+            }
             conn.disconnect()
-            println("[selftest-mpv] probe " + code)
-            code in 200..299
+            println("[selftest-mpv] probe " + code + (if (contentOk) "" else "（内容异常，视为不可达）"))
+            code in 200..299 && contentOk
         } catch (t: Throwable) {
             println("[selftest-mpv] probe failed: " + t.message)
             false

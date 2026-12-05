@@ -21,7 +21,8 @@ class AbsJson : Serializable {
     @JvmField
     var total: Int = 0
 
-    inner class AbsJsonVod : Serializable {
+    /** 单条影片。**必须是静态嵌套类**：`inner class` 没有无参构造，Gson 在 JDK 21 上反序列化会失败。 */
+    class AbsJsonVod : Serializable {
         @JvmField
         var group_id: Int = 0
         @JvmField

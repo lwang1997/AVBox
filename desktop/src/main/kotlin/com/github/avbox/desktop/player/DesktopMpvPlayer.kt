@@ -120,6 +120,17 @@ class DesktopMpvPlayer private constructor(
 
     fun currentVideoSize(): Pair<Int, Int> = videoWidth to videoHeight
 
+    /**
+     * 创建 sw 渲染宿主（对齐上游 DesktopMpvKernel.createRenderHost）：
+     * 渲染线程把 mpv 帧画进 [sink]，onFrameReady 经 SwingUtilities 回 UI 线程。
+     * 返回 null 表示 render context 创建失败（UI 层降级显示错误卡片）。
+     */
+    fun createRenderHost(sink: MpvFrameSink): MpvRenderHost? {
+        if (closed) return null
+        val host = MpvRenderHost(api, handle, sink)
+        return if (host.start()) host else null
+    }
+
     fun snapshot(): MpvSnapshot {
         val positionSec = max(MpvLibrary.double(api, handle, "time-pos") ?: 0.0, 0.0)
         val durationSec = max(MpvLibrary.double(api, handle, "duration") ?: 0.0, 0.0)

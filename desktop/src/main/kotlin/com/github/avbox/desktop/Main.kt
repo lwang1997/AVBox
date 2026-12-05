@@ -51,6 +51,7 @@ import com.github.avbox.desktop.page.DesktopBrowsePage
 import com.github.avbox.desktop.page.DesktopRecordsPage
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.net.HttpClients
+import com.github.avbox.osc.ui.navbar.NavAxis
 import com.github.avbox.osc.ui.page.ConfigTmdbActions
 import com.github.avbox.osc.ui.page.ConfigTmdbScreen
 import com.github.avbox.osc.ui.page.ConfigTmdbState
@@ -126,6 +127,31 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 全量站点体检：AVBox --selftest-sources（遍历全部站点的 sorts+category，定位切换站点报错）
+    if (args.contains("--selftest-sources")) {
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runSources(dataDir)
+        println("[selftest-sources] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
+    // sw 渲染链自检：AVBox --selftest-render [url]（render host → sink → Skia 位图非黑）
+    if (args.contains("--selftest-render")) {
+        val rest = args.dropWhile { it != "--selftest-render" }.drop(1)
+        var url: String? = null
+        var mpvDir: String? = null
+        var i = 0
+        while (i < rest.size) {
+            when {
+                rest[i] == "--mpv-dir" -> { mpvDir = rest.getOrNull(i + 1); i += 2 }
+                rest[i].startsWith("-") -> i++
+                else -> { url = rest[i]; i++ }
+            }
+        }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runRender(dataDir, mpvDir, url)
+        println("[selftest-render] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     application {
         val geometry = DesktopWindowStateStore.load()
         val windowState = rememberWindowState(
@@ -176,6 +202,8 @@ private fun Shell(dataDir: File, debugUi: Boolean) {
     if (debugUi) {
         DebugShell(repo, client, dataDir)
     } else {
+        // 播放页在页面插槽内渲染，播放期间必须收起导航浮层（否则控制条被压在下面）
+        var playerOpen by remember { mutableStateOf(false) }
         // 产品壳：与手机端同一个 MainShell（:ui 共享代码），导航视觉完全一致
         MainShell(
             tabs = listOf(
@@ -185,11 +213,19 @@ private fun Shell(dataDir: File, debugUi: Boolean) {
             ),
             page = { index, contentPadding, _ ->
                 when (index) {
-                    0 -> DesktopBrowsePage(repo, client, contentPadding = contentPadding)
+                    0 -> DesktopBrowsePage(
+                        repo = repo,
+                        client = client,
+                        contentPadding = contentPadding,
+                        onPlayerOpenChange = { playerOpen = it },
+                    )
                     1 -> DesktopRecordsPage(repo, client, contentPadding = contentPadding)
                     else -> ThemeSettingsScreen(onNavigateBack = {})
                 }
             },
+            // 桌面宽窗口固定底部悬浮胶囊导航：与手机版设计一致，内容可滚到胶囊后面显出玻璃模糊
+            navAxisOverride = NavAxis.Horizontal,
+            navHidden = playerOpen,
         )
     }
 }

@@ -50,7 +50,15 @@ class AbsSortJson : Serializable {
         return absSortXml
     }
 
-    inner class AbsJsonClass : Serializable {
+    /**
+     * 分类项。
+     *
+     * 注意：**不能写成 `inner class`** —— Kotlin 的 inner class 会带一个外部实例参数，
+     * 没有无参构造，Gson 在 JDK 21 上会直接抛
+     * `Unable to create instance of class ... Registering an InstanceCreator ... may fix this problem`，
+     * 导致整个分类解析失败（桌面端「切站点就报错」的根因）。静态嵌套类即可。
+     */
+    class AbsJsonClass : Serializable {
         @JvmField
         @SerializedName(value = "type_id", alternate = ["id"])
         var type_id: String? = null

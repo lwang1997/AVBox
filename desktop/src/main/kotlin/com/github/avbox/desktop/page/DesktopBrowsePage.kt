@@ -28,6 +28,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+
+
 import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.desktop.data.DesktopSourceClient
@@ -58,6 +60,8 @@ fun DesktopBrowsePage(
     repo: DesktopConfigRepository,
     client: DesktopSourceClient,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** 播放页开关：供 MainShell 收起底部导航（否则导航浮层会压住播放控制条）。 */
+    onPlayerOpenChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val controller = remember(repo, client) { DesktopBrowseController(repo, client, scope) }
@@ -66,6 +70,8 @@ fun DesktopBrowsePage(
     var searchOpen by remember { mutableStateOf(false) }
     var configOpen by remember { mutableStateOf(false) }
     var partitionTarget by remember { mutableStateOf<MovieSort.SortData?>(null) }
+
+    LaunchedEffect(playerTarget != null) { onPlayerOpenChange(playerTarget != null) }
 
     LaunchedEffect(repo, client) {
         if (!repo.loaded) repo.load(useCache = true)
@@ -81,17 +87,19 @@ fun DesktopBrowsePage(
             }
     }
 
-    fun openDetail(id: String?, sourceKey: String?, title: String?) {
+    fun openDetail(id: String?, sourceKey: String?, title: String?, pic: String?) {
         val source = sourceKey?.let { key -> controller.sources.firstOrNull { it.key == key } }
             ?: controller.source
             ?: return
         if (!id.isNullOrEmpty()) {
-            detailTarget = DetailTarget(source, id, title.orEmpty())
+            detailTarget = DetailTarget(source, id, title.orEmpty(), pic)
         }
     }
 
     val player = playerTarget
     if (player != null) {
+        // 播放页放在页面插槽内即可，但必须让 MainShell 把底部导航胶囊收起来
+        // （否则控制条正好被导航玻璃带压住）。打开/关闭时通过 onPlayerOpenChange 通知上层。
         DesktopPlayerPage(
             client = player.client,
             source = player.source,
@@ -112,6 +120,7 @@ fun DesktopBrowsePage(
             source = target.source,
             videoId = target.videoId,
             fallbackTitle = target.title,
+            fallbackPic = target.pic,
             onBack = { detailTarget = null },
             onPlay = { url, label, episodes, index, playFlag ->
                 playerTarget = PlayerLaunch(url, label, episodes, index, client, target.source, playFlag)
@@ -126,7 +135,7 @@ fun DesktopBrowsePage(
             controller = controller,
             sort = partition,
             onBack = { partitionTarget = null },
-            onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name) },
+            onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name, video.pic) },
         )
         return
     }
@@ -159,10 +168,10 @@ fun DesktopBrowsePage(
                 controller.selectSort(sort.id.orEmpty())
                 partitionTarget = sort
             },
-            onOpenDetail = { id, sourceKey, title, _ -> openDetail(id, sourceKey, title) },
-            onOpenContinue = { vod -> openDetail(vod.id, vod.sourceKey, vod.name) },
+            onOpenDetail = { id, sourceKey, title, picture -> openDetail(id, sourceKey, title, picture) },
+            onOpenContinue = { vod -> openDetail(vod.id, vod.sourceKey, vod.name, vod.pic) },
             onCardClick = { video ->
-                openDetail(video.id, video.sourceKey, video.name)
+                openDetail(video.id, video.sourceKey, video.name, video.pic)
             },
         ),
         contentPadding = contentPadding,
@@ -192,7 +201,12 @@ fun DesktopBrowsePage(
 
 private const val HOME_CONTINUE_SHOW_COUNT = 5
 
-internal data class DetailTarget(val source: SourceBean, val videoId: String, val title: String)
+internal data class DetailTarget(
+    val source: SourceBean,
+    val videoId: String,
+    val title: String,
+    val pic: String? = null,
+)
 
 /** 详情页点剧集后启动内置播放的参数（url/标题/整季剧集列表/当前集下标/站点上下文）。 */
 internal data class PlayerLaunch(

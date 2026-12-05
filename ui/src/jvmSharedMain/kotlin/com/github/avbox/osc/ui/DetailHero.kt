@@ -256,7 +256,7 @@ public fun DetailHero(
     var descriptionExpanded by rememberSaveable(title) { mutableStateOf(false) }
     val screenHeight = screenHeightDp()
     val imageHeight = heroImageHeight(screenHeight)
-    val flat = flatHeroLayout(
+    val flat = platformSupportsFlatDetailHero() && flatHeroLayout(
         smallestScreenWidthDp(),
         screenWidthDp(),
         screenHeight,

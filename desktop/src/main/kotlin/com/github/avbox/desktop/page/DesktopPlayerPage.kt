@@ -3,7 +3,6 @@ package com.github.avbox.desktop.page
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.focusable
@@ -51,24 +50,26 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.player.DesktopMpvPlayer
 import com.github.avbox.desktop.player.MpvFrameSink
 import com.github.avbox.desktop.player.MpvKernelListener
 import com.github.avbox.desktop.player.MpvLibrary
+import com.github.avbox.desktop.player.MpvRenderHost
 import com.github.avbox.desktop.player.MpvSnapshot
 import com.github.avbox.osc.bean.SourceBean
 import java.awt.Desktop
@@ -121,6 +122,8 @@ fun DesktopPlayerPage(
     var frameTick by remember { mutableIntStateOf(0) }
     var displaySize by remember { mutableStateOf(IntSize.Zero) }
     var snapshot by remember { mutableStateOf<MpvSnapshot?>(null) }
+    var renderHost by remember { mutableStateOf<MpvRenderHost?>(null) }
+    var renderFailed by remember { mutableStateOf(false) }
 
     // UI 状态
     var controlsVisible by remember { mutableStateOf(true) }
@@ -138,7 +141,18 @@ fun DesktopPlayerPage(
     val videoHeight = snapshot?.height ?: 0
 
     DisposableEffect(Unit) {
-        onDispose { player?.close() }
+        onDispose {
+            renderHost?.close()
+            player?.close()
+        }
+    }
+
+    // 启动 sw 渲染循环（对齐上游 PlaybackSession.ensureKernel：kernel.createRenderHost + invalidateFrame）
+    LaunchedEffect(player) {
+        if (player != null) {
+            renderHost = player.createRenderHost(sink)
+            renderFailed = renderHost == null
+        }
     }
 
     // 帧就绪 → 驱动 recompose → pull 最新帧
@@ -208,6 +222,27 @@ fun DesktopPlayerPage(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            // 视频帧：绘制阶段读 frameTick 驱动重绘 + drawImage（对齐上游 VideoLayer；
+            // 组合阶段 pull 返回同一 ImageBitmap 实例，Compose 不会重绘 —— 只出第一帧的根因）
+            .drawWithContent {
+                val tick = frameTick
+                if (tick > 0) {
+                    val frame = sink.pull()
+                    if (frame != null && frame.width > 0 && frame.height > 0) {
+                        val scale = minOf(size.width / frame.width, size.height / frame.height)
+                        val w = (frame.width * scale).roundToInt().coerceAtLeast(1)
+                        val h = (frame.height * scale).roundToInt().coerceAtLeast(1)
+                        val dx = ((size.width - w) / 2f).roundToInt()
+                        val dy = ((size.height - h) / 2f).roundToInt()
+                        drawImage(
+                            image = frame,
+                            dstOffset = IntOffset(dx, dy),
+                            dstSize = IntSize(w, h),
+                        )
+                    }
+                }
+                drawContent()
+            }
             .onSizeChanged { displaySize = it }
             .onKeyEvent { event ->
                 if (event.type == KeyEventType.KeyUp) {
@@ -224,16 +259,8 @@ fun DesktopPlayerPage(
                 controlsVisible = !controlsVisible
             },
     ) {
-        // 视频帧
-        val frame = remember(frameTick) { sink.pull() }
-        if (frame != null) {
-            Image(
-                bitmap = frame,
-                contentDescription = title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
-        } else {
+        // 收到过帧前显示占位（frameTick 是 snapshot state，组合阶段读取驱动占位切换）
+        if (frameTick == 0) {
             Text(
                 "AVBox",
                 color = Color(0x22FFFFFF),
@@ -253,10 +280,11 @@ fun DesktopPlayerPage(
         // 解析/播放失败
         val openError = openErrorHolder.value
         val failMessage = resolveError ?: playbackError ?: openError
-        if (player == null || failMessage != null) {
+        if (player == null || renderFailed || failMessage != null) {
             PlayerErrorCard(
                 message = failMessage
-                    ?: "libmpv-2.dll 未找到（应与 AVBox.exe 同目录）",
+                    ?: if (player == null) "libmpv-2.dll 未找到（应与 AVBox.exe 同目录）"
+                    else "视频渲染上下文创建失败（mpv_render_context_create）",
                 url = currentUrl,
                 onClose = onClose,
             )

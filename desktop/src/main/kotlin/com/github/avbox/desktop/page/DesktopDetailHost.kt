@@ -83,9 +83,16 @@ internal class DesktopDetailHost(
 
     val info: VodInfo? get() = _vodUi.value?.info
 
-    /** 详情加载成功后建快照；失败返回 false。 */
-    fun submitVideo(video: Movie.Video?): Boolean {
+    /**
+     * 详情加载成功后建快照；失败返回 false。
+     *
+     * [seed] 是列表页点进来的那条 [Movie.Video]（一定带 name/pic）。部分站点（如 4KAV）
+     * 详情接口只回 `vod_play_from/vod_play_url/vod_content`，**不带 vod_name / vod_pic**，
+     * 直接用会导致详情页没有标题和海报（flat 版式下就是全白），所以先拿列表项补齐空字段。
+     */
+    fun submitVideo(video: Movie.Video?, seed: Movie.Video? = null): Boolean {
         if (video == null) return false
+        if (seed != null) video.fillMissingFrom(seed)
         val built = VodInfo.fromVideo(video).let { base ->
             base.copy(
                 id = video.id ?: videoId,
@@ -333,4 +340,25 @@ internal class DesktopDetailHost(
         val snapshot = _vodUi.value ?: return
         _vodUi.value = snapshot.copy(rev = snapshot.rev + 1, info = transform(snapshot.info))
     }
+}
+
+/**
+ * 用列表项的字段补齐详情响应里缺失的字段（只填空，不覆盖详情已有的值）。
+ *
+ * 站点接口不规范时详情经常只回播放信息，标题/海报要靠列表项带进来。
+ */
+private fun Movie.Video.fillMissingFrom(seed: Movie.Video) {
+    if (name.isNullOrBlank()) name = seed.name
+    if (pic.isNullOrBlank()) pic = seed.pic
+    if (en.isNullOrBlank()) en = seed.en
+    if (type.isNullOrBlank()) type = seed.type
+    if (area.isNullOrBlank()) area = seed.area
+    if (lang.isNullOrBlank()) lang = seed.lang
+    if (year <= 0) year = seed.year
+    if (note.isNullOrBlank()) note = seed.note
+    if (state.isNullOrBlank()) state = seed.state
+    if (actor.isNullOrBlank()) actor = seed.actor
+    if (director.isNullOrBlank()) director = seed.director
+    if (des.isNullOrBlank()) des = seed.des
+    if (sourceKey.isNullOrBlank()) sourceKey = seed.sourceKey
 }

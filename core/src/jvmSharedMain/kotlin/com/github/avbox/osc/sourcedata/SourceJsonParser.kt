@@ -7,6 +7,7 @@ import com.github.avbox.osc.bean.AbsXml
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.RegexUtils
 import com.google.gson.Gson
 import com.google.gson.JsonObject
@@ -36,6 +37,9 @@ object SourceJsonParser {
             applyFilters(obj, data)
             data
         } catch (t: Throwable) {
+            // 不能静默吞：解析失败是「切站点就报错」的直接原因，必须留下可定位的原因
+            AppLog.e("parseSort failed: " + t.javaClass.simpleName + ": " + t.message
+                + " | head=" + json.take(200))
             null
         }
     }
@@ -48,6 +52,8 @@ object SourceJsonParser {
                 ?: return null
             absJson.toAbsXml()
         } catch (t: Throwable) {
+            AppLog.e("parseList failed: " + t.javaClass.simpleName + ": " + t.message
+                + " | head=" + json.take(200))
             null
         }
     }

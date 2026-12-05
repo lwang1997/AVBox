@@ -92,7 +92,7 @@ fun DesktopRecordsPage(
         scope.launch {
             val source = item.sourceKey?.let { key -> findSource(repo, key) }
             if (source != null) {
-                detailTarget = DetailTarget(source, item.id.orEmpty(), item.name.orEmpty())
+                detailTarget = DetailTarget(source, item.id.orEmpty(), item.name.orEmpty(), item.pic)
             }
         }
     }

@@ -52,6 +52,11 @@ class MpvFrameSink {
     /** 帧就绪回调（invokeLater 语义，UI 线程执行）。 */
     var onFrameReady: () -> Unit = {}
 
+    /** 已 publish 的帧数（自检/诊断用）。 */
+    @Volatile
+    var publishedFrames: Int = 0
+        private set
+
     /** UI 请求指定尺寸的渲染面（video 尺寸来自 mpv snapshot，display 尺寸来自 Compose onSizeChanged）。 */
     fun requestSurface(displayWidth: Int, displayHeight: Int, videoWidth: Int, videoHeight: Int) {
         if (displayWidth <= 0 || displayHeight <= 0) return
@@ -91,6 +96,7 @@ class MpvFrameSink {
     /** 渲染线程发布一帧。 */
     fun publish(buffer: ByteArray) {
         stale = false
+        publishedFrames++
         pending.getAndSet(buffer)?.let { dropped -> recycle(dropped) }
         notifyReady()
     }
@@ -121,6 +127,7 @@ class MpvFrameSink {
         stale = false
         idle.clear()
         allocated.set(0)
+        publishedFrames = 0
     }
 
     private fun recycle(buffer: ByteArray) {

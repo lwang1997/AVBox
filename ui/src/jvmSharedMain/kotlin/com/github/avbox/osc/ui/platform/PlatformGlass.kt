@@ -28,8 +28,15 @@ import androidx.compose.ui.unit.dp
  * 共享代码只使用本文件的 API，不再直接依赖 `com.kyant.*`。
  */
 
-/** 玻璃特效是否可用。Android 12+ 为 true；桌面端始终为 true（用半透明面近似） */
+/** 玻璃特效是否可用。Android 12+ 为 true；桌面端始终为 true（Skia ImageFilter 自研模糊） */
 expect fun isPlatformGlassSupported(): Boolean
+
+/**
+ * 玻璃导航时页面内容是否延伸到导航条后面（true 才有东西可被模糊）。
+ * 桌面端 true：底部悬浮胶囊需要背后有内容流过才能看出玻璃；
+ * 手机端 false：保持内容避让，避免遮挡。
+ */
+expect fun platformGlassContentOverlapsNavbar(): Boolean
 
 /** 背景快照句柄（Android = GraphicsLayer 录制的图层；桌面端为空壳） */
 interface GlassBackdrop

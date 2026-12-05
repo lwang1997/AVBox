@@ -7,6 +7,7 @@ import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.sourcedata.SourceJsonParser
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.DefaultConfig
+import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.util.net.Http
 import com.google.gson.Gson
 import com.google.gson.JsonArray
@@ -16,7 +17,9 @@ import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.util.Base64
+import java.util.concurrent.TimeUnit
 
 /**
  * 桌面端的源访问客户端：只走 HTTP，不依赖 Spider 引擎。
@@ -30,6 +33,19 @@ import java.util.Base64
  * 返回 [Outcome] 而不是抛异常：调用方（Compose 页面）需要把失败原因显示出来。
  */
 class DesktopSourceClient(private val gson: Gson = Gson()) {
+
+    /**
+     * 站点交互专用短超时通道：从默认 client 派生（保留代理/DNS/SSL 行为），
+     * connect 8s / read 15s —— 个别源宕机时切换站点不必等满 30s 才报错。
+     */
+    private val siteClient: OkHttpClient by lazy {
+        (HttpClients.defaultClient ?: OkHttpClient())
+            .newBuilder()
+            .connectTimeout(8, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .writeTimeout(15, TimeUnit.SECONDS)
+            .build()
+    }
 
     sealed interface Outcome<out T> {
         data class Ok<T>(val value: T) : Outcome<T>
@@ -49,18 +65,24 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
     suspend fun sorts(source: SourceBean): Outcome<AbsSortXml> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         try {
+            val t0 = System.currentTimeMillis()
+            AppLog.i("desktop sorts req " + source.key)
             val body = if (source.type == 4) {
-                Http.get(api(source)) {
+                Http.get(api(source), siteClient) {
                     headers(source.header.orEmpty())
                     params("filter", "true")
                     val extend = SourceJsonParser.extendParam(source)
                     if (extend.isNotEmpty()) params("extend", extend)
                 }
             } else {
-                Http.get(api(source)) { headers(source.header.orEmpty()) }
+                Http.get(api(source), siteClient) { headers(source.header.orEmpty()) }
             }
             val parsed = SourceJsonParser.parseSort(gson, body)
-                ?: return@withContext Outcome.Err("分类解析失败（响应 " + body.length + " 字节）")
+            if (parsed == null) {
+                AppLog.e("desktop sorts failed " + source.key + ": 分类解析失败（响应 " + body.length + " 字节）")
+                return@withContext Outcome.Err("分类解析失败（响应 " + body.length + " 字节）")
+            }
+            AppLog.i("desktop sorts resp " + source.key + " " + (System.currentTimeMillis() - t0) + "ms len=" + body.length)
             // 首页推荐位（`list` 字段）如果没随分类一起下发，就不再额外请求，交给「分类页」承担
             Outcome.Ok(parsed)
         } catch (t: Throwable) {
@@ -78,7 +100,7 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
     ): Outcome<AbsXml?> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         try {
-            val body = Http.get(api(source)) {
+            val body = Http.get(api(source), siteClient) {
                 headers(source.header.orEmpty())
                 params("ac", "detail")
                 params("t", sortId)
@@ -107,7 +129,7 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
         withContext(Dispatchers.IO) {
             if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
             try {
-                val body = Http.get(api(source)) {
+                val body = Http.get(api(source), siteClient) {
                     headers(source.header.orEmpty())
                     params("ac", "detail")
                     params("wd", wd)
@@ -129,13 +151,17 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
     suspend fun detail(source: SourceBean, id: String): Outcome<Movie.Video?> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         try {
-            val body = Http.get(api(source)) {
+            val t0 = System.currentTimeMillis()
+            AppLog.i("desktop detail req " + source.key + " ids=" + id)
+            val body = Http.get(api(source), siteClient) {
                 headers(source.header.orEmpty())
                 params("ac", "detail")
                 params("ids", id)
                 val extend = SourceJsonParser.extendParam(source)
                 if (extend.isNotEmpty()) params("extend", extend)
             }
+            AppLog.i("desktop detail resp " + source.key + " " + (System.currentTimeMillis() - t0) + "ms len=" + body.length)
+            AppLog.i("desktop detail body: " + body.take(500))
             val parsed = SourceJsonParser.parseList(gson, body)
             if (parsed == null) {
                 Outcome.Err("详情解析失败（响应 " + body.length + " 字节）")
@@ -178,7 +204,7 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
         try {
             if (source.type == 4) {
                 val extend = SourceJsonParser.extendParam(source)
-                val body = Http.get(api(source)) {
+                val body = Http.get(api(source), siteClient) {
                     headers(source.header.orEmpty())
                     params("play", episodeUrl)
                     params("flag", playFlag.orEmpty())

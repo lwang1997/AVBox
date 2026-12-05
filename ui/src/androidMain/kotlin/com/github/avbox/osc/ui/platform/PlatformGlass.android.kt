@@ -41,6 +41,9 @@ import com.kyant.capsule.ContinuousRoundedRectangle
 
 actual fun isPlatformGlassSupported(): Boolean = isRenderEffectSupported()
 
+/** 手机端内容避让导航条（与既有排版一致）。 */
+actual fun platformGlassContentOverlapsNavbar(): Boolean = false
+
 /**
  * @param backdrop 采样源（单个录制层，或合并后的合成层）
  * @param layer 只有单层录制才有；`platformLayerBackdrop` 用它做录制挂载

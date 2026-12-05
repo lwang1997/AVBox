@@ -57,6 +57,7 @@ import com.github.avbox.osc.ui.navbar.GlassTabItem
 import com.github.avbox.osc.ui.navbar.NavAxis
 import com.github.avbox.osc.ui.navbar.NavMetrics
 import com.github.avbox.osc.ui.platform.isPlatformGlassSupported
+import com.github.avbox.osc.ui.platform.platformGlassContentOverlapsNavbar
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.settings.UiSettingsState
@@ -96,6 +97,14 @@ fun MainShell(
     tabs: List<MainShellTab>,
     page: @Composable (index: Int, contentPadding: PaddingValues, selectTab: (Int) -> Unit) -> Unit,
     onLiveAction: (() -> Unit)? = null,
+    /** 强制导航形态（桌面宽窗口固定底部悬浮胶囊，与手机版设计一致，内容能滚到导航后面被模糊）。 */
+    navAxisOverride: NavAxis? = null,
+    /**
+     * 隐藏全部导航（底部胶囊 / 玻璃带 / 侧边 rail）。
+     *
+     * 桌面端播放页就在页面插槽里，导航浮层会压住播放控制条，播放期间必须收起。
+     */
+    navHidden: Boolean = false,
 ) {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { tabs.size })
@@ -138,9 +147,9 @@ fun MainShell(
     val density = LocalDensity.current
     val layoutDirection = LocalLayoutDirection.current
 
-    val navAxis = NavMetrics.axisFor(currentWindowWidthClass())
+    val navAxis = navAxisOverride ?: NavMetrics.axisFor(currentWindowWidthClass())
     val railMode = navAxis == NavAxis.Vertical
-    val surfaceNavVisible = !liquidGlassEnabled
+    val surfaceNavVisible = !liquidGlassEnabled && !navHidden
     val navBarsPadding = WindowInsets.navigationBars.asPaddingValues()
     val navBandExtent = NavMetrics.BAND_EXTENT_DP.dp
     val liquidBackdropBounds: (Size) -> Rect? = remember(density, navBandExtent, navAxis) {
@@ -159,6 +168,9 @@ fun MainShell(
             start = navReserve + navBarsPadding.calculateStartPadding(layoutDirection),
             bottom = navBarsPadding.calculateBottomPadding(),
         )
+
+        // 玻璃导航：桌面端内容延伸到导航条后面（背幕才有东西可模糊）；手机端保持避让
+        liquidGlassEnabled && platformGlassContentOverlapsNavbar() -> PaddingValues(0.dp)
 
         liquidGlassEnabled -> PaddingValues(
             bottom = navBarsPadding.calculateBottomPadding() + navReserve,
@@ -253,11 +265,12 @@ fun MainShell(
                     }
                 }
             }
-            if (liquidGlassEnabled) {
+            if (liquidGlassEnabled && !navHidden) {
                 val homeHorizontal = HomeSettings.layoutFlow.collectAsStateWithLifecycle().value ==
                     HomeSettings.HomeLayout.Horizontal
                 if (navAxis == NavAxis.Horizontal && !homeHorizontal) {
-                    val scrimColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.9f)
+                    // scrim 只做轻量压暗（0.9 几乎不透明 → 玻璃模糊的内容全被盖住，观感=没区别）
+                    val scrimColor = MaterialTheme.colorScheme.surfaceContainer.copy(alpha = 0.45f)
                     Box(
                         modifier = Modifier
                             .fillMaxWidth()

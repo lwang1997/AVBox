@@ -83,6 +83,11 @@ fun DetailContentScreen(
     onSearch: (String) -> Unit,
     onMusic: () -> Unit,
     onCast: () -> Unit,
+    /**
+     * 列表底部留白。桌面端内容延伸到悬浮导航胶囊后面（glass 重叠模式），
+     * 需要比手机端更大的底部留白，否则播放按钮/剧集会被导航带压住。
+     */
+    bottomContentPadding: androidx.compose.ui.unit.Dp = 32.dp,
 ) {
     val flags = info.seriesFlags.orEmpty()
     val lineRules by host.lineRules.collectAsState()
@@ -110,7 +115,7 @@ fun DetailContentScreen(
     LazyColumn(
         state = listState,
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 32.dp),
+        contentPadding = PaddingValues(bottom = bottomContentPadding),
     ) {
         item(key = "hero") {
             DetailHero(
