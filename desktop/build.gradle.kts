@@ -20,6 +20,10 @@ dependencies {
     implementation(compose.desktop.currentOs)
     // T8：libmpv 播放内核走 JNA 直连 client API
     implementation("net.java.dev.jna:jna:5.14.0")
+    // type=3 动态 jar：classes.dex -> JVM class（宿主的 Spider 面在 src/main/java）
+    implementation(libs.dex2jar.translator)
+    // 动态 jar 的公共序列化依赖（:source 里是 implementation，桌面端要显式声明）
+    implementation(libs.json)
     // T8：JavaFX WebView（JFXPanel 嵌入 SwingPanel），与上游 DesktopWebHost 同实现路线
     val javafxVersion = "21.0.4"
     val javafxClassifier = when {
@@ -46,6 +50,9 @@ dependencies {
 compose.desktop {
     application {
         mainClass = "com.github.avbox.desktop.MainKt"
+        // dex2jar 翻出来的 class 在 ART 上只是「软校验失败」（降级解释执行），HotSpot 却会硬校验
+        // StackMapTable 并抛 VerifyError，type=3 动态 jar 全部不可用。关校验等价于 ART 的软失败。
+        jvmArgs += listOf("-Xverify:none")
 
         nativeDistributions {
             targetFormats(TargetFormat.AppImage)
@@ -54,6 +61,8 @@ compose.desktop {
             description = "AVBox Desktop"
             vendor = "AVBox"
             windows {
+                // 与手机端同一枚启动图标；Windows 用多尺寸 ico
+                iconFile.set(project.file("icons/app.ico"))
                 menu = false
                 shortcut = false
                 dirChooser = true

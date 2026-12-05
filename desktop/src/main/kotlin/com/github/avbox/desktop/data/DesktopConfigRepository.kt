@@ -4,8 +4,10 @@ import com.github.avbox.osc.api.ConfigFetcher
 import com.github.avbox.osc.api.ConfigParser
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.DefaultConfig
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
+import com.github.avbox.osc.util.UriUtils
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -31,6 +33,10 @@ class DesktopConfigRepository(private val dataDir: File) {
 
     /** 最近一次成功解析用的真实 url（归一化后的）。 */
     var resolvedUrl: String = ""
+        private set
+
+    /** 配置顶层的 `spider`（全局动态 jar），已按配置地址解析成绝对地址。 */
+    var spiderJar: String = ""
         private set
 
     /** 最近一次加载耗时（ms），诊断页用。 */
@@ -108,11 +114,8 @@ class DesktopConfigRepository(private val dataDir: File) {
                 resolvedUrl = resolved.url
                 AppLog.i("echo-desktop config fetch " + resolved.url)
                 val text = ConfigFetcher.fetchText(resolved.url)
-                lastLoadBytes = text.toByteArray(Charsets.UTF_8).size
-                val trimmed = ConfigParser.trimJsonObject(text)
-                val root = JsonParser.parseString(trimmed).asJsonObject
-                val parsed = ConfigParser.parseSites(root)
-                sites = parsed
+                // 统一走 parse()：网络首次加载同样要解析顶层 `spider`（type=3 源的默认 jar）
+                val parsed = parse(apiUrl, text)
                 lastLoadMillis = System.currentTimeMillis() - startedAt
                 writeCache(apiUrl, text)
                 AppLog.i("echo-desktop config ok: " + parsed.size + " sites, " + lastLoadMillis + " ms")
@@ -129,14 +132,43 @@ class DesktopConfigRepository(private val dataDir: File) {
             }
         }
 
+    /**
+     * 导入本地配置文件：解析成功后写入 `api_url` 与磁盘缓存，
+     * 之后 [load] 会直接命中缓存，不必再走网络。
+     */
+    fun importLocal(path: String, text: String): Result<List<SourceBean>> = runCatching {
+        val parsed = parse(path, text)
+        KV.put(KVKeys.API_URL, path)
+        // 同步上游快照，避免下次 useCache=true 时命中旧的 upstream 配置而不是本地文件。
+        KV.put(KEY_UPSTREAM_JSON, text)
+        KV.put(KEY_UPSTREAM_LABEL, path)
+        writeCache(path, text)
+        parsed
+    }
+
     /** 只解析已有文本（诊断页/测试用）。 */
     fun parse(apiUrl: String, text: String): List<SourceBean> {
         resolvedUrl = ConfigParser.configUrl(apiUrl, Supplier { "" }).url
         lastLoadBytes = text.toByteArray(Charsets.UTF_8).size
         val root = JsonParser.parseString(ConfigParser.trimJsonObject(text)).asJsonObject
+        spiderJar = resolveSpider(DefaultConfig.safeJsonString(root, "spider", ""))
         val parsed = ConfigParser.parseSites(root)
         sites = parsed
         return parsed
+    }
+
+    /** `spider` 支持 `./spider.jar` 这类相对地址；`;md5;` 后缀保留给加载器校验。 */
+    private fun resolveSpider(raw: String): String {
+        if (raw.isBlank()) return ""
+        val parts = raw.split(";md5;", limit = 2)
+        val path = parts[0]
+        val suffix = if (parts.size > 1) ";md5;" + parts[1] else ""
+        val resolved = when {
+            path.startsWith("http", true) || path.startsWith("clan", true) || path.startsWith("file:", true) -> path
+            resolvedUrl.startsWith("http", true) -> UriUtils.resolve(resolvedUrl, path)
+            else -> File(File(resolvedUrl).parentFile, path.removePrefix("./")).absolutePath
+        }
+        return resolved + suffix
     }
 
     // ------------------------------------------------------------------

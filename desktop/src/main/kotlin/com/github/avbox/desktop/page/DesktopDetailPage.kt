@@ -1,13 +1,17 @@
 package com.github.avbox.desktop.page
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,16 +36,24 @@ import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.ui.DetailHeroPoster
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
+import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.flatHeroLayout
 import com.github.avbox.osc.ui.page.DetailContentScreen
 import com.github.avbox.osc.ui.page.HeroScrollFadeDistance
 import com.github.avbox.osc.ui.page.heroScrollProgress
 import com.github.avbox.osc.ui.platformSupportsFlatDetailHero
+import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import com.github.avbox.osc.ui.platform.screenHeightDp
 import com.github.avbox.osc.ui.platform.screenWidthDp
 import com.github.avbox.osc.ui.platform.smallestScreenWidthDp
+import com.github.avbox.osc.ui.theme.AppThemeState
 import com.github.avbox.osc.util.TmdbImages
+import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.common_back
+import com.github.avbox.ui.resources.common_retry
+import com.github.avbox.ui.resources.ic_arrow_left
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 详情内容区：`DetailHero` 的 flat 分支（宽窗口/横屏）**只画文字不画海报**，
@@ -57,8 +69,7 @@ private fun DetailContent(
     startInset: androidx.compose.ui.unit.Dp = androidx.compose.ui.unit.Dp(0f),
 ) {
     val listState = rememberLazyListState()
-    // 桌面恒为 false（platformSupportsFlatDetailHero=false）：DetailHero 会走常规竖排版式，
-    // 自己画海报块。这里保留 flat 分支只为与共享层判定保持一致。
+    // 与原版一致：宽窗口走 flat 版式（全屏背幕 + 文字压底），由本页负责铺海报与遮罩。
     val flat = platformSupportsFlatDetailHero() && flatHeroLayout(
         smallestScreenWidthDp(),
         screenWidthDp(),
@@ -74,55 +85,84 @@ private fun DetailContent(
             )
         }
     }
-    Box(modifier = Modifier.fillMaxSize()) {
-        if (flat) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                if (!info.pic.isNullOrBlank() || TmdbImages.isActive()) {
-                    DetailHeroPoster(
-                        vm = host,
-                        title = info.name ?: "TVBox",
-                        altTitle = info.en,
-                        picture = info.pic,
-                        year = info.year,
-                        onImage = {},
-                        onBackdropPic = {},
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    // 没有海报（源不提供 + TMDB 未启用）时给深色底，保证 flat Hero 的白字可读
+    // 原版：flat 详情强制深色配色，并用跟随主题种子的动态色，保证白字与按钮可读。
+    val darkTheme = isSystemInDarkTheme() || flat
+    val scheme = if (flat) {
+        AppThemeState.customScheme(
+            AppThemeState.config.seedArgb,
+            darkTheme,
+            AppThemeState.config.style,
+        )
+    } else {
+        MaterialTheme.colorScheme
+    }
+    MaterialTheme(colorScheme = scheme) {
+        Box(modifier = Modifier.fillMaxSize()) {
+            if (flat) {
+                Box(modifier = Modifier.fillMaxSize()) {
+                    if (!info.pic.isNullOrBlank() || TmdbImages.isActive()) {
+                        DetailHeroPoster(
+                            vm = host,
+                            title = info.name ?: "TVBox",
+                            altTitle = info.en,
+                            picture = info.pic,
+                            year = info.year,
+                            onImage = {},
+                            onBackdropPic = {},
+                            modifier = Modifier.fillMaxSize(),
+                        )
+                    } else {
+                        // 没有海报（源不提供 + TMDB 未启用）时给深色底，保证 flat Hero 的白字可读
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .background(Brush.verticalGradient(listOf(Color(0xFF15151A), Color(0xFF2C2C33)))),
+                        )
+                    }
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(Brush.verticalGradient(listOf(Color(0xFF15151A), Color(0xFF2C2C33)))),
+                            .background(Brush.verticalGradient(*FlatPageScrimStops)),
+                    )
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .background(Color.Black.copy(alpha = 0.45f * heroProgress)),
                     )
                 }
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Brush.verticalGradient(*FlatPageScrimStops)),
-                )
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .background(Color.Black.copy(alpha = 0.45f * heroProgress)),
+            }
+            // 原版详情页在内容之下垫 36dp 深色渐变，自绘标题栏的按钮才不会被海报吞掉。
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(36.dp)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent),
+                        ),
+                    ),
+            )
+            Box(modifier = Modifier.fillMaxSize().padding(start = startInset)) {
+                DetailContentScreen(
+                    host = host,
+                    info = info,
+                    displaySourceName = displaySourceName,
+                    listState = listState,
+                    onPosterPic = {},
+                    onSeed = {},
+                    onBack = onBack,
+                    onSearch = { keyword ->
+                        com.github.avbox.osc.ui.platform.PlatformToast.show(
+                            "请到首页顶栏搜索「" + keyword + "」",
+                        )
+                    },
+                    onMusic = {},
+                    onCast = {},
+                    // 侧边导航占宽时内容整体右移，导航胶囊才不会盖住标题/播放按钮
+                    bottomContentPadding = 32.dp,
                 )
             }
-        }
-        Box(modifier = Modifier.fillMaxSize().padding(start = startInset)) {
-            DetailContentScreen(
-                host = host,
-                info = info,
-                displaySourceName = displaySourceName,
-                listState = listState,
-                onPosterPic = {},
-                onSeed = {},
-                onBack = onBack,
-                onSearch = { /* 桌面搜索入口在浏览页顶栏，详情页暂不跳转 */ },
-                onMusic = {},
-                onCast = {},
-                // 侧边导航占宽时内容整体右移，导航胶囊才不会盖住标题/播放按钮
-                bottomContentPadding = 32.dp,
-            )
         }
     }
 }
@@ -165,8 +205,12 @@ fun DesktopDetailPage(
     }
     var loading by remember(source.key, videoId) { mutableStateOf(true) }
     var error by remember(source.key, videoId) { mutableStateOf<String?>(null) }
+    var reloadTick by remember(source.key, videoId) { mutableStateOf(0) }
 
-    LaunchedEffect(source.key, videoId) {
+    // Esc / Backspace 返回列表：详情页此前只靠顶栏返回，加载中或报错时没有退出入口
+    PlatformBackHandler(enabled = true) { onBack() }
+
+    LaunchedEffect(source.key, videoId, reloadTick) {
         loading = true
         error = null
         com.github.avbox.osc.util.AppLog.i("desktop detail open: " + source.key + " id=" + videoId)
@@ -205,10 +249,11 @@ fun DesktopDetailPage(
             }
 
             error != null -> LoadStateBox(
-                state = LoadState.Empty,
-                emptyText = error ?: "",
-                errorText = "",
-                retryText = "",
+                state = LoadState.Error(error),
+                emptyText = "",
+                errorText = error ?: "",
+                retryText = stringResource(Res.string.common_retry),
+                onRetry = { reloadTick++ },
                 modifier = Modifier.fillMaxSize(),
             )
 
@@ -242,6 +287,23 @@ fun DesktopDetailPage(
                         modifier = Modifier.fillMaxSize(),
                     )
                 }
+            }
+        }
+        // 加载/报错时也给一个明确的返回入口（顶栏只有详情内容渲染后才有）
+        if (loading || error != null) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopStart)
+                    .padding(
+                        start = contentPadding.calculateStartPadding(LocalLayoutDirection.current) + 16.dp,
+                        top = 16.dp,
+                    ),
+            ) {
+                TopBarActionBox(
+                    iconRes = Res.drawable.ic_arrow_left,
+                    contentDescription = stringResource(Res.string.common_back),
+                    onClick = onBack,
+                )
             }
         }
     }

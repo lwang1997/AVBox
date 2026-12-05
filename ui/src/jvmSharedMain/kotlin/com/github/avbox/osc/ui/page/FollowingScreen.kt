@@ -104,6 +104,7 @@ fun FollowingScreen(
     }
     val pullState = rememberPullToRefreshState()
     var deleteDialog by remember { mutableStateOf(false) }
+    var clearDialog by remember { mutableStateOf(false) }
 
     val followIds = remember(items) { items.map { it.follow.id } }
     val visible = remember(items, selectedDay) { FollowListRules.visible(items, selectedDay) }
@@ -155,6 +156,14 @@ fun FollowingScreen(
                             contentDescription = stringResource(Res.string.common_edit),
                             onClick = { actions.enterEdit(null) },
                         )
+                        // 原版顶栏：非编辑态还提供「清空全部」
+                        if (actions.clearAll != null) {
+                            ManageActionIcon(
+                                iconRes = Res.drawable.ic_delete,
+                                contentDescription = stringResource(Res.string.following_clear),
+                                onClick = { clearDialog = true },
+                            )
+                        }
                     }
                 }
             }
@@ -296,6 +305,18 @@ fun FollowingScreen(
             text = stringResource(Res.string.following_delete_selected_message, selected.size),
             onConfirm = { actions.deleteSelected() },
             onDismiss = { deleteDialog = false },
+        )
+    }
+
+    if (clearDialog) {
+        ConfirmDeleteDialog(
+            title = stringResource(Res.string.following_clear),
+            text = stringResource(Res.string.following_clear_message),
+            onConfirm = {
+                clearDialog = false
+                actions.clearAll?.invoke()
+            },
+            onDismiss = { clearDialog = false },
         )
     }
 

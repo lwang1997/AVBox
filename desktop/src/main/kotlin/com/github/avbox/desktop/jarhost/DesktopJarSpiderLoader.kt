@@ -1,0 +1,270 @@
+package com.github.avbox.desktop.jarhost
+
+import android.app.Application
+import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.util.AppLog
+import com.github.catvod.crawler.Spider
+import com.github.catvod.crawler.SpiderApi
+import com.googlecode.d2j.dex.Dex2jar
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.net.URI
+import java.net.URL
+import java.net.URLClassLoader
+import java.security.MessageDigest
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.TimeUnit
+import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
+
+/**
+ * 桌面端 type=3 动态 jar 加载器。
+ *
+ * 安卓爬虫 jar 里是 `classes.dex`，JVM 不能直接加载。这里用 dex2jar 把 dex 翻成
+ * 普通 class，再用独立的 [URLClassLoader] 加载；宿主面
+ * （`com.github.catvod.crawler.Spider` 等）由本模块的 Java 桩提供。
+ *
+ * 只支持“纯 HTTP + JSON”的 jar：依赖 WebView / Android UI 的爬虫在桌面上仍不可用。
+ */
+class DesktopJarSpiderLoader {
+
+    private val root = File(System.getProperty("user.home"), ".avbox/jar")
+    private val appContext: Application by lazy {
+        Application(File(System.getProperty("user.home"), ".avbox/android")).also { it.onCreate() }
+    }
+    private val http: OkHttpClient by lazy {
+        OkHttpClient.Builder()
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(60, TimeUnit.SECONDS)
+            .writeTimeout(60, TimeUnit.SECONDS)
+            .build()
+    }
+    private val spiders = ConcurrentHashMap<String, Spider>()
+    private val loaders = ConcurrentHashMap<String, ClassLoader>()
+    private val locks = ConcurrentHashMap<String, Any>()
+    private val loaderLocks = ConcurrentHashMap<String, Any>()
+
+    fun supports(source: SourceBean, fallbackJar: String = ""): Boolean {
+        if (source.type != 3) return false
+        val api = source.api ?: return false
+        val jar = source.jar?.takeIf { it.isNotBlank() } ?: fallbackJar
+        if (jar.isBlank() || api.isBlank()) return false
+        return !api.endsWith(".js", true) && !api.endsWith(".py", true)
+    }
+
+    /**
+     * 取（或创建）某个源的 spider 实例。
+     *
+     * 与手机端 `JarLoader.getSpider` 的顺序一致：`initApi` 在 `init` 之前。
+     * 失败时抛异常，由 [com.github.avbox.desktop.data.DesktopSourceClient] 转成可展示的错误。
+     */
+    fun getSpider(source: SourceBean, fallbackJar: String = ""): Spider {
+        val jar = source.jar?.takeIf { it.isNotBlank() } ?: fallbackJar
+        if (jar.isBlank()) throw IllegalStateException("该源未配置 jar，配置顶层也没有 spider")
+        val cacheKey = jar + "|" + source.api.orEmpty() + "|" +
+            source.key.orEmpty() + "|" + source.ext.orEmpty()
+        spiders[cacheKey]?.let { return it }
+        val lock = locks.computeIfAbsent(cacheKey) { Any() }
+        synchronized(lock) {
+            spiders[cacheKey]?.let { return it }
+            try {
+                val loader = loaderFor(source, jar)
+                val name = className(source.api.orEmpty())
+                val spiderClass = loader.loadClass("com.github.catvod.spider.$name")
+                val spider = spiderClass.getDeclaredConstructor().newInstance() as Spider
+                spider.siteKey = source.key.orEmpty()
+                spider.initApi(SpiderApi())
+                spider.init(appContext, source.ext.orEmpty())
+                spiders[cacheKey] = spider
+                AppLog.i("desktop jar spider ready key=" + source.key + " api=" + source.api)
+                return spider
+            } catch (t: Throwable) {
+                val cause = t.message ?: t.javaClass.simpleName
+                throw IllegalStateException(
+                    "动态 jar 加载失败：" + cause + "（jar 可能不完整，或依赖 WebView/Android UI）",
+                    t,
+                )
+            }
+        }
+    }
+
+    private fun loaderFor(source: SourceBean, spiderJar: String): ClassLoader {
+        val jarKey = md5(spiderJar)
+        loaders[jarKey]?.let { return it }
+        val lock = loaderLocks.computeIfAbsent(jarKey) { Any() }
+        synchronized(lock) {
+            loaders[jarKey]?.let { return it }
+            val jar = resolveJar(spiderJar)
+            val classes = convertDex(jar)
+            val urls: Array<URL> = if (classes.isEmpty()) {
+                arrayOf(jar.toURI().toURL())
+            } else {
+                classes.map { it.toURI().toURL() }.toTypedArray()
+            }
+            val loader = SpiderClassLoader(urls, javaClass.classLoader)
+            invokeInit(loader)
+            loaders[jarKey] = loader
+            AppLog.i("desktop jar loaded " + source.jar + " classes=" + urls.size)
+            return loader
+        }
+    }
+
+    /** jar 自带的 Init 优先（child-first）；没有时用宿主兜底 Init。 */
+    private fun invokeInit(loader: ClassLoader) {
+        try {
+            val initClass = loader.loadClass("com.github.catvod.spider.Init")
+            val method = initClass.getMethod("init", android.content.Context::class.java)
+            method.invoke(null, appContext)
+        } catch (t: Throwable) {
+            AppLog.d("JarLoader", "desktop jar Init.init skipped: " + t.javaClass.simpleName + ":" + t.message)
+        }
+    }
+
+    private fun resolveJar(raw: String): File {
+        val (source, rawMd5) = splitMd5(raw)
+        val expectedMd5 = if (rawMd5.startsWith("http", ignoreCase = true)) {
+            readText(rawMd5).trim()
+        } else {
+            rawMd5
+        }
+        return when {
+            source.startsWith("http", ignoreCase = true) -> {
+                val file = cachedJar(source)
+                if (file.isFile && file.length() > 0 && (expectedMd5.isBlank() || md5File(file).equals(expectedMd5, true))) {
+                    file
+                } else {
+                    download(source, file)
+                    file
+                }
+            }
+
+            source.startsWith("file:", ignoreCase = true) -> localFile(source)
+            source.startsWith("clan://", ignoreCase = true) -> {
+                val file = cachedJar(source)
+                download(clanToHttp(source), file)
+                file
+            }
+
+            source.startsWith("assets", ignoreCase = true) ->
+                throw UnsupportedOperationException("桌面端暂不支持 assets:// 形式的 jar")
+
+            else -> File(source).also {
+                if (!it.isFile) throw IllegalArgumentException("jar 不存在: " + it.absolutePath)
+            }
+        }
+    }
+
+    private fun cachedJar(source: String): File {
+        val file = File(root, md5(source) + ".jar")
+        file.parentFile?.mkdirs()
+        return file
+    }
+
+    private fun localFile(source: String): File = try {
+        File(URI(source))
+    } catch (t: Throwable) {
+        File(source.removePrefix("file://").removePrefix("file:"))
+    }
+
+    private fun download(url: String, target: File) {
+        target.parentFile?.mkdirs()
+        val tmp = File(target.absolutePath + ".tmp")
+        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("jar 下载失败 HTTP " + response.code)
+            val body = response.body ?: throw IllegalStateException("jar 下载失败：响应为空")
+            tmp.outputStream().use { out -> body.byteStream().use { input -> input.copyTo(out) } }
+        }
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+        AppLog.i("desktop jar downloaded " + target.name + " " + target.length() + " bytes")
+    }
+
+    private fun readText(url: String): String =
+        http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+            if (!response.isSuccessful) throw IllegalStateException("md5 获取失败 HTTP " + response.code)
+            response.body?.string().orEmpty()
+        }
+
+    private fun clanToHttp(url: String): String {
+        if (url.startsWith("clan://localhost/", ignoreCase = true)) {
+            return url.replaceFirst("clan://localhost/", "http://127.0.0.1/file/")
+        }
+        val text = url.substring(7)
+        val index = text.indexOf('/')
+        return if (index > 0) "http://" + text.substring(0, index) + "/file/" + text.substring(index + 1) else url
+    }
+
+    /** 把 jar 里的 classes*.dex 翻成 class jar；没有 dex 时返回空列表（按普通 jar 加载）。 */
+    private fun convertDex(jar: File): List<File> {
+        val entries = mutableListOf<ZipEntry>()
+        ZipFile(jar).use { zip ->
+            val iterator = zip.entries()
+            while (iterator.hasMoreElements()) {
+                val entry = iterator.nextElement()
+                if (entry.name.matches(Regex("classes\\d*\\.dex"))) entries += entry
+            }
+            if (entries.isEmpty()) return emptyList()
+            entries.sortBy { it.name }
+            val outDir = File(root, "dex").apply { mkdirs() }
+            return entries.mapIndexed { index, entry ->
+                val out = File(outDir, md5(jar.absolutePath + "|" + entry.name + "|" + entry.size + "|" + jar.lastModified()) + "-" + index + ".jar")
+                if (!out.isFile || out.length() == 0L) {
+                    val bytes = zip.getInputStream(entry).use { it.readBytes() }
+                    val tmp = File(out.absolutePath + ".tmp")
+                    Dex2jar.from(bytes).skipDebug().to(tmp.toPath())
+                    if (!tmp.renameTo(out)) {
+                        tmp.copyTo(out, overwrite = true)
+                        tmp.delete()
+                    }
+                }
+                out
+            }
+        }
+    }
+
+    private fun className(api: String): String {
+        val clean = api.substringBefore(';').substringBefore('?')
+        return if (clean.contains("csp_")) clean.substringAfter("csp_") else clean.substringAfterLast('/')
+    }
+
+    private fun splitMd5(raw: String): Pair<String, String> {
+        val parts = raw.split(";md5;")
+        return if (parts.size > 1) parts[0] to parts[1].trim() else raw to ""
+    }
+
+    private fun md5(text: String): String {
+        val digest = MessageDigest.getInstance("MD5").digest(text.toByteArray(Charsets.UTF_8))
+        return digest.joinToString("") { "%02x".format(it) }
+    }
+
+    private fun md5File(file: File): String {
+        val digest = MessageDigest.getInstance("MD5")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(8192)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    /** jar 内的 Init/Proxy 优先，其余全部父加载器优先（宿主类由桌面端提供）。 */
+    private class SpiderClassLoader(urls: Array<URL>, parent: ClassLoader) : URLClassLoader(urls, parent) {
+        override fun loadClass(name: String, resolve: Boolean): Class<*> {
+            synchronized(getClassLoadingLock(name)) {
+                if (name == "com.github.catvod.spider.Init" || name == "com.github.catvod.spider.Proxy") {
+                    try {
+                        return findClass(name)
+                    } catch (_: ClassNotFoundException) {
+                    }
+                }
+                return super.loadClass(name, resolve)
+            }
+        }
+    }
+}

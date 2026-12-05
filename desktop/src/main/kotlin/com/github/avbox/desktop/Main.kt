@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -15,7 +16,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -31,16 +31,21 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.graphics.painter.BitmapPainter
+import androidx.compose.ui.graphics.toComposeImageBitmap
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.FrameWindowScope
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowDecoration
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowPlacement
 import androidx.compose.ui.window.application
@@ -54,11 +59,14 @@ import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.page.DesktopBrowsePage
+import com.github.avbox.desktop.page.DesktopFollowingPage
 import com.github.avbox.desktop.page.DesktopRecordsPage
+import com.github.avbox.desktop.page.DesktopSettingsPage
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.ui.navbar.NavAxis
 import com.github.avbox.osc.ui.platform.LocalPlatformBackDispatcher
+import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import com.github.avbox.osc.ui.platform.PlatformBackDispatcher
 import com.github.avbox.osc.ui.page.ConfigTmdbActions
 import com.github.avbox.osc.ui.page.ConfigTmdbScreen
@@ -74,14 +82,22 @@ import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.PropertiesFileStore
 import com.github.avbox.osc.util.TmdbImageQuality
 import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.ic_tab_following
 import com.github.avbox.ui.resources.ic_tab_home
 import com.github.avbox.ui.resources.ic_tab_mine
 import com.github.avbox.ui.resources.ic_tab_records
+import com.github.avbox.ui.resources.tab_following
 import com.github.avbox.ui.resources.tab_home
 import com.github.avbox.ui.resources.tab_mine
 import com.github.avbox.ui.resources.tab_records
 import kotlinx.coroutines.launch
 import java.io.File
+
+/** 窗口/任务栏图标：与 jpackage 使用同一枚 PNG（资源在 desktop/src/main/resources/icons）。 */
+private fun loadWindowIcon(): BitmapPainter? = runCatching {
+    val stream = object {}.javaClass.getResourceAsStream("/icons/app.png") ?: return null
+    stream.use { BitmapPainter(javax.imageio.ImageIO.read(it).toComposeImageBitmap()) }
+}.getOrNull()
 
 /** 桌面端数据目录：`~/.avbox`（与安装目录分离，便于升级不丢配置）。 */
 private fun appDataDir(): File = File(System.getProperty("user.home"), ".avbox")
@@ -97,6 +113,7 @@ private enum class DebugTab(val title: String) {
     Log("桌面日志"),
 }
 
+@OptIn(ExperimentalComposeUiApi::class)
 fun main(args: Array<String>) {
     val dataDir = appDataDir()
     val debugUi = args.contains("--debug-ui")
@@ -170,20 +187,29 @@ fun main(args: Array<String>) {
             position = if (geometry.hasPosition) WindowPosition(geometry.x.dp, geometry.y.dp) else WindowPosition.PlatformDefault,
             placement = if (geometry.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
         )
+        val windowIcon = remember { loadWindowIcon() }
+        val closeApp = {
+            DesktopWindowStateStore.save(
+                WindowGeometry(
+                    x = windowState.position.x.value.toInt(),
+                    y = windowState.position.y.value.toInt(),
+                    width = windowState.size.width.value.toInt(),
+                    height = windowState.size.height.value.toInt(),
+                    maximized = windowState.placement == WindowPlacement.Maximized,
+                ),
+            )
+            exitApplication()
+        }
         Window(
-            onCloseRequest = {
-                DesktopWindowStateStore.save(
-                    WindowGeometry(
-                        x = windowState.position.x.value.toInt(),
-                        y = windowState.position.y.value.toInt(),
-                        width = windowState.size.width.value.toInt(),
-                        height = windowState.size.height.value.toInt(),
-                        maximized = windowState.placement == WindowPlacement.Maximized,
-                    ),
-                )
-                exitApplication()
+            icon = windowIcon,
+            onCloseRequest = closeApp,
+            // 与原版一致：无边框 + 自绘标题栏；调试壳保留系统标题栏方便排查
+            decoration = if (debugUi) {
+                WindowDecoration.SystemDefault
+            } else {
+                WindowDecoration.Undecorated(8.dp)
             },
-            title = "AVBox Desktop",
+            title = "AVBox-Desktop",
             state = windowState,
             // Esc / Backspace 统一走返回栈：弹层关闭、页面后退都能生效；
             // 栈空时不消费，让播放页自己的按键处理接管
@@ -238,8 +264,13 @@ fun main(args: Array<String>) {
             // 与手机端同一个主题实现（:ui 的 AVBoxTheme），平台差异由 PlatformTheme 的 jvm actual 处理
             CompositionLocalProvider(LocalPlatformBackDispatcher provides backDispatcher) {
                 AVBoxTheme(manageStatusBarIcons = false) {
-                    Surface(modifier = Modifier.fillMaxSize()) {
-                        Shell(dataDir, debugUi)
+                    // 无边框窗口下不能再套一层方形 Surface，否则会盖住 16dp 圆角
+                    if (debugUi) {
+                        Surface(modifier = Modifier.fillMaxSize()) {
+                            Shell(dataDir, debugUi, closeApp)
+                        }
+                    } else {
+                        Shell(dataDir, debugUi, closeApp)
                     }
                 }
             }
@@ -248,19 +279,29 @@ fun main(args: Array<String>) {
 }
 
 @Composable
-private fun Shell(dataDir: File, debugUi: Boolean) {
+private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () -> Unit) {
     // 数据层单例：配置仓库（KV api_url + 磁盘缓存）+ 源访问客户端（type=1/4 纯 HTTP）
     val repo = remember { DesktopConfigRepository(dataDir) }
-    val client = remember { DesktopSourceClient() }
+    val client = remember { DesktopSourceClient(globalJar = { repo.spiderJar }) }
     if (debugUi) {
         DebugShell(repo, client, dataDir)
     } else {
         // 播放页在页面插槽内渲染，播放期间必须收起导航浮层（否则控制条被压在下面）
         var playerOpen by remember { mutableStateOf(false) }
+        // 详情/分区/设置子页等二级页面：隐藏左侧 tab 栏，内容铺满窗口
+        var secondaryOpen by remember { mutableStateOf(false) }
+        // 详情页与原版一致：内容从窗口顶部开始（背幕铺到标题栏下），其余页面让出 36dp 标题栏
+        var detailOpen by remember { mutableStateOf(false) }
+        DesktopWindowFrame(
+            onClose = onClose,
+            immersiveTitleBar = detailOpen || playerOpen,
+            contentTopInset = if (playerOpen || detailOpen) 0.dp else 36.dp,
+        ) {
         // 产品壳：与手机端同一个 MainShell（:ui 共享代码），导航视觉完全一致
         MainShell(
             tabs = listOf(
                 MainShellTab(Res.string.tab_home, Res.drawable.ic_tab_home),
+                MainShellTab(Res.string.tab_following, Res.drawable.ic_tab_following),
                 MainShellTab(Res.string.tab_records, Res.drawable.ic_tab_records),
                 MainShellTab(Res.string.tab_mine, Res.drawable.ic_tab_mine),
             ),
@@ -271,14 +312,38 @@ private fun Shell(dataDir: File, debugUi: Boolean) {
                         client = client,
                         contentPadding = contentPadding,
                         onPlayerOpenChange = { playerOpen = it },
+                        onSecondaryOpenChange = { secondaryOpen = it },
+                        onDetailOpenChange = { detailOpen = it },
                     )
-                    1 -> DesktopRecordsPage(repo, client, contentPadding = contentPadding)
-                    else -> ThemeSettingsScreen(onNavigateBack = {})
+                    1 -> DesktopFollowingPage(
+                        repo = repo,
+                        client = client,
+                        contentPadding = contentPadding,
+                        onPlayerOpenChange = { playerOpen = it },
+                        onSecondaryOpenChange = { secondaryOpen = it },
+                        onDetailOpenChange = { detailOpen = it },
+                    )
+                    2 -> DesktopRecordsPage(
+                        repo = repo,
+                        client = client,
+                        contentPadding = contentPadding,
+                        onPlayerOpenChange = { playerOpen = it },
+                        onSecondaryOpenChange = { secondaryOpen = it },
+                        onDetailOpenChange = { detailOpen = it },
+                    )
+                    else -> DesktopSettingsPage(
+                        repo = repo,
+                        versionName = "1.4.5",
+                        contentPadding = contentPadding,
+                        onSecondaryOpenChange = { secondaryOpen = it },
+                    )
                 }
             },
-            // 导航形态交给 NavMetrics 按窗口宽度自动判定：宽窗口=左侧竖排玻璃胶囊（桌面保留原布局）
-            navHidden = playerOpen,
+            // 原版桌面固定左侧竖排玻璃胶囊（不随窗口宽度切成底部栏）
+            navAxisOverride = NavAxis.Vertical,
+            navHidden = playerOpen || secondaryOpen,
         )
+        }
     }
 }
 
@@ -463,7 +528,7 @@ private fun StatusRow(state: LoadState) {
     }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (state is LoadState.Loading) {
-            CircularProgressIndicator(modifier = Modifier.height(16.dp).width(16.dp), strokeWidth = 2.dp)
+            PlatformLoadingIndicator(Modifier.size(18.dp))
         }
         Text(
             text,
@@ -544,7 +609,7 @@ private fun SiteList(sites: List<SourceBean>) {
 private fun CenteredHint(text: String, showSpinner: Boolean = false) {
     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            if (showSpinner) CircularProgressIndicator(strokeWidth = 2.dp)
+            if (showSpinner) PlatformLoadingIndicator(Modifier.size(40.dp))
             Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }

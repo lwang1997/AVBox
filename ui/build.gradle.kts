@@ -69,6 +69,14 @@ kotlin {
             implementation(compose.ui)
             implementation(compose.material3)
             implementation(compose.materialIconsExtended)
+
+            // 桌面玻璃：官方 KMP backdrop 的 desktop 变体（与 Android 端同一套模糊/折射/高光）
+            implementation(libs.kyant.backdrop)
+            implementation(libs.kyant.shapes)
+
+            // 与原作者 1.4.0 桌面版同版本：该版本的 Expressive API（ContainedLoadingIndicator /
+            // MaterialShapes）是公开的，1.12.0-alpha03 里被标成 internal，Kotlin 无法调用。
+            implementation("org.jetbrains.compose.material3:material3-desktop:1.13.0-beta02")
         }
         androidMain.dependsOn(jvmSharedMain)
 

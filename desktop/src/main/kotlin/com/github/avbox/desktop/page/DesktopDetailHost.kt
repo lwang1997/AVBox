@@ -1,8 +1,10 @@
 package com.github.avbox.desktop.page
 
+import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
+import com.github.avbox.osc.data.FollowDays
 import com.github.avbox.osc.data.LineRule
 import com.github.avbox.osc.data.LineRuleStore
 import com.github.avbox.osc.ui.DetailContentHost
@@ -26,7 +28,8 @@ import kotlinx.coroutines.launch
  * 数据来自 [com.github.avbox.desktop.data.DesktopSourceClient]（type=1/4 纯 HTTP）。
  *
  * 与手机端 DetailViewModel 的差异（当前裁剪）：
- * - 收藏/追更/下载/TMDB 区块暂无数据层，状态为空实现（UI 结构不变，区块自然隐藏）；
+ * - 收藏 / 追剧已接通 `:core` 的 Room 仓储，与手机端读写同一份数据；
+ * - 下载暂无引擎；TMDB 演员/更新时间等区块仍为空实现（区块自然隐藏）；
  * - 选集点击直接回调播放（mpv 内置播放）。
  */
 internal class DesktopDetailHost(
@@ -56,9 +59,12 @@ internal class DesktopDetailHost(
     private val _episodeListWide = MutableStateFlow(false)
     override val episodeListWide: StateFlow<Boolean> = _episodeListWide.asStateFlow()
 
-    // —— 暂无数据层的空实现 ——
-    override val followRecord: StateFlow<DetailFollowUi?> get() = MutableStateFlow(null).asStateFlow()
-    override val followSuggestion: StateFlow<DetailFollowSuggestionUi?> get() = MutableStateFlow(null).asStateFlow()
+    // —— 收藏 / 追剧：直接走 :core 的 Room 仓储（与手机端同一套数据层）——
+    private val _followRecord = MutableStateFlow<DetailFollowUi?>(null)
+    override val followRecord: StateFlow<DetailFollowUi?> = _followRecord.asStateFlow()
+    private val _followSuggestion = MutableStateFlow<DetailFollowSuggestionUi?>(null)
+    override val followSuggestion: StateFlow<DetailFollowSuggestionUi?> = _followSuggestion.asStateFlow()
+    private var libraryObserved = false
 
     private val _tmdbEpisodeMeta = MutableStateFlow<List<com.github.avbox.osc.bean.TmdbEpisode>?>(null)
     override val tmdbEpisodeMeta: StateFlow<List<com.github.avbox.osc.bean.TmdbEpisode>?> = _tmdbEpisodeMeta.asStateFlow()
@@ -105,7 +111,40 @@ internal class DesktopDetailHost(
         if (built.seriesMap.isNullOrEmpty()) return false
         _lineRules.value = LineRuleStore.rulesFor(sourceBean.key)
         _vodUi.value = VodUiSnapshot(rev = 1, info = built)
+        observeLibrary()
         return true
+    }
+
+    /** 订阅收藏 / 追剧两个 Room 流：外部（记录页、追剧页）改动后详情页会跟着刷新。 */
+    private fun observeLibrary() {
+        if (libraryObserved) return
+        libraryObserved = true
+        val cid = DesktopGraph.collectRepository.currentCid()
+        scope.launch {
+            DesktopGraph.collectRepository.observeAll().collect { list ->
+                _collected.value = list.any {
+                    it.sourceKey == sourceBean.key &&
+                        it.vodId == videoId &&
+                        (it.cid.isNullOrEmpty() || it.cid == cid)
+                }
+            }
+        }
+        scope.launch {
+            DesktopGraph.followRepository.observeAll().collect { list ->
+                val record = list.firstOrNull {
+                    it.sourceKey == sourceBean.key &&
+                        it.vodId == videoId &&
+                        (it.cid.isNullOrEmpty() || it.cid == cid)
+                }
+                _followRecord.value = record?.let {
+                    DetailFollowUi(
+                        days = FollowDays.decode(it.updateDays),
+                        hour = it.updateHour,
+                        reminderEnabled = it.reminderEnabled,
+                    )
+                }
+            }
+        }
     }
 
     // —— 详情内容区交互 ——
@@ -123,7 +162,27 @@ internal class DesktopDetailHost(
     }
 
     override fun toggleCollect() {
-        _collected.value = !_collected.value
+        val info = info ?: return
+        val target = !_collected.value
+        _collected.value = target
+        scope.launch {
+            if (target) {
+                DesktopGraph.collectRepository.insertVodCollect(sourceBean.key, info)
+            } else {
+                DesktopGraph.collectRepository.deleteVodCollect(sourceBean.key, info)
+            }
+        }
+    }
+
+    override fun saveFollow(days: Set<Int>, hour: Int, reminderEnabled: Boolean) {
+        val info = info ?: return
+        scope.launch {
+            DesktopGraph.followRepository.upsert(sourceBean.key, info, days, hour)
+            val record = DesktopGraph.followRepository.find(sourceBean.key, info.id)
+            if (record != null && record.reminderEnabled != reminderEnabled) {
+                DesktopGraph.followRepository.setReminderEnabled(record.id, reminderEnabled)
+            }
+        }
     }
 
     override fun saveLineRules(rules: Map<String, LineRule>) {
@@ -321,12 +380,11 @@ internal class DesktopDetailHost(
         }
     }
 
-    // —— 下载/追更：桌面暂无对应数据层，空实现 ——
+    // —— 下载：桌面暂无下载引擎，空实现 ——
 
     override fun beginEpisodeDownloadSelect() = Unit
     override fun requestFollowScheduleSuggestion() = Unit
     override fun clearFollowScheduleSuggestion() = Unit
-    override fun saveFollow(days: Set<Int>, hour: Int, reminderEnabled: Boolean) = Unit
     override fun seasonHintFor(name: String?, flag: String?): Int? = TmdbApi.parseSeasonHint(name)
     override fun showEpisodeSheet() = Unit
     override fun dismissEpisodeSheet() = Unit

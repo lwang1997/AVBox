@@ -97,6 +97,7 @@ import com.github.avbox.osc.ui.components.heroSpotlightHeight
 import com.github.avbox.osc.ui.components.homeHeroBackdropSupported
 import com.github.avbox.osc.ui.components.rememberVodCardMenuState
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
+import com.github.avbox.osc.ui.platform.platformHomeTopBarLogoVisible
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.osc.ui.platform.screenHeightDp
 import com.github.avbox.osc.ui.theme.AppThemeState
@@ -204,6 +205,8 @@ fun HomeScreen(
     state: HomeScreenState,
     actions: HomeScreenActions,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** 强制首页版式：桌面端固定普通网格，与原版 1.4.0 一致。 */
+    layoutOverride: HomeSettings.HomeLayout? = null,
 ) {
     val navStart = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
     val navBottom = contentPadding.calculateBottomPadding()
@@ -218,7 +221,8 @@ fun HomeScreen(
     val listState = rememberLazyListState()
     val pullState = rememberPullToRefreshState()
 
-    val homeLayout by HomeSettings.layoutFlow.collectAsStateWithLifecycle()
+    val storedHomeLayout by HomeSettings.layoutFlow.collectAsStateWithLifecycle()
+    val homeLayout = layoutOverride ?: storedHomeLayout
     val heroBackdropEnabled = homeLayout == HomeSettings.HomeLayout.Horizontal &&
         homeHeroBackdropSupported
     val darkTheme = AppThemeState.isDark(isSystemInDarkTheme())
@@ -261,17 +265,19 @@ fun HomeScreen(
                         .padding(horizontal = 12.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    val capsuleLogo = painterResource(Res.drawable.ic_launcher_foreground)
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .drawBehind {
-                                scale(CapsuleLogoZoom, androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)) {
-                                    with(capsuleLogo) { draw(size) }
-                                }
-                            },
-                    )
-                    Spacer(modifier = Modifier.width(6.dp))
+                    if (platformHomeTopBarLogoVisible()) {
+                        val capsuleLogo = painterResource(Res.drawable.ic_launcher_foreground)
+                        Box(
+                            modifier = Modifier
+                                .size(26.dp)
+                                .drawBehind {
+                                    scale(CapsuleLogoZoom, androidx.compose.ui.geometry.Offset(size.width / 2, size.height / 2)) {
+                                        with(capsuleLogo) { draw(size) }
+                                    }
+                                },
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
                     Text(
                         text = currentSource?.name?.takeIf { it.isNotEmpty() }
                             ?: stringResource(Res.string.home_subscription_source),

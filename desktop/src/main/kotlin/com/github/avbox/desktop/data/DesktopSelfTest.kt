@@ -17,7 +17,7 @@ object DesktopSelfTest {
 
     fun run(dataDir: File, onlyKey: String? = null): Int = runBlocking {
         val repo = DesktopConfigRepository(dataDir)
-        val client = DesktopSourceClient()
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar })
         println("[selftest] dataDir=" + dataDir.absolutePath + " api_url=" + repo.apiUrl)
 
         val loaded = repo.load(useCache = true)
@@ -351,7 +351,7 @@ object DesktopSelfTest {
      */
     fun runSources(dataDir: File): Int = runBlocking {
         val repo = DesktopConfigRepository(dataDir)
-        val client = DesktopSourceClient()
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar })
         val sites = repo.load(useCache = true).getOrElse {
             println("[selftest-sources] FAIL 配置加载: " + it.message)
             return@runBlocking 1
@@ -413,7 +413,7 @@ object DesktopSelfTest {
         dataDir: File,
     ): Triple<String, Map<String, String>, Boolean>? {
         val repo = DesktopConfigRepository(dataDir)
-        val client = DesktopSourceClient()
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar })
         val sites = repo.load(useCache = true).getOrNull() ?: return null
         // 优先 ffzy（历史验证源），其余站点按序兜底——单个源被 CDN 地域封锁时自动换源
         val candidates = sites.filter { client.supports(it) }

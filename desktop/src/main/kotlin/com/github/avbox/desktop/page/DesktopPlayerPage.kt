@@ -38,7 +38,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBackIosNew
 import androidx.compose.material.icons.filled.VolumeUp
-import androidx.compose.material3.CircularProgressIndicator
+import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
@@ -437,10 +437,8 @@ fun DesktopPlayerPage(
         }
 
         if (snapshot?.pausedForCache == true || resolving) {
-            CircularProgressIndicator(
-                strokeWidth = 3.dp,
-                color = Color.White,
-                modifier = Modifier.align(Alignment.Center).size(44.dp),
+            PlatformLoadingIndicator(
+                Modifier.align(Alignment.Center).size(48.dp),
             )
         }
 

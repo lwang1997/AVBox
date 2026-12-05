@@ -100,6 +100,8 @@ class FollowingActions(
     val onReminderEnabled: (Int) -> Unit = { _ -> },
     val startRebind: (FollowRowModel) -> Unit = {},
     val deleteSelected: () -> Unit = {},
+    /** 清空全部追剧；为空时顶栏不显示「清空」按钮（Android 暂未接入）。 */
+    val clearAll: (() -> Unit)? = null,
     val dismissRebind: () -> Unit = {},
     val rebindBackToSites: () -> Unit = {},
     val chooseRebindSite: (RebindSite) -> Unit = {},

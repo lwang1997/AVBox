@@ -1,5 +1,6 @@
 package com.github.avbox.desktop.data
 
+import com.github.avbox.desktop.jarhost.DesktopJarSpiderLoader
 import com.github.avbox.osc.bean.AbsSortXml
 import com.github.avbox.osc.bean.AbsXml
 import com.github.avbox.osc.bean.Movie
@@ -22,17 +23,23 @@ import java.util.Base64
 import java.util.concurrent.TimeUnit
 
 /**
- * 桌面端的源访问客户端：只走 HTTP，不依赖 Spider 引擎。
+ * 桌面端的源访问客户端。
  *
  * 与手机侧 `SortLoader` / `ListLoader` / `SearchLoader` / `DetailLoader` 的 `type=1/4` 分支
  * **逐参数对齐**（同一套 `ac/t/pg/ext/extend/f` 约定），差别只在于：
  *  - 手机端为了目录/XML 源引入了 Spider、xstream、体检、限时调用等机制，桌面端暂不覆盖；
- *  - 桌面端的 `type=3`（py 脚本源）走 [com.github.avbox.desktop.pyramid.PyProcessHost]，
- *    本类只负责 `type=1 / type=4` 这两类纯 HTTP 接口源。
+ *  - `type=3` 动态 jar 由 [DesktopJarSpiderLoader] 在 JVM 内加载（dex2jar），
+ *    只适用于纯 HTTP + JSON 的爬虫；依赖 WebView/Android UI 的 jar 仍会返回明确错误。
  *
  * 返回 [Outcome] 而不是抛异常：调用方（Compose 页面）需要把失败原因显示出来。
  */
-class DesktopSourceClient(private val gson: Gson = Gson()) {
+class DesktopSourceClient(
+    private val gson: Gson = Gson(),
+    /** 配置顶层的全局 `spider` jar；站点自身没配 jar 时用它。 */
+    private val globalJar: () -> String = { "" },
+) {
+
+    private val jarLoader = DesktopJarSpiderLoader()
 
     /**
      * 站点交互专用短超时通道：从默认 client 派生（保留代理/DNS/SSL 行为），
@@ -53,11 +60,18 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
     }
 
     /** 桌面端支持的源类型（与 TVBox 约定一致）。 */
-    fun supports(source: SourceBean): Boolean = source.type == 1 || source.type == 4
+    fun supports(source: SourceBean): Boolean =
+        source.type == 1 || source.type == 4 ||
+            (source.type == 3 && jarLoader.supports(source, globalJar()))
 
     fun unsupportedReason(source: SourceBean): String = when (source.type) {
         0 -> "XML 接口源（type=0）桌面端暂未支持（需要 xstream 解 XML）"
-        3 -> "Python 脚本源（type=3）需要 py 适配器，桌面端暂未接入"
+        3 -> when {
+            source.jar.isNullOrBlank() && globalJar().isBlank() -> "该源未配置 jar，配置顶层也没有 spider"
+            source.api?.endsWith(".js", true) == true || source.api?.endsWith(".py", true) == true ->
+                "JS/Python 脚本源（type=3）桌面端暂未支持"
+            else -> "动态 jar 源（type=3）缺少 api 或 jar 字段"
+        }
         else -> "未知源类型 type=" + source.type
     }
 
@@ -67,15 +81,15 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
         try {
             val t0 = System.currentTimeMillis()
             AppLog.i("desktop sorts req " + source.key)
-            val body = if (source.type == 4) {
-                Http.get(api(source), siteClient) {
+            val body = when (source.type) {
+                3 -> jarLoader.getSpider(source, globalJar()).homeContent(true).orEmpty()
+                4 -> Http.get(api(source), siteClient) {
                     headers(source.header.orEmpty())
                     params("filter", "true")
                     val extend = SourceJsonParser.extendParam(source)
                     if (extend.isNotEmpty()) params("extend", extend)
                 }
-            } else {
-                Http.get(api(source), siteClient) { headers(source.header.orEmpty()) }
+                else -> Http.get(api(source), siteClient) { headers(source.header.orEmpty()) }
             }
             val parsed = SourceJsonParser.parseSort(gson, body)
             if (parsed == null) {
@@ -100,20 +114,26 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
     ): Outcome<AbsXml?> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         try {
-            val body = Http.get(api(source), siteClient) {
-                headers(source.header.orEmpty())
-                params("ac", "detail")
-                params("t", sortId)
-                params("pg", page.toString())
-                if (source.type == 4) {
-                    params("filter", "true")
-                    params("ext", base64Json(filterSelect))
-                } else {
-                    params(filterSelect)
-                    if (filterSelect.isNotEmpty()) params("f", json(filterSelect))
+            val body = if (source.type == 3) {
+                jarLoader.getSpider(source, globalJar())
+                    .categoryContent(sortId, page.toString(), true, HashMap(filterSelect))
+                    .orEmpty()
+            } else {
+                Http.get(api(source), siteClient) {
+                    headers(source.header.orEmpty())
+                    params("ac", "detail")
+                    params("t", sortId)
+                    params("pg", page.toString())
+                    if (source.type == 4) {
+                        params("filter", "true")
+                        params("ext", base64Json(filterSelect))
+                    } else {
+                        params(filterSelect)
+                        if (filterSelect.isNotEmpty()) params("f", json(filterSelect))
+                    }
+                    val extend = SourceJsonParser.extendParam(source)
+                    if (extend.isNotEmpty()) params("extend", extend)
                 }
-                val extend = SourceJsonParser.extendParam(source)
-                if (extend.isNotEmpty()) params("extend", extend)
             }
             val parsed = SourceJsonParser.parseList(gson, body)
             parsed?.let { SourceJsonParser.normalizeUrls(it, source.key) }
@@ -129,14 +149,20 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
         withContext(Dispatchers.IO) {
             if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
             try {
-                val body = Http.get(api(source), siteClient) {
-                    headers(source.header.orEmpty())
-                    params("ac", "detail")
-                    params("wd", wd)
-                    if (page != null) params("pg", page.toString())
-                    if (source.type == 4) params("quick", "false")
-                    val extend = SourceJsonParser.extendParam(source)
-                    if (extend.isNotEmpty()) params("extend", extend)
+                val body = if (source.type == 3) {
+                    val spider = jarLoader.getSpider(source, globalJar())
+                    if (page == null) spider.searchContent(wd, false).orEmpty()
+                    else spider.searchContent(wd, false, page.toString()).orEmpty()
+                } else {
+                    Http.get(api(source), siteClient) {
+                        headers(source.header.orEmpty())
+                        params("ac", "detail")
+                        params("wd", wd)
+                        if (page != null) params("pg", page.toString())
+                        if (source.type == 4) params("quick", "false")
+                        val extend = SourceJsonParser.extendParam(source)
+                        if (extend.isNotEmpty()) params("extend", extend)
+                    }
                 }
                 val parsed = SourceJsonParser.parseList(gson, body)
                 parsed?.let { SourceJsonParser.normalizeUrls(it, source.key) }
@@ -153,12 +179,16 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
         try {
             val t0 = System.currentTimeMillis()
             AppLog.i("desktop detail req " + source.key + " ids=" + id)
-            val body = Http.get(api(source), siteClient) {
-                headers(source.header.orEmpty())
-                params("ac", "detail")
-                params("ids", id)
-                val extend = SourceJsonParser.extendParam(source)
-                if (extend.isNotEmpty()) params("extend", extend)
+            val body = if (source.type == 3) {
+                jarLoader.getSpider(source, globalJar()).detailContent(listOf(id)).orEmpty()
+            } else {
+                Http.get(api(source), siteClient) {
+                    headers(source.header.orEmpty())
+                    params("ac", "detail")
+                    params("ids", id)
+                    val extend = SourceJsonParser.extendParam(source)
+                    if (extend.isNotEmpty()) params("extend", extend)
+                }
             }
             AppLog.i("desktop detail resp " + source.key + " " + (System.currentTimeMillis() - t0) + "ms len=" + body.length)
             AppLog.i("desktop detail body: " + body.take(500))
@@ -202,7 +232,12 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         if (episodeUrl.isBlank()) return@withContext Outcome.Err("播放地址为空")
         try {
-            if (source.type == 4) {
+            if (source.type == 3) {
+                val body = jarLoader.getSpider(source, globalJar())
+                    .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
+                    .orEmpty()
+                normalizePlayResult(source, body, playFlag)
+            } else if (source.type == 4) {
                 val extend = SourceJsonParser.extendParam(source)
                 val body = Http.get(api(source), siteClient) {
                     headers(source.header.orEmpty())
@@ -263,12 +298,10 @@ class DesktopSourceClient(private val gson: Gson = Gson()) {
                 return Outcome.Err("该源走 proxy 播放，桌面端暂不支持")
             }
         }
-        if (parse == 1) {
-            return Outcome.Err("该集需要网页嗅探播放（" + url.take(80) + "…）")
-        }
-        if (parse < 0 && DefaultConfig.isVideoFormat(url)) parse = 0
+        // 部分 jar 对直链也标 parse=1；地址本身是视频格式时直接播（等价于嗅探到同一条地址）
+        if (DefaultConfig.isVideoFormat(url)) parse = 0
         if (parse != 0) {
-            return Outcome.Err("该集需要嗅探解析（parse=" + parse + "）")
+            return Outcome.Err("该集需要网页嗅探解析（parse=" + parse + "）")
         }
         val isHls = url.contains(".m3u8", ignoreCase = true)
         return Outcome.Ok(PlayResult(url, mergedHeaders(source, headers), isHls))

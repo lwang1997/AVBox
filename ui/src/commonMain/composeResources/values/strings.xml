@@ -311,6 +311,8 @@
     <string name="following_tmdb_status_planned">待开播</string>
     <string name="following_tmdb_status_production">制作中</string>
     <string name="following_delete_selected_message">确定删除选中的 %1$d 部追剧吗？</string>
+    <string name="following_clear">清空追剧</string>
+    <string name="following_clear_message">确定清空全部追剧记录吗？</string>
     <string name="following_rebind_site">更换播放站点</string>
     <string name="following_rebind_title">更换「%1$s」的播放站点</string>
     <string name="following_rebind_current">当前</string>

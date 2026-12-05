@@ -16,7 +16,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material3.CircularProgressIndicator
+import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -94,7 +94,7 @@ fun DesktopFolderPage(
                 modifier = Modifier.weight(1f),
             )
             if (state.loading && state.videos.isEmpty()) {
-                CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                PlatformLoadingIndicator(Modifier.size(22.dp))
             }
         }
 
@@ -123,7 +123,7 @@ fun DesktopFolderPage(
                 }
                 state.videos.isEmpty() && state.loading -> {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
+                        PlatformLoadingIndicator(Modifier.size(56.dp))
                     }
                 }
                 state.videos.isEmpty() -> {
@@ -150,7 +150,7 @@ fun DesktopFolderPage(
                         if (state.loadingMore) {
                             item(span = { androidx.compose.foundation.lazy.grid.GridItemSpan(maxLineSpan) }) {
                                 Box(Modifier.fillMaxWidth().padding(16.dp), contentAlignment = Alignment.Center) {
-                                    CircularProgressIndicator(Modifier.size(24.dp), strokeWidth = 2.dp)
+                                    PlatformLoadingIndicator(Modifier.size(28.dp))
                                 }
                             }
                         }

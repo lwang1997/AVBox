@@ -17,6 +17,12 @@ internal fun resolveHomeLayoutVertical(stored: String?, smallestWidthDp: Int): B
     else -> smallestWidthDp >= TABLET_MIN_WIDTH_DP
 }
 
+/**
+ * 平台默认首页版式：桌面端直接沿用手机端沉浸式首页（hero + 透明顶栏），
+ * 平板/手机仍按最小宽度走原有规则。用户手动选择过版式时 KV 值优先。
+ */
+internal expect fun platformHomePrefersImmersive(): Boolean
+
 object HomeSettings {
 
     enum class HomeLayout { Horizontal, Vertical }
@@ -24,7 +30,11 @@ object HomeSettings {
     private const val KEY_LAYOUT = "home_layout"
 
     private val defaultLayout: HomeLayout =
-        if (resolveHomeLayoutVertical(null, smallestWidthDp())) HomeLayout.Vertical else HomeLayout.Horizontal
+        if (platformHomePrefersImmersive() || !resolveHomeLayoutVertical(null, smallestWidthDp())) {
+            HomeLayout.Horizontal
+        } else {
+            HomeLayout.Vertical
+        }
 
     var layout: HomeLayout
         get() = when (KV.get(KEY_LAYOUT, "")) {

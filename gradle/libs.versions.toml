@@ -57,8 +57,12 @@ coil = "3.6.3"
 materialKolor = "5.0.1"
 shapes = "1.2.1"
 capsule = "2.1.3"
+# 桌面端玻璃：官方 KMP backdrop（本地 fork 只做 Android；JVM 走官方 desktop 变体保证观感一致）
+backdrop = "2.0.2"
 composeMultiplatform = "1.13.0"
 json = "20240303"
+# 桌面端 type=3 动态 jar：ARM 安卓 dex 无法直接在 JVM 运行，先用 dex2jar 转成 class
+dex2jar = "2.4.28"
 
 [libraries]
 nanohttpd = { group = "org.nanohttpd", name = "nanohttpd", version.ref = "nanohttpd" }
@@ -84,6 +88,7 @@ kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-
 kotlinx-coroutines-core = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-core", version.ref = "kotlinxCoroutines" }
 kotlinx-coroutines-swing = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-swing", version.ref = "kotlinxCoroutines" }
 json = { group = "org.json", name = "json", version.ref = "json" }
+dex2jar-translator = { group = "de.femtopedia.dex2jar", name = "dex-translator", version.ref = "dex2jar" }
 gson = { group = "com.google.code.gson", name = "gson", version.ref = "gson" }
 autosize = { group = "me.jessyan", name = "autosize", version.ref = "autosize" }
 xstream = { group = "com.thoughtworks.xstream", name = "xstream", version.ref = "xstream" }
@@ -133,6 +138,7 @@ coil-compose = { group = "io.coil-kt.coil3", name = "coil-compose", version.ref 
 coil-network-okhttp = { group = "io.coil-kt.coil3", name = "coil-network-okhttp", version.ref = "coil" }
 materialkolor = { group = "com.materialkolor", name = "material-kolor", version.ref = "materialKolor" }
 kyant-shapes = { group = "io.github.kyant0", name = "shapes", version.ref = "shapes" }
+kyant-backdrop = { group = "io.github.kyant0", name = "backdrop", version.ref = "backdrop" }
 capsule = { group = "io.github.kyant0", name = "capsule", version.ref = "capsule" }
 
 [plugins]

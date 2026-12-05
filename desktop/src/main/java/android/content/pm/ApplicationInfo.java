@@ -1,0 +1,16 @@
+package android.content.pm;
+
+public class ApplicationInfo {
+    public String packageName = "com.github.avbox.desktop";
+    public int targetSdkVersion = 34;
+    public int labelRes = 0;
+    public int flags = 0;
+    public CharSequence nonLocalizedLabel = null;
+
+    public ApplicationInfo() {
+    }
+
+    public ApplicationInfo(String packageName) {
+        this.packageName = packageName;
+    }
+}

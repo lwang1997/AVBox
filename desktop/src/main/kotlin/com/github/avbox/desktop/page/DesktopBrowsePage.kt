@@ -4,29 +4,37 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
+import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 
 
@@ -39,17 +47,32 @@ import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.CurrentSubscription
+import com.github.avbox.osc.data.EpisodeTotals
+import com.github.avbox.osc.data.PlaybackProgress
+import com.github.avbox.osc.net.SearchSettings
+import com.github.avbox.osc.util.ApiLineSignal
 import com.github.avbox.osc.util.HistoryHelper
+import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.KVKeys
+import com.github.avbox.osc.util.SearchSettingsState
+import com.github.avbox.osc.util.SearchVariants
+import com.github.avbox.osc.ui.components.AppTopBarScaffold
+import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.page.HomeGridActions
 import com.github.avbox.osc.ui.page.HomeGridLayout
 import com.github.avbox.osc.ui.page.HomeGridState
 import com.github.avbox.osc.ui.page.HomeScreen
 import com.github.avbox.osc.ui.page.HomeScreenActions
 import com.github.avbox.osc.ui.page.HomeScreenState
+import com.github.avbox.osc.ui.page.HomeSubscribeOption
 import com.github.avbox.osc.ui.page.Partition
 import com.github.avbox.osc.ui.page.PartitionState
+import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.common_back
+import com.github.avbox.ui.resources.ic_arrow_left
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.stringResource
 
 /**
  * 桌面端「首页」：与手机端同一个 `:ui` [HomeScreen]（hero 轮播 + 分类 + 分区横滑，
@@ -62,16 +85,53 @@ fun DesktopBrowsePage(
     contentPadding: PaddingValues = PaddingValues(0.dp),
     /** 播放页开关：供 MainShell 收起底部导航（否则导航浮层会压住播放控制条）。 */
     onPlayerOpenChange: (Boolean) -> Unit = {},
+    /** 二级页面（详情/分区）开关：进入后隐藏左侧 tab 栏，让内容铺满窗口。 */
+    onSecondaryOpenChange: (Boolean) -> Unit = {},
+    /** 详情页开关：与原版一致，详情内容从窗口顶部开始（背幕铺到标题栏下）。 */
+    onDetailOpenChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val controller = remember(repo, client) { DesktopBrowseController(repo, client, scope) }
+    val searchController = remember(client, controller) {
+        DesktopSearchController(
+            client = client,
+            scope = scope,
+            sourcesProvider = { controller.sources },
+            pickedProvider = { controller.searchPickedKeys },
+        )
+    }
+    // 继续观看卡片的角标：播放进度是共享 StateFlow；集数快照不是流，随列表变化重取
+    val playedPercents by PlaybackProgress.percents.collectAsState()
+    val episodeTotals = remember(controller.continueWatching) { EpisodeTotals.snapshot() }
     var detailTarget by remember { mutableStateOf<DetailTarget?>(null) }
     var playerTarget by remember { mutableStateOf<PlayerLaunch?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
+    var searchPartitionTarget by remember { mutableStateOf<SearchPartitionTarget?>(null) }
     var configOpen by remember { mutableStateOf(false) }
     var partitionTarget by remember { mutableStateOf<MovieSort.SortData?>(null) }
 
     LaunchedEffect(playerTarget != null) { onPlayerOpenChange(playerTarget != null) }
+    val secondaryOpen = detailTarget != null || partitionTarget != null || searchOpen
+    LaunchedEffect(secondaryOpen) { onSecondaryOpenChange(secondaryOpen) }
+    LaunchedEffect(detailTarget != null) { onDetailOpenChange(detailTarget != null) }
+    DisposableEffect(Unit) {
+        onDispose {
+            onSecondaryOpenChange(false)
+            onDetailOpenChange(false)
+        }
+    }
+
+    // 配置管理页换源/删源后通过 ApiLineSignal 通知这里重新装载（各 tab 常驻分页，不会自动重建）。
+    LaunchedEffect(repo, client) {
+        var first = true
+        ApiLineSignal.version.collect {
+            if (first) {
+                first = false
+            } else {
+                controller.reloadConfig()
+            }
+        }
+    }
 
     LaunchedEffect(repo, client) {
         if (!repo.loaded) repo.load(useCache = true)
@@ -130,11 +190,37 @@ fun DesktopBrowsePage(
         return
     }
 
+    val searchPartition = searchPartitionTarget
+    if (searchPartition != null) {
+        DesktopSearchPartitionPage(
+            videos = searchPartition.videos,
+            title = searchPartition.title,
+            contentPadding = contentPadding,
+            onBack = { searchPartitionTarget = null },
+            onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name, video.pic) },
+        )
+        return
+    }
+
+    if (searchOpen) {
+        DesktopSearchPage(
+            controller = searchController,
+            contentPadding = contentPadding,
+            onBack = { searchOpen = false },
+            onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name, video.pic) },
+            onOpenPartition = { videos, name ->
+                searchPartitionTarget = SearchPartitionTarget(videos, name)
+            },
+        )
+        return
+    }
+
     val partition = partitionTarget
     if (partition != null) {
         PartitionPage(
             controller = controller,
             sort = partition,
+            contentPadding = contentPadding,
             onBack = { partitionTarget = null },
             onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name, video.pic) },
         )
@@ -153,6 +239,12 @@ fun DesktopBrowsePage(
             activeSortId = controller.activeSortId,
             sortLoadFailed = controller.sortLoadFailed,
             continueWatching = controller.continueWatching,
+            playedPercents = playedPercents,
+            episodeTotals = episodeTotals,
+            subscribeItems = controller.subscribeOptions,
+            activeSubscribeIndex = controller.activeSubscribeIndex,
+            searchSources = controller.searchableSources,
+            searchPickedKeys = controller.searchPickedKeys,
         ),
         actions = HomeScreenActions(
             onRefresh = { controller.refresh() },
@@ -162,8 +254,15 @@ fun DesktopBrowsePage(
             onLoadMorePartition = controller::loadMore,
             onRetryPartition = controller::retryPartition,
             onSwitchSource = controller::selectSource,
+            onSwitchSubscribe = { controller.switchSubscribe(it) },
+            onApplySearchSources = controller::applySearchSources,
             onOpenSearch = { searchOpen = true },
-            onSearchSimilar = { controller.search(it) },
+            onSearchSimilar = { keyword ->
+                // 「搜索相似」直接进独立搜索页，而不是旧的分区网格
+                detailTarget = null
+                searchOpen = true
+                searchController.search(keyword)
+            },
             onOpenConfigManage = { configOpen = true },
             onOpenPartition = { sort ->
                 controller.selectSort(sort.id.orEmpty())
@@ -177,16 +276,6 @@ fun DesktopBrowsePage(
         ),
         contentPadding = contentPadding,
     )
-
-    if (searchOpen) {
-        SearchDialog(
-            onDismiss = { searchOpen = false },
-            onSearch = { keyword ->
-                searchOpen = false
-                controller.search(keyword)
-            },
-        )
-    }
 
     if (configOpen) {
         ConfigUrlDialog(
@@ -209,6 +298,12 @@ internal data class DetailTarget(
     val pic: String? = null,
 )
 
+/** 搜索结果某个来源的「全部」页参数（标题 + 该来源的命中列表）。 */
+internal data class SearchPartitionTarget(
+    val videos: List<Movie.Video>,
+    val title: String,
+)
+
 /** 详情页点剧集后启动内置播放的参数（url/标题/整季剧集列表/当前集下标/站点上下文）。 */
 internal data class PlayerLaunch(
     val url: String,
@@ -220,57 +315,45 @@ internal data class PlayerLaunch(
     val playFlag: String?,
 )
 
-/** 单源搜索对话框（桌面没有独立搜索页，就地弹窗）。 */
-@Composable
-private fun SearchDialog(onDismiss: () -> Unit, onSearch: (String) -> Unit) {
-    var keyword by remember { mutableStateOf("") }
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("搜索当前站点") },
-        text = {
-            OutlinedTextField(
-                value = keyword,
-                onValueChange = { keyword = it },
-                modifier = Modifier.fillMaxWidth(),
-                singleLine = true,
-                label = { Text("关键词") },
-            )
-        },
-        confirmButton = {
-            Button(onClick = { onSearch(keyword.trim()) }, enabled = keyword.isNotBlank()) {
-                Text("搜索")
-            }
-        },
-        dismissButton = { TextButton(onClick = onDismiss) { Text("取消") } },
-    )
-}
-
 /** 分区全量页：顶部返回 + 网格（筛选/翻页与首页同一套控制器逻辑）。 */
 @Composable
 private fun PartitionPage(
     controller: DesktopBrowseController,
     sort: MovieSort.SortData,
+    contentPadding: PaddingValues,
     onBack: () -> Unit,
     onCardClick: (Movie.Video) -> Unit,
 ) {
-    LaunchedEffect(sort.id) { controller.selectSort(sort.id.orEmpty()) }
+    val navStart = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
+    val navBottom = contentPadding.calculateBottomPadding()
     val pullState = rememberPullToRefreshState()
-    Column(modifier = Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            OutlinedButton(onClick = onBack) { Text("← 返回") }
+    val p = controller.partitions.firstOrNull { it.sort.id == sort.id }
+
+    AppTopBarScaffold(
+        topBarStartInset = navStart,
+        titleContent = {
             Text(
-                sort.name ?: "",
-                style = MaterialTheme.typography.titleMedium,
+                text = sort.name.orEmpty(),
+                style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
             )
-        }
-        val p = controller.partitions.firstOrNull { it.sort.id == sort.id }
+        },
+        navigationIcon = {
+            TopBarActionBox(
+                iconRes = Res.drawable.ic_arrow_left,
+                contentDescription = stringResource(Res.string.common_back),
+                onClick = onBack,
+            )
+        },
+    ) { topPad, _ ->
         if (p == null) {
-            Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(strokeWidth = 2.dp)
+            Box(
+                modifier = Modifier.fillMaxSize().padding(bottom = navBottom),
+                contentAlignment = Alignment.Center,
+            ) {
+                PlatformLoadingIndicator(Modifier.size(48.dp))
             }
         } else {
             HomeGridLayout(
@@ -292,8 +375,8 @@ private fun PartitionPage(
                     onRetryPartition = { controller.retryPartition(it) },
                     onLoadMore = { controller.loadMore(it) },
                 ),
-                topPadding = 0.dp,
-                contentPadding = PaddingValues(0.dp),
+                topPadding = topPad,
+                contentPadding = PaddingValues(start = navStart, bottom = navBottom),
                 pullState = pullState,
                 onCardClick = onCardClick,
                 onCardLongClick = {},
@@ -399,6 +482,46 @@ class DesktopBrowseController(
 
     val apiUrl: String get() = repo.apiUrl
 
+    // --- 搜索站点 / 订阅源（首页 ⋯ 与订阅抽屉共用） ---------------------
+
+    val searchableSources: List<SourceBean>
+        get() = sources.filter { it.isSearchable() }
+
+    /** 与手机端同一口径：没选过=全选；选空=不搜任何站点。 */
+    val searchPickedKeys: Set<String>
+        get() {
+            val keys = searchableSources.mapNotNull { it.key }.toSet()
+            val stored = SearchSettingsState.currentSelection()
+            return when {
+                stored == null -> keys
+                stored.isEmpty() -> emptySet()
+                else -> stored.filter { it in keys }.toSet().ifEmpty { keys }
+            }
+        }
+
+    fun applySearchSources(next: Set<String>) {
+        SearchSettingsState.putSourcesForSearch(next, searchableSources.mapNotNull { it.key }.toSet())
+    }
+
+    /** 订阅源抽屉：KV `subscribe_list`，与配置管理页同一存盘格式（名字\t地址）。 */
+    val subscribeOptions: List<HomeSubscribeOption>
+        get() = KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>()).map { raw ->
+            val index = raw.indexOf('\t')
+            if (index < 0) {
+                HomeSubscribeOption(raw, raw)
+            } else {
+                HomeSubscribeOption(raw.substring(0, index), raw.substring(index + 1))
+            }
+        }
+
+    val activeSubscribeIndex: Int
+        get() = subscribeOptions.indexOfFirst { it.url == repo.apiUrl }
+
+    fun switchSubscribe(option: HomeSubscribeOption) {
+        if (option.url.isEmpty() || option.url == repo.apiUrl) return
+        switchConfig(option.url)
+    }
+
     fun clearError() {
         error = null
     }
@@ -425,6 +548,36 @@ class DesktopBrowseController(
                     refresh()
                 },
                 onFailure = { error = "配置加载失败：" + it.message },
+            )
+        }
+    }
+
+    /** 配置管理页改动订阅后重载：走磁盘缓存拿新站点，再回到首页首源。 */
+    fun reloadConfig() {
+        scope.launch {
+            pageLoading = true
+            error = null
+            val result = repo.load(useCache = true)
+            result.fold(
+                onSuccess = { loaded ->
+                    sources = loaded
+                    source = repo.homeSource()
+                    sorts = emptyList()
+                    partitions = emptyList()
+                    activeSortId = null
+                    sortLoadFailed = false
+                    loadingKeys.clear()
+                    recState = PartitionState.Idle
+                    recVideos = emptyList()
+                    recSortId = null
+                    if (source == null) pageLoading = false else refresh()
+                },
+                onFailure = {
+                    sources = emptyList()
+                    source = null
+                    pageLoading = false
+                    error = "配置加载失败：" + it.message
+                },
             )
         }
     }
@@ -551,10 +704,10 @@ class DesktopBrowseController(
     private fun loadPartition(partition: Partition, page: Int, replace: Boolean) {
         val current = source ?: return
         val key = (current.key ?: "") + "#" + partition.sort.id
-        if (replace && page == Partition.FIRST_PAGE) {
+        // 只有整页替换（首屏/筛选/重试）才切到 Loading 并清空列表；
+        // 追加下一页必须保持 Ready + 已有 videos，否则网格会先变骨架、滚动位置被顶回第一页
+        if (replace) {
             update(partition) { it.copy(state = PartitionState.Loading, videos = emptyList(), nextPage = page, maxPage = 0) }
-        } else {
-            update(partition) { it.copy(state = PartitionState.Loading) }
         }
         if (!loadingKeys.add(key)) return
         scope.launch {
@@ -604,37 +757,6 @@ class DesktopBrowseController(
 
     private fun update(partition: Partition, transform: (Partition) -> Partition) {
         partitions = partitions.map { if (it.sort === partition.sort) transform(it) else it }
-    }
-
-    // --- 搜索 ---------------------------------------------------------
-
-    /** 单源搜索，结果直接覆盖到「搜索」伪分类上，复用同一个网格。 */
-    fun search(keyword: String) {
-        val current = source ?: return
-        if (keyword.isEmpty()) return
-        scope.launch {
-            sortLoading = true
-            error = null
-            when (val outcome = client.search(current, keyword)) {
-                is Outcome.Ok -> {
-                    val videos = outcome.value?.movie?.videoList.orEmpty()
-                    val pseudo = MovieSort.SortData("\u0000search", "搜索：" + keyword)
-                    sorts = listOf(pseudo) + sorts.filter { it.id != "\u0000search" }
-                    partitions = listOf(
-                        Partition(
-                            pseudo,
-                            if (videos.isEmpty()) PartitionState.Empty else PartitionState.Ready,
-                            videos,
-                            Partition.FIRST_PAGE + 1,
-                            1,
-                        ),
-                    ) + partitions.filter { it.sort.id != "\u0000search" }
-                    activeSortId = pseudo.id
-                }
-                is Outcome.Err -> error = current.key + "：" + outcome.message
-            }
-            sortLoading = false
-        }
     }
 }
 

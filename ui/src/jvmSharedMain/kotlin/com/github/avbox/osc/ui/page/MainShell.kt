@@ -164,6 +164,9 @@ fun MainShell(
     }
     val navReserve = NavMetrics.reserveDp(liquidGlassEnabled, navAxis).dp
     val pageContentPadding: PaddingValues = when {
+        // 与原版桌面一致：二级路由（详情/分区/设置子页）与播放页不渲染导航，也不保留导航占位
+        navHidden -> PaddingValues(0.dp)
+
         railMode -> PaddingValues(
             start = navReserve + navBarsPadding.calculateStartPadding(layoutDirection),
             bottom = navBarsPadding.calculateBottomPadding(),
