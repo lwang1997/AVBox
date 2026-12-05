@@ -114,6 +114,7 @@
     <string name="search_suggest">搜尋建議</string>
     <string name="search_hot_empty">暫無熱搜資料</string>
     <string name="search_no_exact_result">未找到與「%1$s」完全一致的結果</string>
+    <string name="search_stop">停止</string>
     <string name="search_no_result">「%1$s」暫無搜尋結果</string>
     <string name="search_variant_hint">已按《%1$s》擴展</string>
 

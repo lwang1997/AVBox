@@ -25,6 +25,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
+import com.github.avbox.osc.ui.platform.LocalDetailTopBarInset
 import java.awt.Frame
 import java.awt.Toolkit
 import java.awt.event.ComponentAdapter
@@ -94,8 +96,13 @@ fun FrameWindowScope.DesktopWindowFrame(
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Box(Modifier.fillMaxSize()) {
-            Box(Modifier.fillMaxSize().padding(top = contentTopInset)) {
-                content()
+            CompositionLocalProvider(
+                // 沉浸标题栏时窗口按钮压在内容上：详情页顶部动作条让开这一条，避免与 ×/最大化重叠
+                LocalDetailTopBarInset provides if (immersiveTitleBar) TitleBarHeight else 0.dp,
+            ) {
+                Box(Modifier.fillMaxSize().padding(top = contentTopInset)) {
+                    content()
+                }
             }
             DesktopTitleBar(
                 maximized = maximized,

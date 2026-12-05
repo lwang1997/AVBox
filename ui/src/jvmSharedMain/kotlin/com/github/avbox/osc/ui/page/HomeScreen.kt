@@ -97,6 +97,7 @@ import com.github.avbox.osc.ui.components.heroSpotlightHeight
 import com.github.avbox.osc.ui.components.homeHeroBackdropSupported
 import com.github.avbox.osc.ui.components.rememberVodCardMenuState
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
+import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import com.github.avbox.osc.ui.platform.platformHomeTopBarLogoVisible
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.osc.ui.platform.screenHeightDp
@@ -774,22 +775,27 @@ private fun PartitionSection(
                 }
             }
 
-            PartitionState.Ready -> LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                itemsIndexed(videos) { _, video ->
-                    VodCard(
-                        video = video,
-                        onClick = { onCardClick(video) },
-                        onLongClick = { onCardLongClick(video) },
-                        modifier = Modifier.width(cardWidth),
-                        style = VodCardStyle.Stacked,
-                        aspectRatio = videos.firstOrNull()?.style.cardAspectRatio() ?: (2f / 3f),
-                    )
-                }
-                item(key = "more_$title") {
-                    LaunchedEffect(videos.size) { onLoadMore() }
+            PartitionState.Ready -> {
+                val rowState = rememberLazyListState()
+                LazyRow(
+                    state = rowState,
+                    modifier = Modifier.horizontalDragScroll(rowState),
+                    contentPadding = PaddingValues(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    itemsIndexed(videos) { _, video ->
+                        VodCard(
+                            video = video,
+                            onClick = { onCardClick(video) },
+                            onLongClick = { onCardLongClick(video) },
+                            modifier = Modifier.width(cardWidth),
+                            style = VodCardStyle.Stacked,
+                            aspectRatio = videos.firstOrNull()?.style.cardAspectRatio() ?: (2f / 3f),
+                        )
+                    }
+                    item(key = "more_$title") {
+                        LaunchedEffect(videos.size) { onLoadMore() }
+                    }
                 }
             }
         }
@@ -811,7 +817,10 @@ private fun HomeCategoryChips(
             color = MaterialTheme.colorScheme.onSurface,
             modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
         )
+        val chipState = rememberLazyListState()
         LazyRow(
+            state = chipState,
+            modifier = Modifier.horizontalDragScroll(chipState),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {

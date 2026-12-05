@@ -94,6 +94,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.platform.LocalDetailTopBarInset
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 import com.github.avbox.osc.ui.platform.screenWidthDp
@@ -426,7 +427,12 @@ private fun DetailHeroTopActions(
         modifier = Modifier
             .fillMaxWidth()
             .windowInsetsPadding(statusBarInsetsIgnoringVisibility())
-            .padding(horizontal = 16.dp, vertical = 6.dp),
+            .padding(
+                start = 16.dp,
+                end = 16.dp,
+                top = 6.dp + LocalDetailTopBarInset.current,
+                bottom = 6.dp,
+            ),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         TopBarActionBox(

@@ -114,6 +114,7 @@
     <string name="search_suggest">Suggestions</string>
     <string name="search_hot_empty">No trending data</string>
     <string name="search_no_exact_result">No exact match for “%1$s”</string>
+    <string name="search_stop">Stop</string>
     <string name="search_no_result">No results for “%1$s”</string>
     <string name="search_variant_hint">Expanded as “%1$s”</string>
 

@@ -73,6 +73,7 @@
     <string name="search_result_layout">搜尋結果顯示方式</string>
     <string name="search_result_layout_horizontal">卡片檢視</string>
     <string name="search_result_layout_vertical">清單檢視</string>
+    <string name="search_stop">停止</string>
     <string name="settings_history_limit">歷史記錄上限</string>
     <string name="settings_history_limit_subtitle">最多保留多少項記錄</string>
     <string name="settings_history_limit_value">%1$d 項</string>

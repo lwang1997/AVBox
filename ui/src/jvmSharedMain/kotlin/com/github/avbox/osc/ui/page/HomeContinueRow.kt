@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -33,6 +34,7 @@ import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.ui.components.VodPoster
+import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import kotlin.math.roundToInt
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -75,7 +77,10 @@ fun HomeContinueRow(
                 trailingArrow = true,
             )
         }
+        val rowState = rememberLazyListState()
         LazyRow(
+            state = rowState,
+            modifier = Modifier.horizontalDragScroll(rowState),
             contentPadding = PaddingValues(horizontal = horizontalInset),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {

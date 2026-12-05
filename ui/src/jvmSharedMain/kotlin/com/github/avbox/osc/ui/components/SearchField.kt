@@ -26,6 +26,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalFocusManager
@@ -46,6 +48,8 @@ fun SearchField(
     modifier: Modifier = Modifier,
     hint: String = stringResource(Res.string.search_field_hint),
     trailing: (@Composable () -> Unit)? = null,
+    /** 桌面端打开搜索页时自动聚焦输入框；默认 null 不影响手机端。 */
+    focusRequester: FocusRequester? = null,
 ) {
     val focusManager = LocalFocusManager.current
     var fieldFocused by remember { mutableStateOf(false) }
@@ -78,6 +82,7 @@ fun SearchField(
                 onValueChange = onQueryChange,
                 modifier = Modifier
                     .weight(1f)
+                    .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
                     .onFocusChanged { fieldFocused = it.isFocused },
                 singleLine = true,
                 textStyle = MaterialTheme.typography.bodyMedium.copy(

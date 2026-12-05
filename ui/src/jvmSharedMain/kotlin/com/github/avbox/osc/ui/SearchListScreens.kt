@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -37,6 +38,7 @@ import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardStyle
 import com.github.avbox.osc.ui.components.cardAspectRatio
 import com.github.avbox.osc.ui.components.clearFocusOnDrag
+import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import com.github.avbox.osc.ui.theme.filterChipColors
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -74,8 +76,12 @@ public fun SearchListResults(
                         )
                     }
                     if (done.size > 1) {
+                        val chipState = rememberLazyListState()
                         LazyRow(
-                            modifier = Modifier.padding(top = if (running) 0.dp else 12.dp),
+                            state = chipState,
+                            modifier = Modifier
+                                .padding(top = if (running) 0.dp else 12.dp)
+                                .horizontalDragScroll(chipState),
                             contentPadding = PaddingValues(horizontal = 16.dp),
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
@@ -108,6 +114,7 @@ public fun SearchListResults(
         }
         itemsIndexed(shown, key = { _, r -> r.sourceKey }) { index, result ->
             Column(modifier = Modifier.padding(top = if (index == 0) 12.dp else 24.dp)) {
+                val rowState = rememberLazyListState()
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -144,6 +151,8 @@ public fun SearchListResults(
                     }
                 }
                 LazyRow(
+                    state = rowState,
+                    modifier = Modifier.horizontalDragScroll(rowState),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {

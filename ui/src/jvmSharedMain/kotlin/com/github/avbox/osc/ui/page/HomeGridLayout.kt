@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
@@ -67,6 +68,7 @@ import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardStyle
 import com.github.avbox.osc.ui.components.cardAspectRatio
 import com.github.avbox.osc.ui.components.cardLayout
+import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import kotlinx.coroutines.flow.first
 import com.github.avbox.osc.ui.theme.ContinuousCapsule
 import com.github.avbox.ui.resources.*
@@ -472,8 +474,12 @@ private fun HomeFilterChipsRow(sort: MovieSort.SortData, onPick: (Map<String, St
                 }
             }
         } else {
+            val chipState = rememberLazyListState()
             LazyRow(
-                modifier = Modifier.fillMaxWidth(),
+                state = chipState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalDragScroll(chipState),
                 horizontalArrangement = Arrangement.spacedBy(HomeFilterChipSpacing),
                 verticalAlignment = Alignment.CenterVertically,
             ) {

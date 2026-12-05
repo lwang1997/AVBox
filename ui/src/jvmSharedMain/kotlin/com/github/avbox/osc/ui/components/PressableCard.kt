@@ -19,6 +19,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
+import com.github.avbox.osc.ui.platform.onSecondaryClick
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -50,7 +51,9 @@ fun PressableCard(
                 enabled = enabled,
                 onLongClick = onLongClick,
                 onClick = onClick,
-            ),
+            )
+            // 桌面端：右键等同长按（弹出收藏/搜索相似菜单）。手机端没有副键，行为不变。
+            .onSecondaryClick { onLongClick?.invoke() },
         content = content,
     )
 }

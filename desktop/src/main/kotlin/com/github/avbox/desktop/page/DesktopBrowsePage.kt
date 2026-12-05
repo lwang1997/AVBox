@@ -72,6 +72,8 @@ import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.ic_arrow_left
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -480,6 +482,9 @@ class DesktopBrowseController(
 
     private var loadingKeys: MutableSet<String> = mutableSetOf()
 
+    /** 分区首屏并发闸门（与手机端 HomeViewModel.loadSemaphore 同值），防止一次打爆源站。 */
+    private val partitionSemaphore = Semaphore(2)
+
     val apiUrl: String get() = repo.apiUrl
 
     // --- 搜索站点 / 订阅源（首页 ⋯ 与订阅抽屉共用） ---------------------
@@ -635,7 +640,9 @@ class DesktopBrowseController(
                             Partition(it, PartitionState.Idle, emptyList(), Partition.FIRST_PAGE, 0)
                         }
                         activeSortId = sorts.firstOrNull()?.id
-                        selectSort(sorts.firstOrNull()?.id.orEmpty())
+                        // 首页是「分区纵排」：所有分区同时可见，必须一起拉首屏，
+                        // 否则只有第一个分类有内容，其余分区只剩标题和「全部 >」。
+                        partitions.forEach { loadPartition(it, Partition.FIRST_PAGE, replace = true) }
                     }
                 }
                 is Outcome.Err -> {
@@ -712,12 +719,15 @@ class DesktopBrowseController(
         if (!loadingKeys.add(key)) return
         scope.launch {
             try {
-                val outcome = client.category(
-                    source = current,
-                    sortId = partition.sort.id.orEmpty(),
-                    page = page,
-                    filterSelect = HashMap(partition.sort.filterSelect),
-                )
+                // 与手机端 HomeViewModel 一致：分区首屏最多并发 2 个，避免一次打出十几个请求被源限流
+                val outcome = partitionSemaphore.withPermit {
+                    client.category(
+                        source = current,
+                        sortId = partition.sort.id.orEmpty(),
+                        page = page,
+                        filterSelect = HashMap(partition.sort.filterSelect),
+                    )
+                }
                 when (outcome) {
                     is Outcome.Ok -> {
                         val movie = outcome.value?.movie
