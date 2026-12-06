@@ -48,6 +48,8 @@ abstract class BaseActivity : AppCompatActivity(), CustomAdapt {
     protected var hostContext: Context? = null
 
     private var orientationPolicy = Int.MIN_VALUE
+    /** 手机上的基准方向：启动时检测一次（竖屏锁竖、横屏锁横），转动只能靠系统旋转键（触发重建后再检测）。 */
+    private var baseOrientationPolicy = Int.MIN_VALUE
 
     private val refreshAutoSizeRunnable = Runnable {
         if (shouldRefreshAutoSize()) {
@@ -64,6 +66,9 @@ abstract class BaseActivity : AppCompatActivity(), CustomAdapt {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 手机布局的方向锁要在建窗之前落下：否则窗口先按当前物理方向（常见是横屏）创建，
+        // 再在 onCreate 末尾请求竖屏，用户会看到「先横屏再转到竖屏」的一次翻转。
+        applyOrientationPolicy()
         try {
             if (screenRatio < 0) {
                 val dm = DisplayMetrics()
@@ -90,7 +95,6 @@ abstract class BaseActivity : AppCompatActivity(), CustomAdapt {
         observeHideStatusBar()
         CutoutUtil.adaptCutoutAboveAndroidP(this, true)
         ActivityStack.getInstance().addActivity(this)
-        applyOrientationPolicy()
         init()
     }
 
@@ -198,14 +202,23 @@ abstract class BaseActivity : AppCompatActivity(), CustomAdapt {
     }
 
     open fun orientationPolicyValue(): Int {
-        try {
+        if (baseOrientationPolicy != Int.MIN_VALUE) return baseOrientationPolicy
+        return try {
             val configuration = super.getResources().configuration
-            return if (WindowSize.shouldLockPortrait(configuration.smallestScreenWidthDp))
+            baseOrientationPolicy = if (!WindowSize.shouldLockPortrait(configuration.smallestScreenWidthDp)) {
+                // 大屏保持自适应，不锁方向
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            } else if (configuration.orientation == Configuration.ORIENTATION_LANDSCAPE) {
+                // 手机：启动时是什么方向就锁什么方向，避免"先横屏再转竖屏"
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+            } else {
                 ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
-            else ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
+            baseOrientationPolicy
         } catch (th: Throwable) {
             AppLog.e("BaseActivity", th)
-            return ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            baseOrientationPolicy = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            baseOrientationPolicy
         }
     }
 

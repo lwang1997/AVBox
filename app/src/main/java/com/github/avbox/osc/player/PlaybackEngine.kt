@@ -113,6 +113,9 @@ class PlaybackEngine(context: Context) : PlaybackHostApi, VideoCodecObserver {
 
     fun attachedPage(): PlaybackPage? = pageRef?.get()
 
+    /** 当前内核是否正在播放（不看页面是否附着，供后台播放/体检让路判断）。 */
+    fun isPlayingNow(): Boolean = !released && videoView.isPlaying
+
     fun headlessBridge(): PlaybackViewBridge = headlessView
 
     private fun createPlayerView(): PlayerKernelView {

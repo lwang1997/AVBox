@@ -342,7 +342,7 @@ object SiteHealthChecker {
         if (!foreground.get()) return false
         if (PlaybackPorts.ports?.hasAttachedPage() == true) return false
         // 后台/画中画播放时也停：不让补查抢带宽，也不动 proxy 正在用的 spider 路由
-        if (PlaybackPorts.ports?.currentVod() != null) return false
+        if (PlaybackPorts.ports?.isPlaybackActive() == true) return false
         return System.currentTimeMillis() - lastUseAt >= IDLE_QUIET_MS
     }
 

@@ -10,6 +10,9 @@ interface PlaybackDataPorts {
 
     fun hasAttachedPage(): Boolean
 
+    /** 音视频是否真的在播放（含后台播放/PiP）；playback 页已退出但保留的旧 vod 不算。 */
+    fun isPlaybackActive(): Boolean = false
+
     fun discardStartedContentOf(owners: List<String>)
 
     fun onProgressKeysCleared(keys: List<String>)

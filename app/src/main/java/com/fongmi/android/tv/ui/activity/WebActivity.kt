@@ -3,6 +3,7 @@ package com.fongmi.android.tv.ui.activity
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
+import android.content.pm.ActivityInfo
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -14,6 +15,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
+import com.github.avbox.osc.ui.WindowSize
 import com.github.avbox.osc.util.ActivityStack
 import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.AppLog
@@ -46,6 +48,14 @@ class WebActivity : AppCompatActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // 不继承 BaseActivity，这里单独补同样的方向策略：手机布局锁竖屏、大屏放开，
+        // 且必须在建窗之前设置，避免爬虫登录页先横屏再转竖屏。
+        requestedOrientation =
+            if (WindowSize.shouldLockPortrait(resources.configuration.smallestScreenWidthDp)) {
+                ActivityInfo.SCREEN_ORIENTATION_SENSOR_PORTRAIT
+            } else {
+                ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            }
         super.onCreate(savedInstanceState)
         webUrl = intent.getStringExtra(EXTRA_WEB_URL).orEmpty()
         cookieName = intent.getStringExtra(EXTRA_COOKIE_NAME).orEmpty()

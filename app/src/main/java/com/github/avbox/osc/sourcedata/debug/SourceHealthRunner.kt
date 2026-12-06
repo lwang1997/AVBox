@@ -97,7 +97,8 @@ class SourceHealthRunner {
 
     private fun isPlaybackBusy(): Boolean {
         val ports = PlaybackPorts.ports ?: return false
-        return runCatching { ports.hasAttachedPage() || ports.currentVod() != null }.getOrDefault(false)
+        // 不能看 currentVod：播放页退出后 controller 仍保留上一次的 vod，会把体检永久卡在暂停
+        return runCatching { ports.hasAttachedPage() || ports.isPlaybackActive() }.getOrDefault(false)
     }
 
     private suspend fun probe(bean: SourceBean, timeoutMs: Long): HealthProbeResult {

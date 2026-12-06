@@ -115,7 +115,10 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     private val actionViewModel = SourceViewModel()
     private val recViewModel = SourceViewModel()
     private val loaders = HashMap<String, PartitionLoader>()
-    private val loadSemaphore = Semaphore(2)
+    // HTTP 接口源可并发；spider（JS/Py/Jar）内核多为单线程，并发只会把请求排进内核队列，
+    // 外层 15s 超时从提交时开始算，排队久了就误判超时，表现为部分分类概率加载失败。
+    private val httpLoadSemaphore = Semaphore(2)
+    private val spiderLoadSemaphore = Semaphore(1)
     private var loadGeneration = 0
     private var loadingSourceKey: String? = null
     private var configReloading = false
@@ -468,8 +471,13 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
         val generation = loadGeneration
         val sourceKey = loadingSourceKey
         val loader = loaders.getOrPut(current.sort.id.orEmpty()) { PartitionLoader(sourceKey, current.sort) }
+        val gate = if (ApiConfig.get().getSource(sourceKey)?.type == 3) {
+            spiderLoadSemaphore
+        } else {
+            httpLoadSemaphore
+        }
         scope.launch {
-            loadSemaphore.withPermit {
+            gate.withPermit {
                 if (generation != loadGeneration || loader.released || loader.sourceKey != loadingSourceKey) return@withPermit
                 armWatchdog()
                 val result = suspendCancellableCoroutine<LoaderResult> { cont ->

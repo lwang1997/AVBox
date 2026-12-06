@@ -513,6 +513,7 @@ class PlaybackService : Service() {
                     override fun currentVod(): VodInfo? = peek()?.controller()?.vod()
                     override fun isLiveMode(): Boolean = peek()?.isLiveMode() == true
                     override fun hasAttachedPage(): Boolean = peek()?.attachedPage() != null
+                    override fun isPlaybackActive(): Boolean = peek()?.isPlayingNow() == true
                     override fun discardStartedContentOf(owners: List<String>) {
                         peek()?.discardStartedContentOf(owners)
                     }
