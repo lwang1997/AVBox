@@ -68,7 +68,10 @@ private fun pinnedComposeEnvironment(): Pair<CompositionLocal<*>, Any> {
     return local to envProxy
 }
 
-private val pinnedEnvironmentSingleton: Pair<CompositionLocal<*>, Any> by lazy { pinnedComposeEnvironment() }
+/** 反射失败（混淆改名 / 上游 API 变动）时退回普通资源环境，绝不让启动崩掉。 */
+private val pinnedEnvironmentSingleton: Pair<CompositionLocal<*>, Any>? by lazy {
+    runCatching { pinnedComposeEnvironment() }.getOrNull()
+}
 
 private fun qualifier(name: String, value: String): Any =
     Class.forName("org.jetbrains.compose.resources.$name")
@@ -101,18 +104,22 @@ fun AVBoxTheme(
         PlatformSystemBarsEffect(isDark = darkTheme)
     }
 
-    val (envLocal, envValue) = pinnedEnvironmentSingleton
-    @Suppress("UNCHECKED_CAST")
-    val envProvided = (envLocal as androidx.compose.runtime.ProvidableCompositionLocal<Any?>).provides(envValue)
-    CompositionLocalProvider(
-        LocalRippleConfiguration provides rememberRippleConfiguration(),
-        envProvided,
-    ) {
+    val ripple = LocalRippleConfiguration provides rememberRippleConfiguration()
+    val themedContent: @Composable () -> Unit = {
         MaterialTheme(
             colorScheme = colorScheme,
             typography = AVBoxTypography,
             content = content,
         )
+    }
+    val pinned = pinnedEnvironmentSingleton
+    if (pinned == null) {
+        CompositionLocalProvider(ripple) { themedContent() }
+    } else {
+        @Suppress("UNCHECKED_CAST")
+        val envProvided = (pinned.first as androidx.compose.runtime.ProvidableCompositionLocal<Any?>)
+            .provides(pinned.second)
+        CompositionLocalProvider(ripple, envProvided) { themedContent() }
     }
 }
 

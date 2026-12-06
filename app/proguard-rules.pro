@@ -118,6 +118,14 @@
 }
 -keep class fi.iki.elonen.** { *; }
 
+# i18n：Theme.pinnedComposeEnvironment 反射读取 Compose Resources 的环境。
+# release 混淆会把字段/构造器改名，导致启动即 NoSuchElementException（array contains no element）。
+-keep class org.jetbrains.compose.resources.ResourceEnvironmentKt { *; }
+-keep class org.jetbrains.compose.resources.ResourceEnvironment { *; }
+-keep interface org.jetbrains.compose.resources.ComposeEnvironment { *; }
+-keep class org.jetbrains.compose.resources.**Qualifier { *; }
+-keep class org.jetbrains.compose.resources.**Qualifier$Companion { *; }
+
 -keep class com.fongmi.android.tv.ui.activity.WebActivity { *; }
 -keep public class com.undcover.freedom.pyramid.** { *; }
 -dontwarn com.undcover.freedom.pyramid.**
