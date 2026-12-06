@@ -149,6 +149,8 @@ object KVKeys {
     const val ANIME4K_AUTO_MAX_WIDTH = "anime4k_auto_max_width"
     const val ANIME4K_SHARPEN = "anime4k_sharpen"
     const val ANIME4K_DEBLUR = "anime4k_deblur"
+    /** 桌面端 GPU 渲染开关（默认开；失败自动回退软件渲染）。 */
+    const val DESKTOP_GPU_RENDER = "desktop_gpu_render"
     const val TMDB_ENABLE = "tmdb_enable"
     const val TMDB_POSTER_STYLE = "tmdb_poster_style"
     const val TMDB_LOGO_ENABLED = "tmdb_logo_enabled"

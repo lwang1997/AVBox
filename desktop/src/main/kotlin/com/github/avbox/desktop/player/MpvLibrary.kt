@@ -48,6 +48,11 @@ interface MpvLibrary : Library {
         fun invoke(ctx: Pointer?)
     }
 
+    /** `mpv_opengl_init_params.get_proc_address` 回调（渲染线程上被 mpv 调用）。 */
+    fun interface GlProcAddressCallback : com.sun.jna.Callback {
+        fun getProcAddress(ctx: Pointer?, name: String?): Pointer?
+    }
+
     companion object {
         // mpv_format
         const val FORMAT_FLAG = 3
@@ -69,6 +74,9 @@ interface MpvLibrary : Library {
 
         // mpv_render_param.type
         const val RENDER_PARAM_API_TYPE = 1
+        const val RENDER_PARAM_OPENGL_INIT_PARAMS = 2
+        const val RENDER_PARAM_OPENGL_FBO = 3
+        const val RENDER_PARAM_FLIP_Y = 4
         const val RENDER_PARAM_SW_SIZE = 17
         const val RENDER_PARAM_SW_FORMAT = 18
         const val RENDER_PARAM_SW_STRIDE = 19
@@ -173,6 +181,20 @@ interface MpvLibrary : Library {
 
         /** mpv_render_context_create 的入参：API_TYPE = "sw"。 */
         fun renderParams(): Memory = paramBlock(listOf(RENDER_PARAM_API_TYPE to utf8("sw")))
+
+        /** `mpv_opengl_init_params`：get_proc_address 函数指针 + 透传 ctx。 */
+        fun glInitParams(procAddress: Pointer): Memory = Memory(16L).apply {
+            setPointer(0L, procAddress)
+            setPointer(8L, null)
+        }
+
+        /** mpv_render_context_create 的入参：API_TYPE = "opengl"。 */
+        fun renderParamsOpenGl(initParams: Memory): Memory = paramBlock(
+            listOf(
+                RENDER_PARAM_API_TYPE to utf8("opengl"),
+                RENDER_PARAM_OPENGL_INIT_PARAMS to initParams,
+            ),
+        )
 
         // ---------- 便捷属性读取 ----------
 

@@ -46,10 +46,9 @@ import com.github.avbox.osc.ui.page.HistoryTab
 import com.github.avbox.osc.ui.page.vodKey
 import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
-import com.github.avbox.osc.ui.platform.PlatformSegmentedButton
+import com.github.avbox.osc.ui.components.CapsuleSegmentedButton
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.osc.ui.platform.SegmentOption
-import com.github.avbox.osc.ui.platform.SegmentStyle
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.ui.resources.Res
@@ -73,9 +72,11 @@ import com.github.avbox.ui.resources.history_delete_title
 import com.github.avbox.ui.resources.history_title
 import com.github.avbox.ui.resources.ic_check
 import com.github.avbox.ui.resources.ic_delete
+import com.github.avbox.ui.resources.ic_download
 import com.github.avbox.ui.resources.ic_edit
 import com.github.avbox.ui.resources.ic_tab_collect
 import com.github.avbox.ui.resources.ic_tab_history
+import com.github.avbox.ui.resources.tab_download
 import com.github.avbox.ui.resources.tab_records
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
@@ -84,7 +85,7 @@ import org.jetbrains.compose.resources.stringResource
 /** 记录查询上限（Room observe + 内存排序）。 */
 private const val RECORDS_QUERY_LIMIT = 200
 
-private enum class RecordsMode { History, Collect }
+private enum class RecordsMode { History, Collect, Download }
 
 private sealed interface RecordsDialog {
     data object ClearHistory : RecordsDialog
@@ -239,6 +240,8 @@ fun DesktopRecordsPage(
             )
         },
         actions = {
+            // 下载分段由 Download 内容自己管理，顶栏不显示编辑/删除
+            if (mode != RecordsMode.Download) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -287,10 +290,11 @@ fun DesktopRecordsPage(
                     }
                 }
             }
+            }
         },
     ) { topPad, _ ->
         Column(modifier = Modifier.fillMaxSize().padding(top = topPad)) {
-            PlatformSegmentedButton(
+            CapsuleSegmentedButton(
                 options = listOf(
                     SegmentOption(
                         label = stringResource(Res.string.history_title),
@@ -302,12 +306,17 @@ fun DesktopRecordsPage(
                         value = RecordsMode.Collect,
                         iconPainter = painterResource(Res.drawable.ic_tab_collect),
                     ),
+                    SegmentOption(
+                        label = stringResource(Res.string.tab_download),
+                        value = RecordsMode.Download,
+                        iconPainter = painterResource(Res.drawable.ic_download),
+                    ),
                 ),
                 selectedValue = mode,
                 onOptionSelected = { mode = it },
-                // 与共享 RecordsPage 一致：Track 胶囊，容器色 surfaceContainer
-                style = SegmentStyle.Track,
-                containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                // 与共享 RecordsPage 一致：surfaceBright 胶囊 + 稳定形状
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                stableShape = true,
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(start = 16.dp + navStart, end = 16.dp + navEnd, top = 8.dp),
@@ -351,6 +360,12 @@ fun DesktopRecordsPage(
                         )
                     }
                 }
+
+                RecordsMode.Download -> DesktopDownloadsContent(
+                    navStart = navStart,
+                    navBottom = navBottom,
+                    modifier = Modifier.fillMaxSize(),
+                )
 
                 RecordsMode.Collect -> {
                     val items = collectItems

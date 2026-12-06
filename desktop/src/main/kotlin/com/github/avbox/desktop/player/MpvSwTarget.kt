@@ -9,7 +9,7 @@ import kotlin.math.roundToInt
  * mpv software render target（对齐上游 MpvSwTarget）：
  * 一块 `rgb0` 格式的 JNA 内存，尺寸按显示区与视频宽高比 fit（上限 1920x1080，下限 16）。
  */
-class MpvSwTarget(val width: Int, val height: Int) {
+class MpvSwTarget(override val width: Int, override val height: Int) : MpvRenderTarget {
 
     private val size: Memory = Memory(8L).apply {
         setInt(0L, width)
@@ -18,7 +18,7 @@ class MpvSwTarget(val width: Int, val height: Int) {
     private val format: Memory = MpvLibrary.utf8(MpvLibrary.SW_FORMAT)
     private val stride: Memory = Memory(8L).apply { setLong(0L, strideBytes().toLong()) }
     val buffer: Memory = Memory(width.toLong() * MpvLibrary.BYTES_PER_PIXEL * height.toLong())
-    val params: Memory = MpvLibrary.paramBlock(
+    override val params: Memory = MpvLibrary.paramBlock(
         listOf(
             MpvLibrary.RENDER_PARAM_SW_SIZE to size,
             MpvLibrary.RENDER_PARAM_SW_FORMAT to format,
@@ -29,9 +29,9 @@ class MpvSwTarget(val width: Int, val height: Int) {
 
     fun strideBytes(): Int = width * MpvLibrary.BYTES_PER_PIXEL
 
-    fun byteCount(): Int = strideBytes() * height
+    override fun byteCount(): Int = strideBytes() * height
 
-    fun readPixels(target: ByteArray) {
+    override fun readPixels(target: ByteArray) {
         val length = min(target.size, byteCount())
         buffer.read(0L, target, 0, length)
     }

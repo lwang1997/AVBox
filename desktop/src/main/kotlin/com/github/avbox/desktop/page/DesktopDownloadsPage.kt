@@ -26,87 +26,86 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.desktop.data.DesktopDownloadManager
-import com.github.avbox.osc.download.DownloadSettings
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.osc.bean.DownloadKind
 import com.github.avbox.osc.bean.DownloadStatus
 import com.github.avbox.osc.bean.DownloadTask
 import com.github.avbox.osc.bean.SourceBean
-import com.github.avbox.osc.ui.components.AppTopBarScaffold
-import com.github.avbox.osc.ui.components.TopBarActionBox
+import com.github.avbox.osc.download.DownloadSettings
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.ui.resources.Res
-import com.github.avbox.ui.resources.common_back
-import com.github.avbox.ui.resources.ic_arrow_left
-import com.github.avbox.ui.resources.tab_download
+import com.github.avbox.ui.resources.download_cancel
+import com.github.avbox.ui.resources.download_delete
+import com.github.avbox.ui.resources.download_empty
+import com.github.avbox.ui.resources.download_pause
+import com.github.avbox.ui.resources.download_play
+import com.github.avbox.ui.resources.download_resume
+import com.github.avbox.ui.resources.download_segments
+import com.github.avbox.ui.resources.download_status_canceled
+import com.github.avbox.ui.resources.download_status_completed
+import com.github.avbox.ui.resources.download_status_downloading
+import com.github.avbox.ui.resources.download_status_failed
+import com.github.avbox.ui.resources.download_status_merging
+import com.github.avbox.ui.resources.download_status_paused
+import com.github.avbox.ui.resources.download_status_queued
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 桌面端下载管理页：任务来自 [DesktopDownloadManager]（Room 持久化），
- * 支持暂停/继续/取消/删除与打开下载目录。
+ * 桌面端下载内容：任务来自 [DesktopDownloadManager]（Room 持久化）。
+ *
+ * 记录页的「下载」分段直接嵌入本内容（与手机端 RecordsPage 的 DownloadTab 对齐），
+ * 因此这里不带头栏，只负责开关与任务列表。
  */
 @Composable
-fun DesktopDownloadsPage(
-    contentPadding: PaddingValues = PaddingValues(0.dp),
-    onBack: () -> Unit,
+internal fun DesktopDownloadsContent(
+    navStart: Dp = 0.dp,
+    navBottom: Dp = 0.dp,
+    modifier: Modifier = Modifier,
 ) {
     val tasks by DesktopDownloadManager.tasks.collectAsState()
-    AppTopBarScaffold(
-        titleContent = {
-            Text(
-                text = stringResource(Res.string.tab_download),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        navigationIcon = {
-            TopBarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back), onBack)
-        },
-        actions = {
+    var autoResume by remember { mutableStateOf(DownloadSettings.autoResume) }
+
+    Column(
+        modifier
+            .fillMaxSize()
+            .padding(start = navStart, bottom = navBottom),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column(Modifier.weight(1f)) {
+                Text(
+                    text = "启动时自动续传",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = "继续上次仍在排队/下载的任务，手动暂停的保持暂停",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
             TextButton(onClick = { DesktopDownloadManager.openFolder() }) {
                 Text("打开目录")
             }
-        },
-    ) { topPad, _ ->
-        Column(
-            Modifier
-                .fillMaxSize()
-                .padding(top = topPad)
-                .padding(contentPadding),
-        ) {
-            var autoResume by remember { mutableStateOf(DownloadSettings.autoResume) }
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Column(Modifier.weight(1f)) {
-                    Text(
-                        text = "启动时自动续传",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    Text(
-                        text = "继续上次仍在排队/下载的任务，手动暂停的保持暂停",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                Switch(
-                    checked = autoResume,
-                    onCheckedChange = {
-                        autoResume = it
-                        DownloadSettings.autoResume = it
-                    },
-                )
-            }
-            Box(Modifier.weight(1f).fillMaxWidth()) {
+            Switch(
+                checked = autoResume,
+                onCheckedChange = {
+                    autoResume = it
+                    DownloadSettings.autoResume = it
+                },
+            )
+        }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
             if (tasks.isEmpty()) {
                 Text(
-                    text = "暂无下载任务",
+                    text = stringResource(Res.string.download_empty),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.align(Alignment.Center),
@@ -121,7 +120,6 @@ fun DesktopDownloadsPage(
                         DownloadRow(task)
                     }
                 }
-            }
             }
         }
     }
@@ -190,39 +188,57 @@ private fun DownloadRow(task: DownloadTask) {
                 )
                 when (task.status) {
                     DownloadStatus.DOWNLOADING, DownloadStatus.QUEUED, DownloadStatus.MERGING ->
-                        TextButton(onClick = { DesktopDownloadManager.pause(task.id) }) { Text("暂停") }
+                        TextButton(onClick = { DesktopDownloadManager.pause(task.id) }) {
+                            Text(stringResource(Res.string.download_pause))
+                        }
+
                     DownloadStatus.PAUSED, DownloadStatus.FAILED ->
-                        TextButton(onClick = { DesktopDownloadManager.resume(task.id) }) { Text("继续") }
+                        TextButton(onClick = { DesktopDownloadManager.resume(task.id) }) {
+                            Text(stringResource(Res.string.download_resume))
+                        }
+
                     else -> Unit
                 }
                 if (task.status == DownloadStatus.DOWNLOADING || task.status == DownloadStatus.QUEUED) {
-                    TextButton(onClick = { DesktopDownloadManager.cancel(task.id) }) { Text("取消") }
+                    TextButton(onClick = { DesktopDownloadManager.cancel(task.id) }) {
+                        Text(stringResource(Res.string.download_cancel))
+                    }
                 }
                 if (task.status == DownloadStatus.COMPLETED) {
-                    TextButton(onClick = { playDownloaded(task) }) { Text("播放") }
+                    TextButton(onClick = { playDownloaded(task) }) {
+                        Text(stringResource(Res.string.download_play))
+                    }
                 }
                 TextButton(onClick = { DesktopDownloadManager.openFolder(task.id) }) { Text("打开") }
-                TextButton(onClick = { DesktopDownloadManager.remove(task.id) }) { Text("删除") }
+                TextButton(onClick = { DesktopDownloadManager.remove(task.id) }) {
+                    Text(stringResource(Res.string.download_delete))
+                }
             }
         }
     }
 }
 
+@Composable
 private fun statusText(task: DownloadTask): String = when (task.status) {
-    DownloadStatus.QUEUED -> "排队中"
-    DownloadStatus.DOWNLOADING -> "下载中"
-    DownloadStatus.MERGING -> "合并中"
-    DownloadStatus.PAUSED -> "已暂停"
-    DownloadStatus.COMPLETED -> "已完成"
-    DownloadStatus.FAILED -> "失败：" + (task.error ?: "未知错误")
-    DownloadStatus.CANCELED -> "已取消"
+    DownloadStatus.QUEUED -> stringResource(Res.string.download_status_queued)
+    DownloadStatus.DOWNLOADING -> stringResource(Res.string.download_status_downloading)
+    DownloadStatus.MERGING -> stringResource(Res.string.download_status_merging)
+    DownloadStatus.PAUSED -> stringResource(Res.string.download_status_paused)
+    DownloadStatus.COMPLETED -> stringResource(Res.string.download_status_completed)
+    DownloadStatus.FAILED -> stringResource(Res.string.download_status_failed)
+    DownloadStatus.CANCELED -> stringResource(Res.string.download_status_canceled)
 }
 
+@Composable
 private fun progressText(task: DownloadTask): String {
     if (task.status == DownloadStatus.COMPLETED) return task.fileName
     val percent = task.progressPercent
     return if (task.kind == DownloadKind.HLS && task.segmentsTotal > 0) {
-        "$percent% · " + task.segmentsDone + "/" + task.segmentsTotal + " 片"
+        "$percent% · " + stringResource(
+            Res.string.download_segments,
+            task.segmentsDone,
+            task.segmentsTotal,
+        )
     } else if (task.totalBytes > 0) {
         "$percent% · " + formatBytes(task.downloadedBytes) + " / " + formatBytes(task.totalBytes)
     } else {

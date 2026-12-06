@@ -37,6 +37,7 @@ import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.ic_arrow_left
 import com.github.avbox.ui.resources.ic_settings_proxy
+import com.github.avbox.ui.resources.settings_proxy_title
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -65,7 +66,7 @@ fun DesktopProxyPage(onBack: () -> Unit) {
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = "网络代理",
+                text = stringResource(Res.string.settings_proxy_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )

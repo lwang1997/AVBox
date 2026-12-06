@@ -25,7 +25,23 @@ internal data class PlayerLaunch(
     val liveHeaders: Map<String, String> = emptyMap(),
     /** 音乐模式：启动即进入音频/歌词界面。 */
     val music: Boolean = false,
+    /** true = 在主窗口内播放；false = 单独播放窗口。 */
+    val inline: Boolean = false,
+    /** 自动切线路时已经尝试过的线路，避免在同一集上反复来回切。 */
+    val triedLineFlags: List<String> = emptyList(),
 )
+
+/** 桌面端「详情页播放」模式：新窗口 / 当前界面。 */
+internal object DesktopPlayMode {
+    private const val KEY = "desktop_detail_play_inline"
+
+    val inline: Boolean
+        get() = runCatching { com.github.avbox.osc.util.KV.get(KEY, false) }.getOrDefault(false)
+
+    fun setInline(value: Boolean) {
+        runCatching { com.github.avbox.osc.util.KV.put(KEY, value) }
+    }
+}
 
 /**
  * 独立播放窗口的会话槽。
@@ -40,7 +56,9 @@ internal object DesktopPlayerLauncher {
     val session: StateFlow<PlayerLaunch?> = _session.asStateFlow()
 
     fun open(launch: PlayerLaunch) {
-        _session.value = launch
+        // 正在换集/换源时沿用当前会话模式，避免中途把播放器从内嵌弹到新窗口
+        val inline = _session.value?.inline ?: DesktopPlayMode.inline
+        _session.value = launch.copy(inline = inline)
     }
 
     fun close() {

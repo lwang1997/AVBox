@@ -622,6 +622,8 @@ class PictureParamsState(
     val onTuningChanged: (PictureProfile) -> Unit,
     val onReset: () -> Unit,
     val onCompareChanged: (Boolean) -> Unit,
+    /** 桌面 mpv 暂不支持分屏对比时置 false，面板隐藏该入口。 */
+    val compareSupported: Boolean = true,
 )
 
 class DanmuSettingSheetState(

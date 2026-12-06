@@ -20,6 +20,21 @@ dependencies {
     implementation(compose.desktop.currentOs)
     // T8：libmpv 播放内核走 JNA 直连 client API
     implementation("net.java.dev.jna:jna:5.14.0")
+    // GPU 渲染：隐藏 GLFW 窗口 + OpenGL 3.3 core 上下文，mpv render API 走 opengl
+    //（Anime4K 等 mpv 用户着色器只有 GPU 后端可用）。原生库按当前平台选。
+    val lwjglVersion = "3.3.4"
+    val lwjglNatives = when {
+        org.gradle.internal.os.OperatingSystem.current().isWindows -> "natives-windows"
+        org.gradle.internal.os.OperatingSystem.current().isMacOsX ->
+            if (System.getProperty("os.arch") == "aarch64") "natives-macos-arm64" else "natives-macos"
+        else -> "natives-linux"
+    }
+    implementation("org.lwjgl:lwjgl:$lwjglVersion")
+    implementation("org.lwjgl:lwjgl-glfw:$lwjglVersion")
+    implementation("org.lwjgl:lwjgl-opengl:$lwjglVersion")
+    runtimeOnly("org.lwjgl:lwjgl:$lwjglVersion:$lwjglNatives")
+    runtimeOnly("org.lwjgl:lwjgl-glfw:$lwjglVersion:$lwjglNatives")
+    runtimeOnly("org.lwjgl:lwjgl-opengl:$lwjglVersion:$lwjglNatives")
     // type=3 动态 jar：classes.dex -> JVM class（宿主的 Spider 面在 src/main/java）
     implementation(libs.dex2jar.translator)
     // 动态 jar 的公共序列化依赖（:source 里是 implementation，桌面端要显式声明）
@@ -51,6 +66,25 @@ dependencies {
     ksp(libs.androidx.room.compiler)
 }
 
+// Anime4K 用户着色器与手机端共用同一份源文件：构建期拷进 desktop resources，
+// 运行时解压到数据目录后交给 mpv 的 glsl-shaders（见 Anime4kRuntime）。
+val copyAnime4kShaders = tasks.register<Copy>("copyAnime4kShaders") {
+    from(rootProject.file("app/src/main/assets/Anime4K")) {
+        include("*.glsl")
+    }
+    into(layout.buildDirectory.dir("generated/anime4k/Anime4K"))
+}
+
+sourceSets {
+    main {
+        resources.srcDir(layout.buildDirectory.dir("generated/anime4k"))
+    }
+}
+
+tasks.named("processResources") {
+    dependsOn(copyAnime4kShaders)
+}
+
 compose.desktop {
     application {
         mainClass = "com.github.avbox.desktop.MainKt"
@@ -60,6 +94,9 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.AppImage)
+            // LWJGL 的 MemoryUtil 走 sun.misc.Unsafe；jpackage 默认精简运行时不含该模块，
+            // 缺了会在 glfwInit/createCapabilities 处抛 NoClassDefFoundError。
+            modules("jdk.unsupported")
             packageName = "AVBox"
             packageVersion = project.findProperty("desktopVersion") as String? ?: "1.4.5"
             description = "AVBox Desktop"

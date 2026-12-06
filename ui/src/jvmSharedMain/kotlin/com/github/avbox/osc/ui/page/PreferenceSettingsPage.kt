@@ -49,8 +49,23 @@ import kotlin.math.roundToInt
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 
+/** 平台覆盖「详情页播放」选项（桌面端用「新窗口 / 当前界面」替代「全屏 / 小窗」）。 */
+data class DetailPlayUi(
+    val labels: List<String>,
+    val selectedIndex: Int,
+    val onSelect: (Int) -> Unit,
+)
+
 @Composable
-fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
+fun PreferenceSettingsScreen(
+    onNavigateBack: () -> Unit,
+    /** 平台覆盖的详情页播放选项；null 时沿用手机端「全屏 / 小窗」。 */
+    detailPlayUi: DetailPlayUi? = null,
+    /** 桌面端隐藏手机专属项（自动画中画、长按倍速滑块）；自动切线路、m3u8 净化、缓冲倍数在桌面已实现，照常显示。 */
+    hideMobilePlaybackOptions: Boolean = false,
+    /** 平台专属的补充设置（桌面端如托盘行为）；手机端不传。 */
+    extraContent: (@Composable () -> Unit)? = null,
+) {
     val uiConfig = UiSettingsState.config
     val playbackConfig = PlaybackSettingsState.config
     val danmuConfig = DanmuSettingsState.config
@@ -100,18 +115,29 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
-                    val detailPlayLabels = listOf(
-                        stringResource(Res.string.settings_detail_play_fullscreen),
-                        stringResource(Res.string.settings_detail_play_inline),
-                    )
-                    SettingsOptionMenuRow(
-                        title = stringResource(Res.string.settings_detail_play),
-                        leadingIconRes = Res.drawable.ic_pref_detail_play,
-                        valueText = detailPlayLabels[if (playbackConfig.detailPlayFullscreen) 0 else 1],
-                        options = detailPlayLabels,
-                        selectedIndex = if (playbackConfig.detailPlayFullscreen) 0 else 1,
-                        onSelect = { idx -> PlaybackSettingsState.detailPlayFullscreen = idx == 0 },
-                    )
+                    if (detailPlayUi != null) {
+                        SettingsOptionMenuRow(
+                            title = stringResource(Res.string.settings_detail_play),
+                            leadingIconRes = Res.drawable.ic_pref_detail_play,
+                            valueText = detailPlayUi.labels[detailPlayUi.selectedIndex],
+                            options = detailPlayUi.labels,
+                            selectedIndex = detailPlayUi.selectedIndex,
+                            onSelect = detailPlayUi.onSelect,
+                        )
+                    } else {
+                        val detailPlayLabels = listOf(
+                            stringResource(Res.string.settings_detail_play_fullscreen),
+                            stringResource(Res.string.settings_detail_play_inline),
+                        )
+                        SettingsOptionMenuRow(
+                            title = stringResource(Res.string.settings_detail_play),
+                            leadingIconRes = Res.drawable.ic_pref_detail_play,
+                            valueText = detailPlayLabels[if (playbackConfig.detailPlayFullscreen) 0 else 1],
+                            options = detailPlayLabels,
+                            selectedIndex = if (playbackConfig.detailPlayFullscreen) 0 else 1,
+                            onSelect = { idx -> PlaybackSettingsState.detailPlayFullscreen = idx == 0 },
+                        )
+                    }
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
                     SettingsSwitchRow(
@@ -211,6 +237,7 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
             Spacer(Modifier.height(28.dp))
 
             SettingsGroup(title = stringResource(Res.string.settings_group_play_search)) {
+                val desktop = hideMobilePlaybackOptions
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_auto_switch_line),
@@ -219,13 +246,15 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         onCheckedChange = { PlaybackSettingsState.autoSwitchLine = it },
                     )
                 }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsSwitchRow(
-                        title = stringResource(Res.string.settings_picture_in_picture_auto),
-                        leadingIconRes = Res.drawable.player_ic_pip,
-                        checked = playbackConfig.pictureInPictureAuto,
-                        onCheckedChange = { PlaybackSettingsState.pictureInPictureAuto = it },
-                    )
+                if (!desktop) {
+                    SettingsCard(SettingsCardPosition.MIDDLE) {
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.settings_picture_in_picture_auto),
+                            leadingIconRes = Res.drawable.player_ic_pip,
+                            checked = playbackConfig.pictureInPictureAuto,
+                            onCheckedChange = { PlaybackSettingsState.pictureInPictureAuto = it },
+                        )
+                    }
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
@@ -261,21 +290,23 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                         onClick = { danmuApiDialog = true },
                     )
                 }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsSliderRow(
-                        title = stringResource(Res.string.settings_long_press_speed),
-                        leadingIconRes = Res.drawable.ic_pref_long_press_speed,
-                        value = sliderSpeed.toFloat(),
-                        valueText = "${sliderSpeed}x",
-                        valueRange = 2f..10f,
-                        steps = 7,
-                        onValueChange = { sliderSpeed = (it - 2).roundToInt() + 2 },
-                        onValueChangeFinished = {
-                            if (sliderSpeed != uiConfig.longPressSpeed) {
-                                UiSettingsState.longPressSpeed = sliderSpeed
-                            }
-                        },
-                    )
+                if (!desktop) {
+                    SettingsCard(SettingsCardPosition.MIDDLE) {
+                        SettingsSliderRow(
+                            title = stringResource(Res.string.settings_long_press_speed),
+                            leadingIconRes = Res.drawable.ic_pref_long_press_speed,
+                            value = sliderSpeed.toFloat(),
+                            valueText = "${sliderSpeed}x",
+                            valueRange = 2f..10f,
+                            steps = 7,
+                            onValueChange = { sliderSpeed = (it - 2).roundToInt() + 2 },
+                            onValueChangeFinished = {
+                                if (sliderSpeed != uiConfig.longPressSpeed) {
+                                    UiSettingsState.longPressSpeed = sliderSpeed
+                                }
+                            },
+                        )
+                    }
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSliderRow(
@@ -310,6 +341,8 @@ fun PreferenceSettingsScreen(onNavigateBack: () -> Unit) {
                     )
                 }
             }
+
+            extraContent?.invoke()
 
             Spacer(Modifier.height(64.dp))
         }

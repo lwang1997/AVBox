@@ -35,6 +35,10 @@ import org.jetbrains.compose.resources.StringResource
 fun PictureParams(state: PictureParamsState) {
     var tuning by remember(state) { mutableStateOf(state.tuning) }
     var comparing by remember(state) { mutableStateOf(state.comparing) }
+    // 面板内的即时反馈：宿主重建 state 有延迟/被复用（桌面播放器）时，开关也能立刻变化
+    var anime4kEnabled by remember(state) { mutableStateOf(state.anime4kEnabled) }
+    var anime4kDeblur by remember(state) { mutableStateOf(state.anime4kDeblur) }
+    var anime4kMode by remember(state) { mutableStateOf(state.anime4kMode) }
     Column(Modifier.fillMaxWidth()) {
         state.unavailableReason.hintRes()?.let { hintRes ->
             Text(
@@ -54,21 +58,30 @@ fun PictureParams(state: PictureParamsState) {
             ParamsSwitchRow(
                 label = stringResource(Res.string.player_anime4k_title),
                 iconRes = Res.drawable.ic_play_anime4k,
-                checked = state.anime4kEnabled,
-                onCheckedChange = { state.onAnime4kToggled(it) },
+                checked = anime4kEnabled,
+                onCheckedChange = {
+                    anime4kEnabled = it
+                    state.onAnime4kToggled(it)
+                },
                 valueText = state.anime4kTierText,
             )
-            if (state.anime4kEnabled) {
+            if (anime4kEnabled) {
                 // 与链共用判据：真人模式忽略去模糊，UI 同步隐藏以免误导与空重启。
-                if (Anime4kSettings.deblurApplicable(state.anime4kMode)) {
+                if (Anime4kSettings.deblurApplicable(anime4kMode)) {
                     ParamsSwitchRow(
                         label = stringResource(Res.string.player_anime4k_deblur),
-                        checked = state.anime4kDeblur,
-                        onCheckedChange = { state.onAnime4kDeblurToggled(it) },
+                        checked = anime4kDeblur,
+                        onCheckedChange = {
+                            anime4kDeblur = it
+                            state.onAnime4kDeblurToggled(it)
+                        },
                     )
                 }
                 ParamsInnerDivider()
-                Anime4kModePills(state)
+                Anime4kModePills(anime4kMode) {
+                    anime4kMode = it
+                    state.onAnime4kModeChanged(it)
+                }
                 var sharpen by remember(state) { mutableStateOf(state.anime4kSharpen) }
                 ParamsSubHeader(
                     label = stringResource(Res.string.player_anime4k_sharpen),
@@ -83,7 +96,7 @@ fun PictureParams(state: PictureParamsState) {
                     valueRange = 0f..1f,
                     modifier = Modifier.fillMaxWidth(),
                 )
-                if (state.anime4kMode == Anime4kMode.RealMovie) {
+                if (anime4kMode == Anime4kMode.RealMovie) {
                     Spacer(Modifier.height(playerDim(8f)))
                     Text(
                         text = stringResource(Res.string.player_anime4k_sharpen_real_movie_hint),
@@ -186,17 +199,19 @@ fun PictureParams(state: PictureParamsState) {
             Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(playerDim(10f)),
         ) {
-            ParamsPill(
-                text = stringResource(Res.string.player_picture_compare),
-                selected = comparing,
-                onClick = {
-                    val next = !comparing
-                    comparing = next
-                    state.onCompareChanged(next)
-                },
-                iconRes = Res.drawable.player_ic_params_compare,
-                modifier = Modifier.weight(1f),
-            )
+            if (state.compareSupported) {
+                ParamsPill(
+                    text = stringResource(Res.string.player_picture_compare),
+                    selected = comparing,
+                    onClick = {
+                        val next = !comparing
+                        comparing = next
+                        state.onCompareChanged(next)
+                    },
+                    iconRes = Res.drawable.player_ic_params_compare,
+                    modifier = Modifier.weight(1f),
+                )
+            }
             ParamsPill(
                 text = stringResource(Res.string.player_picture_reset),
                 selected = false,
@@ -206,8 +221,9 @@ fun PictureParams(state: PictureParamsState) {
             )
         }
         val compareHintRes = when {
+            !state.compareSupported -> null
             comparing -> Res.string.player_picture_compare_hint
-            !state.anime4kEnabled && state.preset == PicturePreset.Original ->
+            !anime4kEnabled && state.preset == PicturePreset.Original ->
                 Res.string.player_picture_compare_empty
             else -> null
         }
@@ -244,7 +260,7 @@ private fun PresetPills(state: PictureParamsState) {
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun Anime4kModePills(state: PictureParamsState) {
+private fun Anime4kModePills(selected: Anime4kMode, onSelect: (Anime4kMode) -> Unit) {
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(playerDim(10f)),
         verticalArrangement = Arrangement.spacedBy(playerDim(10f)),
@@ -252,8 +268,8 @@ private fun Anime4kModePills(state: PictureParamsState) {
         Anime4kMode.entries.forEach { mode ->
             ParamsPill(
                 text = stringResource(mode.label),
-                selected = state.anime4kMode == mode,
-                onClick = { state.onAnime4kModeChanged(mode) },
+                selected = selected == mode,
+                onClick = { onSelect(mode) },
             )
         }
     }

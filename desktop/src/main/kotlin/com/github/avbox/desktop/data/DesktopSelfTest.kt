@@ -291,6 +291,11 @@ object DesktopSelfTest {
             return@runBlocking 3
         }
         println("[selftest-render] render host started")
+        // 排障开关：AVBOX_ANIME4K=1 时按当前设置挂上 Anime4K 链，验证 mpv 能接受 glsl-shaders
+        if (System.getenv("AVBOX_ANIME4K") == "1") {
+            com.github.avbox.desktop.player.Anime4kRuntime.apply(player, true)
+            println("[selftest-render] anime4k applied gpu=" + player.gpuRenderActive)
+        }
 
         val loaded = java.util.concurrent.CountDownLatch(1)
         holder.onLoaded = { loaded.countDown() }

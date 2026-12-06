@@ -62,6 +62,7 @@ class KVKeySpec : KVDecoder.TypeRegistry {
             register(KVKeys.ANIME4K_AUTO_MAX_WIDTH, 1920)
             register(KVKeys.ANIME4K_SHARPEN, 1.0f)
             register(KVKeys.ANIME4K_DEBLUR, false)
+            register(KVKeys.DESKTOP_GPU_RENDER, true)
             register(KVKeys.HOME_HOT, "")
             register(KVKeys.HOME_HOT_DAY, "")
             register(KVKeys.THUNDER_IMEI, "")

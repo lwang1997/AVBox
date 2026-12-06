@@ -49,6 +49,7 @@ import com.github.avbox.osc.ui.page.AppInfoHeaderCard
 import com.github.avbox.osc.ui.page.ConfigTmdbActions
 import com.github.avbox.osc.ui.page.ConfigTmdbScreen
 import com.github.avbox.osc.ui.page.ConfigTmdbState
+import com.github.avbox.osc.ui.page.DetailPlayUi
 import com.github.avbox.osc.ui.page.PlaySettingsPlatform
 import com.github.avbox.osc.ui.page.PlaySettingsScreen
 import com.github.avbox.osc.ui.page.PreferenceSettingsScreen
@@ -71,7 +72,7 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
-private enum class SettingsRoute { Home, Theme, Play, Preference, Config, SourceTools, Log, Download, Local, CloudSync, Proxy }
+private enum class SettingsRoute { Home, Theme, Play, Preference, Config, SourceTools, Log, Local, CloudSync, Proxy }
 
 private fun formatUpdateSize(bytes: Long): String = when {
     bytes <= 0 -> "0 B"
@@ -100,6 +101,8 @@ fun DesktopSettingsPage(
     onSecondaryOpenChange: (Boolean) -> Unit = {},
 ) {
     var route by remember { mutableStateOf(SettingsRoute.Home) }
+    // 桌面端「详情页播放」：新窗口 / 当前界面（手机端的全屏/小窗在桌面无意义）
+    var detailPlayInline by remember { mutableStateOf(DesktopPlayMode.inline) }
     val startPad = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
     val bottomPad = contentPadding.calculateBottomPadding()
 
@@ -129,12 +132,25 @@ fun DesktopSettingsPage(
                 platform = PlaySettingsPlatform(
                     kernelTypes = listOf(PlaySettingsPlatform.DEFAULT_KERNEL),
                     kernelName = { "libmpv" },
+                    // 桌面走 libmpv：隐藏内核/渲染/缩放/Exo 解码/预热/隧道/AAC/触摸手势/预加载缓存等无效项
+                    mobileOnlyOptions = false,
                 ),
             )
         }
 
         SettingsRoute.Preference -> SettingsPageFrame(startPad, bottomPad) {
-            PreferenceSettingsScreen(onNavigateBack = back)
+            PreferenceSettingsScreen(
+                onNavigateBack = back,
+                hideMobilePlaybackOptions = true,
+                detailPlayUi = DetailPlayUi(
+                    labels = listOf("新窗口播放", "直接在当前界面播放"),
+                    selectedIndex = if (detailPlayInline) 1 else 0,
+                    onSelect = { index ->
+                        detailPlayInline = index == 1
+                        DesktopPlayMode.setInline(detailPlayInline)
+                    },
+                ),
+            ) { DesktopPreferenceExtras() }
         }
 
         SettingsRoute.Config -> SettingsPageFrame(startPad, bottomPad) {
@@ -147,13 +163,6 @@ fun DesktopSettingsPage(
 
         SettingsRoute.Log -> SettingsPageFrame(startPad, bottomPad) {
             DesktopLogSettings(onBack = back)
-        }
-
-        SettingsRoute.Download -> SettingsPageFrame(startPad, bottomPad) {
-            DesktopDownloadsPage(
-                contentPadding = PaddingValues(0.dp),
-                onBack = back,
-            )
         }
 
         SettingsRoute.Local -> SettingsPageFrame(startPad, bottomPad) {
@@ -184,6 +193,29 @@ private fun SettingsPageFrame(
     Box(Modifier.fillMaxSize().padding(start = startPad, bottom = bottomPad)) { content() }
 }
 
+/** 偏好设置里的桌面专属项：与共享设置项同一套卡片/开关样式。 */
+@Composable
+private fun DesktopPreferenceExtras() {
+    var closeToTray by remember {
+        mutableStateOf(runCatching { KV.get("desktop_close_to_tray", true) }.getOrDefault(true))
+    }
+    Spacer(Modifier.height(28.dp))
+    SettingsGroup(title = null) {
+        SettingsCard(SettingsCardPosition.SINGLE) {
+            SettingsSwitchRow(
+                title = "关闭 / 最小化到托盘",
+                subtitle = "窗口关闭或最小化时隐藏到系统托盘，可从托盘图标恢复",
+                leadingIconRes = Res.drawable.ic_settings_preference,
+                checked = closeToTray,
+                onCheckedChange = {
+                    closeToTray = it
+                    KV.put("desktop_close_to_tray", it)
+                },
+            )
+        }
+    }
+}
+
 @Composable
 private fun SettingsHome(
     repo: DesktopConfigRepository,
@@ -208,9 +240,6 @@ private fun SettingsHome(
     var checkingUpdate by remember { mutableStateOf(false) }
     var updateBusy by remember { mutableStateOf(false) }
     var updateProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
-    var closeToTray by remember {
-        mutableStateOf(runCatching { KV.get("desktop_close_to_tray", true) }.getOrDefault(true))
-    }
 
     // 原版 SettingsPageUi：历史条数与 DOH 选项都在进入页面时格式化好，直接喂给下拉行。
     val historyOptions = (0..2).map { index ->
@@ -245,9 +274,27 @@ private fun SettingsHome(
             verticalArrangement = Arrangement.spacedBy(28.dp),
         ) {
             Spacer(Modifier.height(topPad + 20.dp))
-            AppInfoHeaderCard(versionName = versionName)
+            AppInfoHeaderCard(
+                versionName = versionName,
+                checking = checkingUpdate,
+                availableVersion = updateInfo?.tag,
+                onVersionClick = {
+                    if (!checkingUpdate) {
+                        checkingUpdate = true
+                        scope.launch {
+                            val info = runCatching { DesktopUpdateChecker.fetchLatest() }.getOrNull()
+                            checkingUpdate = false
+                            when {
+                                info == null -> PlatformToast.show("检查更新失败，请稍后重试")
+                                DesktopUpdateChecker.isNewer(info, versionName) -> updateInfo = info
+                                else -> PlatformToast.show("已是最新版本")
+                            }
+                        }
+                    }
+                },
+            )
 
-            // 分组一：配置与管理入口（顺序与原版一致）
+            // 分组一：配置与管理入口（与手机端设置首页同序）
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsRow(
@@ -255,14 +302,6 @@ private fun SettingsHome(
                         subtitle = stringResource(Res.string.settings_config_manage_subtitle),
                         iconRes = Res.drawable.ic_settings_api,
                         onClick = { onOpen(SettingsRoute.Config) },
-                    )
-                }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsRow(
-                        title = "源工具",
-                        subtitle = "单源调试与批量体检",
-                        iconRes = Res.drawable.ic_settings_source_debug,
-                        onClick = { onOpen(SettingsRoute.SourceTools) },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
@@ -281,39 +320,7 @@ private fun SettingsHome(
                         onClick = { onOpen(SettingsRoute.Play) },
                     )
                 }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsRow(
-                        title = stringResource(Res.string.tab_download),
-                        subtitle = "下载任务与本地文件",
-                        iconRes = Res.drawable.ic_download,
-                        onClick = { onOpen(SettingsRoute.Download) },
-                    )
-                }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsRow(
-                        title = "本地文件",
-                        subtitle = "选择文件夹，直接播放本地视频",
-                        iconRes = Res.drawable.ic_file_choose,
-                        onClick = { onOpen(SettingsRoute.Local) },
-                    )
-                }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsRow(
-                        title = "网络代理",
-                        subtitle = "HTTP / SOCKS5 上游代理",
-                        iconRes = Res.drawable.ic_settings_proxy,
-                        onClick = { onOpen(SettingsRoute.Proxy) },
-                    )
-                }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsRow(
-                        title = "云同步",
-                        subtitle = "WebDAV 备份上传与恢复",
-                        iconRes = Res.drawable.ic_settings_sync,
-                        onClick = { onOpen(SettingsRoute.CloudSync) },
-                    )
-                }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
+                SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
                         title = stringResource(Res.string.settings_preference_title),
                         subtitle = stringResource(Res.string.settings_preference_subtitle),
@@ -321,19 +328,27 @@ private fun SettingsHome(
                         onClick = { onOpen(SettingsRoute.Preference) },
                     )
                 }
-                SettingsCard(SettingsCardPosition.LAST) {
-                    SettingsRow(
-                        title = stringResource(Res.string.settings_logs_title),
-                        subtitle = stringResource(Res.string.settings_logs_subtitle),
-                        iconRes = Res.drawable.ic_settings_log,
-                        onClick = { onOpen(SettingsRoute.Log) },
-                    )
-                }
             }
 
-            // 分组二：启动页 / 历史上限 / 缓存 / DOH
+            // 分组二：默认启动页 / 历史上限 / DOH / 网络代理
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsOptionMenuRow(
+                        title = stringResource(Res.string.settings_default_page),
+                        subtitle = stringResource(Res.string.settings_default_page_subtitle),
+                        iconRes = Res.drawable.ic_settings_start,
+                        valueText = stringResource(
+                            if (uiConfig.defaultLoadLive) Res.string.common_live else Res.string.common_vod,
+                        ),
+                        options = listOf(
+                            stringResource(Res.string.common_vod),
+                            stringResource(Res.string.common_live),
+                        ),
+                        selectedIndex = if (uiConfig.defaultLoadLive) 1 else 0,
+                        onSelect = { idx -> UiSettingsState.defaultLoadLive = idx == 1 },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsOptionMenuRow(
                         title = stringResource(Res.string.settings_history_limit),
                         subtitle = stringResource(Res.string.settings_history_limit_subtitle),
@@ -345,15 +360,6 @@ private fun SettingsHome(
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsRow(
-                        title = stringResource(Res.string.settings_clear_cache),
-                        subtitle = stringResource(Res.string.settings_clear_cache_subtitle),
-                        valueText = cacheText,
-                        iconRes = Res.drawable.ic_delete,
-                        onClick = { showClearCache = true },
-                    )
-                }
-                SettingsCard(SettingsCardPosition.LAST) {
                     SettingsOptionMenuRow(
                         title = "DOH",
                         subtitle = stringResource(Res.string.settings_doh_subtitle),
@@ -364,27 +370,39 @@ private fun SettingsHome(
                         onSelect = { UiSettingsState.dohIndex = it },
                     )
                 }
-            }
-
-            // 桌面行为：关闭 / 最小化到系统托盘
-            SettingsGroup(title = null) {
-                SettingsCard(SettingsCardPosition.SINGLE) {
-                    SettingsSwitchRow(
-                        title = "关闭 / 最小化到托盘",
-                        subtitle = "窗口关闭或最小化时隐藏到系统托盘，可从托盘图标恢复",
-                        leadingIconRes = Res.drawable.ic_settings_preference,
-                        checked = closeToTray,
-                        onCheckedChange = {
-                            closeToTray = it
-                            KV.put("desktop_close_to_tray", it)
-                        },
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_proxy_title),
+                        subtitle = stringResource(Res.string.settings_proxy_subtitle),
+                        iconRes = Res.drawable.ic_settings_proxy,
+                        onClick = { onOpen(SettingsRoute.Proxy) },
                     )
                 }
             }
 
-            // 分组三：本地备份（观看数据 + 设置 + 配置缓存）
+            // 桌面专属：本地文件
+            SettingsGroup(title = null) {
+                SettingsCard(SettingsCardPosition.SINGLE) {
+                    SettingsRow(
+                        title = "本地文件",
+                        subtitle = "选择文件夹，直接播放本地视频",
+                        iconRes = Res.drawable.ic_file_choose,
+                        onClick = { onOpen(SettingsRoute.Local) },
+                    )
+                }
+            }
+
+            // 分组三：多端同步 / 备份 / 缓存 / 源诊断 / 日志 / 关于 / GitHub
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_sync_title),
+                        subtitle = stringResource(Res.string.settings_sync_subtitle),
+                        iconRes = Res.drawable.ic_settings_sync,
+                        onClick = { onOpen(SettingsRoute.CloudSync) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = stringResource(Res.string.settings_backup_export),
                         subtitle = "导出观看记录、收藏、追剧与设置到 zip 文件",
@@ -409,7 +427,7 @@ private fun SettingsHome(
                         },
                     )
                 }
-                SettingsCard(SettingsCardPosition.LAST) {
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = stringResource(Res.string.settings_backup_import),
                         subtitle = "从 zip 备份恢复本机观看数据与设置（覆盖）",
@@ -424,37 +442,37 @@ private fun SettingsHome(
                         },
                     )
                 }
-            }
-
-            // 分组四：关于 / GitHub
-            SettingsGroup(title = null) {
-                SettingsCard(SettingsCardPosition.FIRST) {
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_clear_cache),
+                        subtitle = stringResource(Res.string.settings_clear_cache_subtitle),
+                        valueText = cacheText,
+                        iconRes = Res.drawable.ic_delete,
+                        onClick = { showClearCache = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_source_tools_title),
+                        subtitle = stringResource(Res.string.settings_source_tools_subtitle),
+                        iconRes = Res.drawable.ic_settings_source_debug,
+                        onClick = { onOpen(SettingsRoute.SourceTools) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_logs_title),
+                        subtitle = stringResource(Res.string.settings_logs_subtitle),
+                        iconRes = Res.drawable.ic_settings_log,
+                        onClick = { onOpen(SettingsRoute.Log) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = stringResource(Res.string.settings_about),
                         subtitle = stringResource(Res.string.settings_about_subtitle),
                         iconRes = Res.drawable.ic_settings_about,
                         onClick = { showAbout = true },
-                    )
-                }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
-                    SettingsRow(
-                        title = if (checkingUpdate) "检查更新中…" else "检查更新",
-                        subtitle = "当前版本 " + versionName,
-                        iconRes = Res.drawable.ic_download,
-                        onClick = {
-                            if (!checkingUpdate) {
-                                checkingUpdate = true
-                                scope.launch {
-                                    val info = runCatching { DesktopUpdateChecker.fetchLatest() }.getOrNull()
-                                    checkingUpdate = false
-                                    when {
-                                        info == null -> PlatformToast.show("检查更新失败，请稍后重试")
-                                        DesktopUpdateChecker.isNewer(info, versionName) -> updateInfo = info
-                                        else -> PlatformToast.show("已是最新版本")
-                                    }
-                                }
-                            }
-                        },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
@@ -792,21 +810,7 @@ private fun loadTmdbState(): ConfigTmdbState = ConfigTmdbState(
 
 @Composable
 private fun DesktopLogSettings(onBack: () -> Unit) {
-    AppTopBarScaffold(
-        titleContent = {
-            Text(
-                text = stringResource(Res.string.settings_logs_title),
-                style = MaterialTheme.typography.headlineSmall,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-        },
-        navigationIcon = {
-            TopBarActionBox(Res.drawable.ic_arrow_left, stringResource(Res.string.common_back), onBack)
-        },
-    ) { topPad, _ ->
-        Box(Modifier.fillMaxSize().padding(top = topPad)) {
-            DesktopLogPage()
-        }
-    }
+    // 返回按钮放在日志页自己的头部，不再依赖会随滚动折叠的共享顶栏
+    DesktopLogPage(modifier = Modifier.fillMaxSize(), onBack = onBack)
 }
 

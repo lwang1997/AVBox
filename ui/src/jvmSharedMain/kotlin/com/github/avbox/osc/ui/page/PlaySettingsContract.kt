@@ -14,6 +14,12 @@ class PlaySettingsPlatform(
     val kernelName: (Int) -> String = { "" },
     val externalDownloaderInstalled: Boolean = false,
     val onKernelPrewarmChanged: (Boolean) -> Unit = {},
+    /**
+     * Android/Media3 专属设置项：
+     * 内核、渲染方式、缩放、Exo 解码、预热、隧道、AAC、触摸手势、预加载/缓存、下载方式。
+     * 桌面端（libmpv）传 false，页面直接隐藏这些无效项。
+     */
+    val mobileOnlyOptions: Boolean = true,
 ) {
     companion object {
         /** Media3 / libmpv 这条主内核的 id（与上游 `playType` 一致）。 */

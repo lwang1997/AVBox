@@ -37,7 +37,7 @@ import java.io.File
  * 与上游桌面版的 DesktopLogPage 同职责；线上排障比控制台直观。
  */
 @Composable
-fun DesktopLogPage(modifier: Modifier = Modifier) {
+fun DesktopLogPage(modifier: Modifier = Modifier, onBack: (() -> Unit)? = null) {
     val logFile = remember { File(AppLog.sink.logDirectory() ?: File(System.getProperty("user.home"), ".avbox/log"), "avbox.log") }
     var lines by remember { mutableStateOf<List<String>>(emptyList()) }
     var fileSize by remember { mutableIntStateOf(-1) }
@@ -63,6 +63,10 @@ fun DesktopLogPage(modifier: Modifier = Modifier) {
             modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
+            if (onBack != null) {
+                // 日志页不依赖外层 Scaffold：返回入口固定在本页头部，避免顶栏被隐藏后回不去
+                TextButton(onClick = onBack) { Text("返回") }
+            }
             Text(
                 "日志：" + logFile.absolutePath + "（" + lines.size + " 行）",
                 modifier = Modifier.weight(1f),

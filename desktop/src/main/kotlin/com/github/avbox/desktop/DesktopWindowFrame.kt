@@ -13,7 +13,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.window.WindowDraggableArea
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
@@ -35,6 +34,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -43,6 +43,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
 import com.github.avbox.osc.ui.platform.LocalDetailTopBarInset
+import com.sun.jna.Library
+import com.sun.jna.Native
+import com.sun.jna.Pointer
+import com.sun.jna.ptr.IntByReference
 import java.awt.Frame
 import java.awt.Toolkit
 import java.awt.event.ComponentAdapter
@@ -50,13 +54,12 @@ import java.awt.event.ComponentEvent
 
 /**
  * 原版 1.4.0 桌面窗口壳（从 exe 反编译复原）：
- * - 无边框窗口 + 16dp 连续圆角，最大化时直角
+ * - 无边框窗口 + Win11 DWM 系统圆角，最大化时系统自动切直角
  * - 自绘 36dp 标题栏：左侧 “AVBox-Desktop”，右侧最小化/最大化/关闭（46×36，16dp 图标）
  * - 标题栏可拖动、双击最大化
  */
 private val TitleBarHeight = 36.dp
 private val TitleBarButtonWidth = 46.dp
-private val WindowCornerRadius = 16.dp
 
 /** 原版关闭按钮 hover 色：0xFFC42B1C（Windows 关闭红）。 */
 private val CloseHoverColor = Color(0xFFC42B1C)
@@ -73,9 +76,12 @@ fun FrameWindowScope.DesktopWindowFrame(
 
     DisposableEffect(frame) {
         applyMaximizedBounds(frame)
+        applyWindowCorners(frame)
         val listener = object : ComponentAdapter() {
             override fun componentResized(event: ComponentEvent) {
                 maximized = frame.isMaximized()
+                // 还原/跨屏后 DWM 圆角偶尔丢失，重设一次（幂等）
+                applyWindowCorners(frame)
             }
         }
         frame.addComponentListener(listener)
@@ -90,9 +96,11 @@ fun FrameWindowScope.DesktopWindowFrame(
         }
     }
 
+    // 窗口本身的圆角交给 DWM（Win11 无边框窗口默认不圆）；这里不再自绘圆角，
+    // 否则 Compose 的裁剪半径与系统圆角不一致会在四角露出窗口底色。
     Surface(
         modifier = Modifier.fillMaxSize(),
-        shape = if (maximized) RoundedCornerShape(0.dp) else RoundedCornerShape(WindowCornerRadius),
+        shape = RectangleShape,
         color = MaterialTheme.colorScheme.surfaceContainer,
     ) {
         Box(Modifier.fillMaxSize()) {
@@ -199,6 +207,26 @@ private fun TitleBarButton(
 }
 
 private fun Frame.isMaximized(): Boolean = (extendedState and Frame.MAXIMIZED_BOTH) == Frame.MAXIMIZED_BOTH
+
+private const val DWMWA_WINDOW_CORNER_PREFERENCE = 33
+private const val DWMWCP_ROUND = 2
+
+private interface DwmApi : Library {
+    fun DwmSetWindowAttribute(hwnd: Pointer, attr: Int, value: IntByReference, size: Int): Int
+}
+
+/**
+ * Win11 的无边框窗口默认是直角：显式让 DWM 画系统圆角。
+ * 最大化时系统会自动使用直角；Win10 上调用失败静默忽略。
+ */
+private fun applyWindowCorners(frame: Frame) {
+    if (!System.getProperty("os.name").orEmpty().startsWith("Windows")) return
+    runCatching {
+        val hwnd = Native.getWindowPointer(frame) ?: return
+        val dwm = Native.load("dwmapi", DwmApi::class.java)
+        dwm.DwmSetWindowAttribute(hwnd, DWMWA_WINDOW_CORNER_PREFERENCE, IntByReference(DWMWCP_ROUND), 4)
+    }
+}
 
 /** 原版窗体外扩 8dp，最大化时按屏幕可用区（扣掉任务栏）限制，避免盖住任务栏。 */
 private fun applyMaximizedBounds(frame: Frame) {

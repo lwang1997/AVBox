@@ -58,12 +58,14 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.github.avbox.desktop.data.DesktopDatabase
 import com.github.avbox.desktop.data.DesktopDownloadManager
+import com.github.avbox.desktop.data.DesktopM3u8Purifier
 import com.github.avbox.desktop.data.DesktopProxy
 import com.github.avbox.desktop.data.DesktopParseResolver
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.data.DesktopSubtitles
 import com.github.avbox.desktop.danmaku.DanmuItem
 import com.github.avbox.desktop.danmaku.DesktopDanmaku
+import com.github.avbox.desktop.player.Anime4kRuntime
 import com.github.avbox.desktop.player.DesktopMpvPlayer
 import com.github.avbox.desktop.player.MpvFrameSink
 import com.github.avbox.desktop.player.MpvKernelListener
@@ -73,6 +75,7 @@ import com.github.avbox.desktop.player.MpvSnapshot
 import com.github.avbox.desktop.player.MpvTrack
 import com.github.avbox.osc.api.TheIntroDbApi
 import com.github.avbox.osc.bean.DownloadKind
+import com.github.avbox.osc.data.EpisodeMatcher
 import com.github.avbox.osc.bean.DownloadRequest
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
@@ -84,6 +87,9 @@ import com.github.avbox.osc.player.effect.PictureEffectUnavailableReason
 import com.github.avbox.osc.player.effect.PicturePreset
 import com.github.avbox.osc.player.effect.PictureProfile
 import com.github.avbox.osc.player.effect.anime4k.Anime4kMode
+import com.github.avbox.osc.player.effect.anime4k.Anime4kSettings
+import com.github.avbox.osc.player.effect.anime4k.Anime4kStatus
+import com.github.avbox.osc.player.effect.anime4k.Anime4kTier
 import com.github.avbox.osc.player.gesture.VideoGestureActions
 import com.github.avbox.osc.player.gesture.VideoGestureHandler
 import com.github.avbox.osc.player.gesture.VideoGestureSession
@@ -106,7 +112,11 @@ import com.github.avbox.osc.ui.player.PlayerTipLayer
 import com.github.avbox.osc.ui.player.playerDim
 import com.github.avbox.osc.ui.player.videoGestureLayer
 import com.github.avbox.osc.ui.platform.PlatformToast
+import com.github.avbox.osc.ui.settings.UiSettingsState
+import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.DanmuSettingsState
+import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.player_ic_play
 import org.jetbrains.compose.resources.painterResource
@@ -145,8 +155,12 @@ fun DesktopPlayerPage(
     /** 画中画：同一窗口切换成小窗置顶，隐藏控制层，只保留视频与还原/关闭。 */
     pipMode: Boolean = false,
     onTogglePip: () -> Unit = {},
+    /** 内嵌播放（主窗口内）没有独立窗口可缩，隐藏画中画入口。 */
+    pipAvailable: Boolean = true,
     /** 音乐模式：进入播放器即显示歌词/音频界面。 */
     musicMode: Boolean = false,
+    /** 自动切线路已经试过的线路（跨会话传递，防止来回切）。 */
+    triedLineFlags: List<String> = emptyList(),
 ) {
     val ui = remember { PlayerUiState() }
     val controller = remember { DesktopPlayerController(ui) }
@@ -223,6 +237,25 @@ fun DesktopPlayerPage(
     // 片尾秒数只对同一集触发一次
     var etAppliedFor by remember { mutableStateOf<String?>(null) }
 
+    /** 自动开启判定：低分辨率且设置里开了自动（尺寸未知时不开）。 */
+    fun anime4kAutoEligible(): Boolean {
+        val s = snapshot ?: return false
+        if (s.width <= 0 || s.height <= 0) return false
+        return Anime4kSettings.autoEnabled() &&
+            maxOf(s.width, s.height) <= Anime4kSettings.autoMaxWidth()
+    }
+
+    /** 把当前会话/设置同步给 mpv 的 glsl-shaders（只有 GPU 渲染才生效）。 */
+    fun syncAnime4k() {
+        val p = player ?: return
+        Anime4kRuntime.apply(
+            p,
+            active = renderHost?.isGpu == true &&
+                !Anime4kStatus.sessionDisabled &&
+                (Anime4kStatus.sessionForced || anime4kAutoEligible()),
+        )
+    }
+
     val scope = rememberCoroutineScope()
     // 键盘快捷键要落在播放页根节点上：focusable() 只是「可获焦」，不主动 request 就永远拿不到按键
     val focusRequester = remember { FocusRequester() }
@@ -246,6 +279,42 @@ fun DesktopPlayerPage(
         resolveError = null
         playbackError = null
         wake()
+    }
+
+    // 自动切线路：同一页面只触发一次；切过去后由新会话按 triedLineFlags 继续判断
+    var lineSwitchTriggered by remember { mutableStateOf(false) }
+
+    /** 播放/解析失败时按设置自动换下一条线路（优先同名同集）。 */
+    fun tryAutoSwitchLine(reason: String) {
+        if (lineSwitchTriggered) return
+        if (!PlaybackSettingsState.config.autoSwitchLine) return
+        if (live || localFile) return
+        val vod = vodInfo ?: return
+        val flags = EpisodeMatcher.lineFlagsInDisplayOrder(vod)
+        if (flags.size <= 1) return
+        val tried = (triedLineFlags + listOfNotNull(playFlag)).toSet()
+        val next = flags.firstOrNull { it !in tried } ?: return
+        val targetSeries = vod.seriesMap?.get(next) ?: return
+        val currentSeries = vod.seriesMap?.get(playFlag)?.getOrNull(currentIndex)
+        val targetIndex = EpisodeMatcher.sameEpisodeIndex(currentSeries, targetSeries, currentIndex)
+        val targetUrl = targetSeries.getOrNull(targetIndex)?.url?.takeIf { it.isNotBlank() } ?: return
+        lineSwitchTriggered = true
+        AppLog.i("echo-desktop auto-switch line: $playFlag -> $next ($reason)")
+        DesktopPlayerLauncher.open(
+            PlayerLaunch(
+                url = targetUrl,
+                title = title,
+                episodes = targetSeries.map { (it.name ?: "") to (it.url ?: "") },
+                index = targetIndex,
+                client = client,
+                source = source,
+                playFlag = next,
+                vodInfo = vod.copy(playFlag = next, playIndex = targetIndex),
+                music = inMusicMode,
+                triedLineFlags = (tried + next).toList(),
+            ),
+        )
+        PlatformToast.show("播放失败，已自动切换线路：$next")
     }
 
     /**
@@ -400,7 +469,8 @@ fun DesktopPlayerPage(
         hwdec = it
         player?.setHwdec(it)
     }
-    controller.openParams = {
+    /** 重建参数面板状态：Anime4K 开关/档位改动后要立刻反映到面板上。 */
+    fun openPlayerParamsSheet() {
         ui.openParamsSheet(
             paramsSheet(
                 currentSpeed = snapshot?.speed ?: 1f,
@@ -414,9 +484,40 @@ fun DesktopPlayerPage(
                     player?.setAspectOverride(aspectValueOf(option))
                     player?.setPanscan(if (option == ASPECT_FILL) 1f else 0f)
                 },
+                anime4k = Anime4kPanel(
+                    available = renderHost?.isGpu == true,
+                    enabled = renderHost?.isGpu == true &&
+                        !Anime4kStatus.sessionDisabled &&
+                        (Anime4kStatus.sessionForced || anime4kAutoEligible()),
+                    tierText = anime4kTierLabel(Anime4kTier.current()),
+                    sharpen = Anime4kSettings.sharpen(),
+                    deblur = Anime4kSettings.deblur(),
+                    mode = Anime4kMode.current(),
+                    onToggle = { on ->
+                        Anime4kStatus.sessionForced = on
+                        Anime4kStatus.sessionDisabled = !on
+                        syncAnime4k()
+                        openPlayerParamsSheet()
+                    },
+                    onSharpen = { Anime4kSettings.setSharpen(it) },
+                    onDeblur = { on ->
+                        KV.put(KVKeys.ANIME4K_DEBLUR, on)
+                        syncAnime4k()
+                        openPlayerParamsSheet()
+                    },
+                    onMode = { mode ->
+                        KV.put(KVKeys.ANIME4K_MODE, mode.name)
+                        syncAnime4k()
+                        openPlayerParamsSheet()
+                    },
+                ),
+                // 与手机端一致：下载入口收进「更多」面板，本地文件/直播不显示
+                onDownload = if (!localFile && !live) ({ downloadCurrentEpisode() }) else null,
             ),
         )
     }
+
+    controller.openParams = { openPlayerParamsSheet() }
     controller.openDanmuSettings = {
         ui.dismissParamsSheet()
         ui.openDanmuSettingSheet(
@@ -447,6 +548,7 @@ fun DesktopPlayerPage(
                             p.setSubtitleVisible(true)
                             p.setSubtitleTrack(track.id)
                         }
+                        "video" -> p.setVideoTrack(track.id)
                     }
                     tracks = runCatching { p.readTracks() }.getOrDefault(emptyList())
                 },
@@ -464,7 +566,10 @@ fun DesktopPlayerPage(
         val next = !ui.infoOsdVisible
         ui.updateInfoOsdVisible(next)
         if (next) {
-            fillInfoOsd(ui, title, snapshot, aspect, hwdec, controller.muted)
+            fillInfoOsd(
+                ui, title, snapshot, aspect, hwdec, controller.muted,
+                player, renderHost?.isGpu == true,
+            )
         }
         wake()
     }
@@ -489,10 +594,28 @@ fun DesktopPlayerPage(
         lyricLoading = false
     }
 
+    // 纯音频（音乐源）：起播后画面尺寸仍为 0 且有时长 → 按设置自动进入歌词界面
+    LaunchedEffect(snapshot?.width, snapshot?.height) {
+        if (inMusicMode || musicMode) return@LaunchedEffect
+        if (live) return@LaunchedEffect
+        if (!UiSettingsState.config.musicAutoOpenPage) return@LaunchedEffect
+        val current = snapshot ?: return@LaunchedEffect
+        if (current.width > 0 || current.height > 0) return@LaunchedEffect
+        // 给视频轨探测留出起播时间，避免慢加载的视频被误判成纯音频
+        delay(1_500L)
+        val stable = snapshot ?: return@LaunchedEffect
+        if (stable.width > 0 || stable.height > 0) return@LaunchedEffect
+        if (stable.positionMs <= 0L || stable.durationMs <= 0L) return@LaunchedEffect
+        inMusicMode = true
+    }
+
     LaunchedEffect(Unit) {
         ui.updateTitle(title)
         ui.updateControlsVisible(true)
-        endFileHolder.onError = { playbackError = "播放失败（mpv error $it），可换线路/换集重试" }
+        endFileHolder.onError = {
+            playbackError = "播放失败（mpv error $it），可换线路/换集重试"
+            tryAutoSwitchLine("mpv error $it")
+        }
         // 播完自动下一集（与 APP 一致）；音乐模式按单曲/列表/顺序处理
         endFileHolder.onEof = {
             if (inMusicMode) {
@@ -520,6 +643,7 @@ fun DesktopPlayerPage(
         onDispose {
             renderHost?.close()
             player?.close()
+            Anime4kStatus.resetSession()
         }
     }
 
@@ -527,7 +651,13 @@ fun DesktopPlayerPage(
         if (player != null) {
             renderHost = player.createRenderHost(sink)
             renderFailed = renderHost == null
+            syncAnime4k()
         }
+    }
+
+    // 视频尺寸到手后重新评估自动开启；尺寸变化（换集）也会走到这里
+    LaunchedEffect(snapshot?.width, snapshot?.height) {
+        syncAnime4k()
     }
 
     LaunchedEffect(Unit) {
@@ -536,7 +666,12 @@ fun DesktopPlayerPage(
             snapshot = s
             controller.muted = s.muted
             updateUiFromSnapshot(ui, s)
-            if (ui.infoOsdVisible) fillInfoOsd(ui, title, s, aspect, hwdec, s.muted)
+            if (ui.infoOsdVisible) {
+                fillInfoOsd(
+                    ui, title, s, aspect, hwdec, s.muted,
+                    player, renderHost?.isGpu == true,
+                )
+            }
             val playingUrl = episodes.getOrNull(currentIndex)?.second?.takeIf { it.isNotEmpty() } ?: url
             saveWatchProgress(s, vodInfo, currentIndex, episodes, playingUrl, lastProgressAt)
             preloadNextIfNeeded(s)
@@ -562,6 +697,9 @@ fun DesktopPlayerPage(
     LaunchedEffect(player, currentUrl) {
         val p = player ?: return@LaunchedEffect
         sink.invalidate()
+        // 与手机端一致：面板的「本次播放」开关换片即清，随后按自动策略重新评估
+        Anime4kStatus.resetSession()
+        syncAnime4k()
         resolveError = null
         playbackError = null
         resolving = true
@@ -614,13 +752,20 @@ fun DesktopPlayerPage(
                         resolveError = "该集需要解析线路，所有线路均未返回可播放地址"
                         ui.updatePlayState(PlayState.ERROR)
                         resolving = false
+                        tryAutoSwitchLine("resolve failed")
                         return@LaunchedEffect
                     }
                 }
                 playStSeconds = result.stSeconds
                 playEtSeconds = result.etSeconds
+                // m3u8 净化：只在开关开启且确实删掉广告段时改用本地清单，失败回落原始 URL
+                val playUrl = if (result.isHls) {
+                    DesktopM3u8Purifier.prepare(result.url, result.headers) ?: result.url
+                } else {
+                    result.url
+                }
                 p.load(
-                    result.url,
+                    playUrl,
                     result.headers,
                     startMs = result.stSeconds * 1000L,
                     hls = result.isHls,
@@ -672,6 +817,7 @@ fun DesktopPlayerPage(
                 danmakuInline = null
                 danmakuItems = emptyList()
                 lyricSource = null
+                tryAutoSwitchLine("play api error")
             }
         }
         resolving = false
@@ -1018,10 +1164,9 @@ fun DesktopPlayerPage(
                         actions.onDanmuSettingClicked()
                         wake()
                     },
-                    onDownload = { if (!localFile && !live) downloadCurrentEpisode() },
                     onToggleFullscreen = { toggleFullscreen() },
                     onTogglePip = onTogglePip,
-                    liveMode = live,
+                    pipAvailable = pipAvailable,
                 )
             }
             Box(Modifier.align(Alignment.BottomCenter)) {
@@ -1229,28 +1374,100 @@ private fun fillInfoOsd(
     aspect: String,
     hwdec: Boolean,
     muted: Boolean,
+    player: DesktopMpvPlayer?,
+    gpu: Boolean,
 ) {
     val s = snapshot
+    val codec = listOf(s?.videoCodec.orEmpty(), s?.pixelFormat.orEmpty())
+        .filter { it.isNotBlank() }
+        .joinToString(" · ")
+        .ifBlank { "-" }
+    val fpsText = s?.fps?.takeIf { it > 0.0 }
+        ?.let { String.format(java.util.Locale.US, "%.3f fps", it) }
+        ?: "-"
+    val bitrateText = s?.videoBitrate?.takeIf { it > 0L }
+        ?.let { String.format(java.util.Locale.US, "%.2f Mbps", it / 1_000_000.0) }
+        ?: "-"
+    val decoder = s?.hwdecCurrent?.takeIf { it.isNotBlank() && it != "no" }
+    val decodeText = when {
+        decoder != null -> "硬件 · $decoder"
+        hwdec -> "软件（硬解回退）"
+        else -> "软件"
+    }
     ui.updateInfoOsdLeft(
         listOf(
             "标题" to title,
             "分辨率" to if (s != null && s.width > 0) s.width.toString() + "×" + s.height else "-",
+            "编码" to codec,
+            "帧率" to fpsText,
+            "码率" to bitrateText,
+            "色彩" to (s?.primaries?.takeIf { it.isNotBlank() } ?: "-"),
             "进度" to (formatTime(s?.positionMs ?: 0L) + " / " + formatTime(s?.durationMs ?: 0L)),
             "倍速" to formatSpeed(s?.speed ?: 1f),
-            "音量" to ((s?.volume ?: 100).toString() + if (muted) "（静音）" else ""),
             "缓冲" to ((s?.cachedMs ?: 0L) / 1000L).toString() + "s",
         ),
     )
     ui.updateInfoOsdRight(
         listOf(
             "播放器" to "libmpv",
+            "渲染" to if (gpu) "GPU · OpenGL" else "软件 · rgb0",
+            "解码" to decodeText,
+            "增强" to anime4kInfoText(player),
+            "着色器" to shaderChainText(player),
             "画面比例" to aspect,
-            "解码" to if (hwdec) "硬件" else "软件",
+            "音量" to ((s?.volume ?: 100).toString() + if (muted) "（静音）" else ""),
             "字幕" to if (s?.subtitleVisible == true) "开" else "关",
-            "状态" to if (s?.paused == true) "暂停" else "播放",
+            "状态" to when {
+                s?.eofReached == true -> "结束"
+                s?.pausedForCache == true -> "缓冲中"
+                s?.paused == true -> "暂停"
+                else -> "播放"
+            },
         ),
     )
     ui.updateInfoOsdFooter(null)
+}
+
+/** 增强是否生效的判定：GPU 渲染 → mpv 接受 glsl-shaders → 无 shader 错误。 */
+private fun anime4kInfoText(player: DesktopMpvPlayer?): String {
+    if (player == null) return "-"
+    if (!player.gpuRenderActive) return "不可用（软件渲染）"
+    if (player.glslShaderError) return "加载失败（见日志）"
+    if (!player.glslShadersActive) return "关闭"
+    val tier = Anime4kTier.current()
+    val mode = Anime4kMode.current()
+    val parts = mutableListOf("Anime4K", anime4kTierLabel(tier), if (mode == Anime4kMode.Anime) "动漫" else "真人")
+    if (Anime4kSettings.effectiveDeblur(mode)) parts += "去模糊"
+    return parts.joinToString(" · ")
+}
+
+private fun shaderChainText(player: DesktopMpvPlayer?): String = when {
+    player == null -> "-"
+    player.glslShaderError -> "编译失败"
+    player.glslShadersActive -> "已加载 " + player.glslShaderCount + " 段"
+    else -> "-"
+}
+
+/** 桌面端参数面板的 Anime4K 段：状态 + 回调（真正生效的是 mpv glsl-shaders）。 */
+private class Anime4kPanel(
+    val available: Boolean,
+    val enabled: Boolean,
+    val tierText: String,
+    val sharpen: Float,
+    val deblur: Boolean,
+    val mode: Anime4kMode,
+    val onToggle: (Boolean) -> Unit,
+    val onSharpen: (Float) -> Unit,
+    val onDeblur: (Boolean) -> Unit,
+    val onMode: (Anime4kMode) -> Unit,
+)
+
+private fun anime4kTierLabel(tier: Anime4kTier): String = when (tier) {
+    Anime4kTier.Light -> "轻量"
+    Anime4kTier.Standard -> "标准"
+    Anime4kTier.High -> "高"
+    Anime4kTier.Ultra -> "极致"
+    Anime4kTier.UpscaleOnly -> "仅超分"
 }
 
 private fun paramsSheet(
@@ -1258,6 +1475,8 @@ private fun paramsSheet(
     aspect: String,
     onSpeed: (Float) -> Unit,
     onAspect: (String) -> Unit,
+    anime4k: Anime4kPanel,
+    onDownload: (() -> Unit)?,
 ): ParamsSheetState {
     return ParamsSheetState(
         speed = ParamsChoice(
@@ -1279,22 +1498,29 @@ private fun paramsSheet(
         picture = PictureParamsState(
             preset = PicturePreset.Original,
             tuning = PictureProfile.OFF,
-            unavailableReason = PictureEffectUnavailableReason.DecoderUnsupported,
-            anime4kTierText = "",
-            anime4kEnabled = false,
-            anime4kUnavailable = true,
-            anime4kSharpen = 0f,
-            anime4kDeblur = false,
-            anime4kMode = Anime4kMode.Anime,
+            // GPU 模式下 Anime4K 可用，不再提示「当前解码方式不支持画面参数」
+            unavailableReason = if (anime4k.available) {
+                PictureEffectUnavailableReason.None
+            } else {
+                PictureEffectUnavailableReason.DecoderUnsupported
+            },
+            anime4kTierText = anime4k.tierText,
+            anime4kEnabled = anime4k.enabled,
+            anime4kUnavailable = !anime4k.available,
+            anime4kSharpen = anime4k.sharpen,
+            anime4kDeblur = anime4k.deblur,
+            anime4kMode = anime4k.mode,
             comparing = false,
-            onAnime4kToggled = {},
-            onAnime4kSharpenChanged = {},
-            onAnime4kDeblurToggled = {},
-            onAnime4kModeChanged = {},
+            onAnime4kToggled = anime4k.onToggle,
+            onAnime4kSharpenChanged = anime4k.onSharpen,
+            onAnime4kDeblurToggled = anime4k.onDeblur,
+            onAnime4kModeChanged = anime4k.onMode,
             onPresetSelected = {},
             onTuningChanged = {},
             onReset = {},
             onCompareChanged = {},
+            // mpv 用户着色器链路暂不支持左右分屏对比，隐藏入口避免误点
+            compareSupported = false,
         ),
         timeStartText = formatTime(0L),
         timeEndText = formatTime(0L),
@@ -1303,7 +1529,7 @@ private fun paramsSheet(
         onResetTime = {},
         onSearchDanmu = null,
         onSleepTimer = null,
-        onDownloadClicked = null,
+        onDownloadClicked = onDownload,
     )
 }
 
@@ -1320,6 +1546,7 @@ private fun openTrackDialog(
     val tip = when (type) {
         "audio" -> "音轨"
         "sub" -> "字幕"
+        "video" -> "视频轨"
         else -> "轨道"
     }
     val labels = filtered.map { it.display(tip) }.toMutableList()
@@ -1529,7 +1756,7 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
 
         override fun onAudioTrackClicked() = openTracks("audio")
 
-        override fun onVideoTrackClicked() = Unit
+        override fun onVideoTrackClicked() = openTracks("video")
 
         override fun onDanmuSettingClicked() {
             openDanmuSettings()

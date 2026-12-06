@@ -57,10 +57,20 @@ import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.common_cancel
 import com.github.avbox.ui.resources.common_confirm
+import com.github.avbox.ui.resources.common_live
+import com.github.avbox.ui.resources.ic_arrow_left
 import com.github.avbox.ui.resources.ic_settings_sync
 import com.github.avbox.ui.resources.icon_lock
+import com.github.avbox.ui.resources.live_epg
+import com.github.avbox.ui.resources.live_epg_empty
+import com.github.avbox.ui.resources.live_epg_of
+import com.github.avbox.ui.resources.live_now_playing
+import com.github.avbox.ui.resources.live_password_hint
+import com.github.avbox.ui.resources.live_password_title
+import com.github.avbox.ui.resources.live_replaying
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.painterResource
 import java.time.Instant
@@ -80,6 +90,8 @@ fun DesktopLivePage(
     repo: DesktopConfigRepository,
     client: DesktopSourceClient,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** 作为独立入口打开时显示返回按钮；null 表示嵌在导航 tab 里。 */
+    onBack: (() -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val startPad = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
@@ -99,6 +111,12 @@ fun DesktopLivePage(
     var epgDate by remember { mutableStateOf(LocalDate.now()) }
     var epgLineIndex by remember { mutableStateOf(0) }
     var channelChooser by remember { mutableStateOf<LiveChannelItem?>(null) }
+    val epgEmptyText = stringResource(Res.string.live_epg_empty)
+
+    // Esc / 返回键退出直播入口
+    com.github.avbox.osc.ui.platform.PlatformBackHandler(enabled = onBack != null) {
+        onBack?.invoke()
+    }
 
     fun reload(forceNetwork: Boolean) {
         if (refreshing) return
@@ -152,17 +170,28 @@ fun DesktopLivePage(
         val programs = DesktopLiveEpg.load(channel, repo.defaultEpg(), epgDate)
         epgPrograms = programs
         epgLoading = false
-        if (programs.isEmpty()) epgError = "暂无节目单数据"
+        if (programs.isEmpty()) epgError = epgEmptyText
     }
 
     AppTopBarScaffold(
         topBarStartInset = startPad,
         titleContent = {
             Text(
-                text = "直播",
+                text = stringResource(Res.string.common_live),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
+        },
+        navigationIcon = if (onBack != null) {
+            {
+                TopBarActionBox(
+                    iconRes = Res.drawable.ic_arrow_left,
+                    contentDescription = stringResource(Res.string.common_back),
+                    onClick = onBack,
+                )
+            }
+        } else {
+            null
         },
         actions = {
             TopBarActionBox(
@@ -238,7 +267,7 @@ fun DesktopLivePage(
                 pendingGroup = null
                 passwordInput = ""
             },
-            title = { Text("请输入分组密码") },
+            title = { Text(stringResource(Res.string.live_password_title)) },
             text = {
                 Column {
                     Text(group.groupName.orEmpty())
@@ -247,7 +276,7 @@ fun DesktopLivePage(
                         value = passwordInput,
                         onValueChange = { passwordInput = it },
                         singleLine = true,
-                        label = { Text("频道分组密码") },
+                        label = { Text(stringResource(Res.string.live_password_hint)) },
                     )
                 }
             },
@@ -276,7 +305,7 @@ fun DesktopLivePage(
     if (channelForEpg != null) {
         AVBoxAlertDialog(
             onDismissRequest = { epgChannel = null },
-            title = { Text("节目单 · " + channelForEpg.channelName.orEmpty()) },
+            title = { Text(stringResource(Res.string.live_epg_of, channelForEpg.channelName.orEmpty())) },
             text = {
                 Column(Modifier.width(560.dp)) {
                     Row(
@@ -397,13 +426,13 @@ fun DesktopLivePage(
                                 )
                                 if (live) {
                                     Text(
-                                        text = "直播中",
+                                        text = stringResource(Res.string.live_now_playing),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
                                 } else if (catchup) {
                                     Text(
-                                        text = "回看",
+                                        text = stringResource(Res.string.live_replaying),
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
@@ -569,7 +598,7 @@ private fun LiveChannelCard(
                     contentPadding = PaddingValues(horizontal = 6.dp, vertical = 2.dp),
                 ) {
                     Text(
-                        text = "节目单",
+                        text = stringResource(Res.string.live_epg),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary,
                     )

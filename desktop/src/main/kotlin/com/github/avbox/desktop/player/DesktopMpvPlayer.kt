@@ -1,6 +1,8 @@
 package com.github.avbox.desktop.player
 
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.KV
+import com.github.avbox.osc.util.KVKeys
 import com.sun.jna.Pointer
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -37,6 +39,13 @@ data class MpvSnapshot(
     val cachedMs: Long,
     val muted: Boolean = false,
     val subtitleVisible: Boolean = true,
+    /** 播放信息面板用的媒体元数据。 */
+    val videoCodec: String = "",
+    val pixelFormat: String = "",
+    val fps: Double = 0.0,
+    val videoBitrate: Long = 0L,
+    val primaries: String = "",
+    val hwdecCurrent: String = "",
 )
 
 /** 播放事件回调。 */
@@ -68,6 +77,25 @@ class DesktopMpvPlayer private constructor(
 
     @Volatile
     private var decoderName: String? = null
+
+    /** GPU 渲染是否真的启用（用户着色器只有 GPU 后端生效）。 */
+    @Volatile
+    var gpuRenderActive: Boolean = false
+        private set
+
+    /** mpv 是否已接受用户着色器链（`glsl-shaders` 设置成功且非空）。 */
+    @Volatile
+    var glslShadersActive: Boolean = false
+        private set
+
+    @Volatile
+    var glslShaderCount: Int = 0
+        private set
+
+    /** mpv 日志里出现过 shader/glsl 编译或加载错误。 */
+    @Volatile
+    var glslShaderError: Boolean = false
+        private set
 
     @Volatile
     private var videoWidth: Int = 0
@@ -101,6 +129,14 @@ class DesktopMpvPlayer private constructor(
         api.mpv_set_property_string(handle, "hwdec", hwdecValue())
         api.mpv_set_property_string(handle, "pause", "no")
         api.mpv_set_property_string(handle, "demuxer-lavf-format", if (hls) "hls" else "")
+        // 缓冲倍数（设置页 1..10x）→ demuxer 前向/回退缓存上限
+        val times = bufferTimes()
+        api.mpv_set_property_string(handle, "demuxer-max-bytes", (DEMUXER_MAX_BYTES_PER_UNIT * times).toString())
+        api.mpv_set_property_string(
+            handle,
+            "demuxer-max-back-bytes",
+            (DEMUXER_MAX_BACK_BYTES_PER_UNIT * times).toString(),
+        )
         val start = if (startMs > 0L) String.format(Locale.US, "%.3f", startMs / 1000.0) else "0"
         api.mpv_set_property_string(handle, "start", start)
         val code = api.mpv_command(handle, MpvLibrary.args("loadfile", url))
@@ -165,6 +201,12 @@ class DesktopMpvPlayer private constructor(
         api.mpv_set_property_string(handle, "sid", if (id <= 0) "no" else id.toString())
     }
 
+    /** 选择视频轨；id = -1 表示关闭画面轨（mpv `vid=no`）。 */
+    fun setVideoTrack(id: Int) {
+        if (closed) return
+        api.mpv_set_property_string(handle, "vid", if (id <= 0) "no" else id.toString())
+    }
+
     /** 加载外部字幕文件（在线搜索下载后调用），默认选中新加的字幕轨。 */
     fun addSubtitle(path: String) {
         if (closed) return
@@ -218,14 +260,46 @@ class DesktopMpvPlayer private constructor(
     fun currentVideoSize(): Pair<Int, Int> = videoWidth to videoHeight
 
     /**
-     * 创建 sw 渲染宿主（对齐上游 DesktopMpvKernel.createRenderHost）：
-     * 渲染线程把 mpv 帧画进 [sink]，onFrameReady 经 SwingUtilities 回 UI 线程。
-     * 返回 null 表示 render context 创建失败（UI 层降级显示错误卡片）。
+     * 设置 mpv 用户着色器链（`glsl-shaders`，路径列表）。
+     * 只在 GPU 渲染模式下生效；空字符串表示关闭。
+     */
+    fun setGlslShaders(paths: String) {
+        if (closed) return
+        val code = api.mpv_set_property_string(handle, "glsl-shaders", paths)
+        glslShaderCount = if (paths.isBlank()) {
+            0
+        } else {
+            paths.split(java.io.File.pathSeparator).count { it.isNotBlank() }
+        }
+        glslShadersActive = paths.isNotBlank() && code == 0
+        glslShaderError = false
+        AppLog.i(
+            "echo-mpv glsl-shaders code=$code count=$glslShaderCount path=" +
+                if (paths.isBlank()) "<off>" else paths,
+        )
+    }
+
+    /**
+     * 创建渲染宿主：优先 GPU（OpenGL render API，Anime4K 依赖），失败自动回退软件渲染。
+     * 返回 null 表示两种 render context 都创建失败（UI 层降级显示错误卡片）。
      */
     fun createRenderHost(sink: MpvFrameSink): MpvRenderHost? {
         if (closed) return null
-        val host = MpvRenderHost(api, handle, sink)
-        return if (host.start()) host else null
+        val preferGpu = preferGpuRender()
+        AppLog.i("echo-mpv render preference: " + if (preferGpu) "gpu" else "software")
+        val host = MpvRenderHost(api, handle, sink, preferGpu)
+        if (!host.start()) return null
+        gpuRenderActive = host.isGpu
+        return host
+    }
+
+    /** GPU 渲染开关：环境变量优先（排障用），其次读 KV，默认开启。 */
+    private fun preferGpuRender(): Boolean {
+        val env = System.getenv("AVBOX_GPU_RENDER")
+        if (!env.isNullOrBlank()) {
+            return env != "0" && !env.equals("false", ignoreCase = true)
+        }
+        return runCatching { KV.get(KVKeys.DESKTOP_GPU_RENDER, true) }.getOrDefault(true)
     }
 
     fun snapshot(): MpvSnapshot {
@@ -249,6 +323,13 @@ class DesktopMpvPlayer private constructor(
             cachedMs = (cachedSec * 1000.0).toLong(),
             muted = MpvLibrary.flag(api, handle, "mute"),
             subtitleVisible = MpvLibrary.flag(api, handle, "sub-visibility"),
+            videoCodec = MpvLibrary.string(api, handle, "video-codec").orEmpty(),
+            pixelFormat = MpvLibrary.string(api, handle, "video-params/pixelformat").orEmpty(),
+            fps = MpvLibrary.double(api, handle, "container-fps")
+                ?: (MpvLibrary.double(api, handle, "estimated-vf-fps") ?: 0.0),
+            videoBitrate = MpvLibrary.int64(api, handle, "video-bitrate") ?: 0L,
+            primaries = MpvLibrary.string(api, handle, "video-params/primaries").orEmpty(),
+            hwdecCurrent = decoderName.orEmpty(),
         )
     }
 
@@ -291,6 +372,10 @@ class DesktopMpvPlayer private constructor(
                 }
                 MpvLibrary.EVENT_LOG_MESSAGE -> {
                     val message = MpvLibrary.eventLogMessage(event!!) ?: continue
+                    if (message.second == "error" || message.second == "fatal") {
+                        val lower = message.third.lowercase()
+                        if ("shader" in lower || "glsl" in lower) glslShaderError = true
+                    }
                     if (keepLog(message)) {
                         AppLog.i("echo-mpv-log [${message.second}] ${message.first}: ${message.third.take(300)}")
                     }
@@ -325,8 +410,15 @@ class DesktopMpvPlayer private constructor(
         private const val SAMPLE_INTERVAL_MS = 200L
         private const val HWDEC_HARDWARE = "auto-safe"
         private const val HWDEC_SOFTWARE = "no"
-        private const val DEMUXER_MAX_BYTES = "134217728"
-        private const val DEMUXER_MAX_BACK_BYTES = "33554432"
+        /** 每 1x 前向缓存 32MB / 回退缓存 8MB；默认 3x ≈ 96MB 前向。 */
+        private const val DEMUXER_MAX_BYTES_PER_UNIT = 32L * 1024 * 1024
+        private const val DEMUXER_MAX_BACK_BYTES_PER_UNIT = 8L * 1024 * 1024
+
+        /** 读取设置页的缓冲倍数（1..10，默认 3）。 */
+        private fun bufferTimes(): Int =
+            runCatching { KV.get(KVKeys.BUFFER_TIMES, KVKeys.BUFFER_TIMES_DEFAULT) }
+                .getOrDefault(KVKeys.BUFFER_TIMES_DEFAULT)
+                .coerceIn(1, 10)
 
         /** 关心的 mpv 日志前缀（其余忽略，避免刷屏）。 */
         private val LOG_PREFIXES = listOf("ffmpeg", "demux", "stream", "tls", "http", "cplayer")
@@ -360,8 +452,8 @@ class DesktopMpvPlayer private constructor(
                 "keep-open" to "yes",
                 "hwdec" to if (hwdec) HWDEC_HARDWARE else HWDEC_SOFTWARE,
                 "cache" to "yes",
-                "demuxer-max-bytes" to DEMUXER_MAX_BYTES,
-                "demuxer-max-back-bytes" to DEMUXER_MAX_BACK_BYTES,
+                "demuxer-max-bytes" to (DEMUXER_MAX_BYTES_PER_UNIT * bufferTimes()).toString(),
+                "demuxer-max-back-bytes" to (DEMUXER_MAX_BACK_BYTES_PER_UNIT * bufferTimes()).toString(),
                 "audio-fallback-to-null" to "yes",
                 "ytdl" to HWDEC_SOFTWARE,
             )

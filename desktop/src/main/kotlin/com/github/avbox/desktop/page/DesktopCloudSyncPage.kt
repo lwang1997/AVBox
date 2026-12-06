@@ -45,6 +45,7 @@ import com.github.avbox.ui.resources.common_cancel
 import com.github.avbox.ui.resources.common_confirm
 import com.github.avbox.ui.resources.ic_arrow_left
 import com.github.avbox.ui.resources.ic_settings_sync
+import com.github.avbox.ui.resources.settings_sync_title
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -148,7 +149,7 @@ fun DesktopCloudSyncPage(
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = "云同步",
+                text = stringResource(Res.string.settings_sync_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )

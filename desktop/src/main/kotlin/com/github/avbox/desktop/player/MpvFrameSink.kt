@@ -24,7 +24,7 @@ import javax.swing.SwingUtilities
 class MpvFrameSink {
 
     /** 当前渲染面：target + 一块可复用的 Skia 位图。 */
-    private class RenderSurface(val target: MpvSwTarget) {
+    private class RenderSurface(val target: MpvRenderTarget) {
         val frameInfo: ImageInfo =
             ImageInfo(target.width, target.height, ColorType.RGB_888X, ColorAlphaType.OPAQUE)
         private val bitmap: Bitmap = Bitmap().apply { allocPixels(frameInfo) }
@@ -40,10 +40,18 @@ class MpvFrameSink {
 
     private var surface: RenderSurface? = null
 
+    /**
+     * 渲染面工厂：默认软件缓冲；GPU 模式下由 [MpvRenderHost] 换成 [MpvGlTarget]
+     * （工厂只在渲染线程调用，GPU 实现依赖该线程 current 的 GL 上下文）。
+     */
+    @Volatile
+    var targetFactory: (Int, Int) -> MpvRenderTarget = { width, height -> MpvSwTarget(width, height) }
+
     @Volatile
     private var stale: Boolean = false
 
-    private val requested = AtomicReference<MpvSwTarget?>()
+    /** 待切换的尺寸（宽, 高）。 */
+    private val requested = AtomicReference<IntArray?>()
     private val pending = AtomicReference<ByteArray?>(null)
     private val idle = ConcurrentLinkedQueue<ByteArray>()
     private val allocated = AtomicInteger()
@@ -65,15 +73,16 @@ class MpvFrameSink {
             if (current.target.width == size.first && current.target.height == size.second) return
         }
         requested.get()?.let { queued ->
-            if (queued.width == size.first && queued.height == size.second) return
+            if (queued[0] == size.first && queued[1] == size.second) return
         }
-        requested.set(MpvSwTarget(size.first, size.second))
+        requested.set(intArrayOf(size.first, size.second))
     }
 
-    /** 渲染线程取当前 target（顺便切换新请求的面）。 */
-    fun currentTarget(): MpvSwTarget? {
-        requested.getAndSet(null)?.let { next ->
-            surface = RenderSurface(next)
+    /** 渲染线程取当前 target（顺便切换新请求的面，并释放旧 target 的 GL 资源）。 */
+    fun currentTarget(): MpvRenderTarget? {
+        requested.getAndSet(null)?.let { size ->
+            surface?.target?.close()
+            surface = RenderSurface(targetFactory(size[0], size[1]))
             idle.clear()
             allocated.set(0)
         }
@@ -123,6 +132,7 @@ class MpvFrameSink {
     fun reset() {
         requested.set(null)
         pending.set(null)
+        surface?.target?.close()
         surface = null
         stale = false
         idle.clear()

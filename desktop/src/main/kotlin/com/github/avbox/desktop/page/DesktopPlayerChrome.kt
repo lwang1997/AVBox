@@ -49,7 +49,6 @@ import com.github.avbox.osc.ui.player.playerEdgePadding
 import com.github.avbox.osc.ui.player.playerPressEffect
 import com.github.avbox.osc.ui.player.playerTextSize
 import com.github.avbox.ui.resources.Res
-import com.github.avbox.ui.resources.ic_download
 import com.github.avbox.ui.resources.player_ic_forward_10
 import com.github.avbox.ui.resources.player_ic_fullscreen
 import com.github.avbox.ui.resources.player_ic_menu_audio
@@ -91,10 +90,9 @@ internal fun DesktopPlayerTopBar(
     actions: PlayerActions,
     fullscreen: Boolean,
     onDanmuSettings: () -> Unit,
-    onDownload: () -> Unit,
     onToggleFullscreen: () -> Unit,
     onTogglePip: () -> Unit,
-    liveMode: Boolean = false,
+    pipAvailable: Boolean = true,
 ) {
     val edge = playerEdgePadding()
     val sizeLine = listOf(state.videoSize, state.videoQuality)
@@ -185,21 +183,16 @@ internal fun DesktopPlayerTopBar(
                     )
                     TopAction(
                         iconRes = Res.drawable.player_ic_menu_video,
-                        description = "画面",
-                        onClick = actions::onParamsClicked,
+                        description = "视频轨",
+                        onClick = actions::onVideoTrackClicked,
                     )
-                    if (!liveMode) {
+                    if (pipAvailable) {
                         TopAction(
-                            iconRes = Res.drawable.ic_download,
-                            description = "下载本集",
-                            onClick = onDownload,
+                            iconRes = Res.drawable.player_ic_pip,
+                            description = "画中画",
+                            onClick = onTogglePip,
                         )
                     }
-                    TopAction(
-                        iconRes = Res.drawable.player_ic_pip,
-                        description = "画中画",
-                        onClick = onTogglePip,
-                    )
                     TopAction(
                         iconRes = Res.drawable.player_ic_fullscreen,
                         description = if (fullscreen) "退出全屏" else "全屏",
@@ -210,6 +203,15 @@ internal fun DesktopPlayerTopBar(
         }
     }
 }
+
+/** 对齐手机端 PlayerTopBar 的图标墨迹缩放。 */
+private val TopActionIconScale: Map<DrawableResource, Float> = mapOf(
+    Res.drawable.player_ic_menu_subtitle to 0.97f,
+    Res.drawable.player_ic_menu_danmu to 0.90f,
+    Res.drawable.player_ic_menu_audio to 0.96f,
+    Res.drawable.player_ic_menu_video to 0.96f,
+    Res.drawable.player_ic_pip to 0.92f,
+)
 
 @Composable
 private fun TopAction(
@@ -228,7 +230,8 @@ private fun TopAction(
         Image(
             painter = painterResource(iconRes),
             contentDescription = description,
-            modifier = Modifier.size(playerDim(38f)),
+            // 与手机端一致：不同图标的墨迹占比不同，单独缩放避免视觉大小不一致
+            modifier = Modifier.size(playerDim(38f) * (TopActionIconScale[iconRes] ?: 1f)),
         )
     }
 }

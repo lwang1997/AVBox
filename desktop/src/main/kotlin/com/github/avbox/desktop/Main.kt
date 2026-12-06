@@ -89,8 +89,6 @@ import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.PropertiesFileStore
 import com.github.avbox.osc.util.TmdbImageQuality
 import com.github.avbox.ui.resources.Res
-import com.github.avbox.ui.resources.common_live
-import com.github.avbox.ui.resources.ic_config_live
 import com.github.avbox.ui.resources.ic_tab_following
 import com.github.avbox.ui.resources.ic_tab_home
 import com.github.avbox.ui.resources.ic_tab_mine
@@ -369,8 +367,9 @@ fun main(args: Array<String>) {
                 }
             }
         }
-        // 独立播放窗口：主窗口保留在后台，可继续浏览；关闭播放窗口即结束会话
-        playerSession?.let { launch ->
+        // 独立播放窗口：主窗口保留在后台，可继续浏览；关闭播放窗口即结束会话。
+        // 内嵌模式由 Shell 自己在主窗口里渲染，这里不创建窗口。
+        playerSession?.takeIf { !it.inline }?.let { launch ->
             // 同一窗口内换片源/换集时按会话重建播放页，避免旧 mpv 实例与下标残留
             key(launch) {
                 DesktopPlayerWindow(launch = launch, onClose = { DesktopPlayerLauncher.close() })
@@ -478,6 +477,7 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
                     live = launch.live,
                     liveHeaders = launch.liveHeaders,
                     musicMode = launch.music,
+                    triedLineFlags = launch.triedLineFlags,
                     onClose = onClose,
                     fullscreen = fullscreen,
                     onToggleFullscreen = toggleFullscreen,
@@ -510,18 +510,25 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
         var secondaryOpen by remember { mutableStateOf(false) }
         // 详情页与原版一致：内容从窗口顶部开始（背幕铺到标题栏下），其余页面让出 36dp 标题栏
         var detailOpen by remember { mutableStateOf(false) }
+        // 直播：与手机端一致，作为导航中间的独立入口（不是普通 tab），进入后收起导航
+        var liveOpen by remember { mutableStateOf(false) }
+        // 内嵌播放：设置里选择「直接在当前界面播放」时，播放器覆盖主窗口内容
+        val playerSession by DesktopPlayerLauncher.session.collectAsState()
+        val inlineSession = playerSession?.takeIf { it.inline }
+        var inlineFullscreen by remember { mutableStateOf(false) }
         DesktopWindowFrame(
             onClose = onClose,
-            immersiveTitleBar = detailOpen,
-            contentTopInset = if (detailOpen) 0.dp else 36.dp,
+            // 内嵌播放全屏时让出标题栏，窗口模式下仍保留可拖拽的标题栏
+            immersiveTitleBar = detailOpen || (inlineSession != null && inlineFullscreen),
+            contentTopInset = if (detailOpen || (inlineSession != null && inlineFullscreen)) 0.dp else 36.dp,
         ) {
-        // 产品壳：与手机端同一个 MainShell（:ui 共享代码），导航视觉完全一致
+        Box(Modifier.fillMaxSize()) {
+        // 产品壳：与手机端同一个 MainShell（:ui 共享代码），tab 顺序与 app 完全一致
         MainShell(
             tabs = listOf(
                 MainShellTab(Res.string.tab_home, Res.drawable.ic_tab_home),
-                MainShellTab(Res.string.common_live, Res.drawable.ic_config_live),
-                MainShellTab(Res.string.tab_following, Res.drawable.ic_tab_following),
                 MainShellTab(Res.string.tab_records, Res.drawable.ic_tab_records),
+                MainShellTab(Res.string.tab_following, Res.drawable.ic_tab_following),
                 MainShellTab(Res.string.tab_mine, Res.drawable.ic_tab_mine),
             ),
             page = { index, contentPadding, _ ->
@@ -533,19 +540,14 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                     )
-                    1 -> DesktopLivePage(
-                        repo = repo,
-                        client = client,
-                        contentPadding = contentPadding,
-                    )
-                    2 -> DesktopFollowingPage(
+                    1 -> DesktopRecordsPage(
                         repo = repo,
                         client = client,
                         contentPadding = contentPadding,
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                     )
-                    3 -> DesktopRecordsPage(
+                    2 -> DesktopFollowingPage(
                         repo = repo,
                         client = client,
                         contentPadding = contentPadding,
@@ -561,10 +563,71 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                     )
                 }
             },
+            onLiveAction = { liveOpen = true },
             // 原版桌面固定左侧竖排玻璃胶囊（不随窗口宽度切成底部栏）
             navAxisOverride = NavAxis.Vertical,
-            navHidden = secondaryOpen,
+            navHidden = secondaryOpen || liveOpen,
         )
+        if (liveOpen) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = MaterialTheme.colorScheme.surfaceContainer,
+            ) {
+                DesktopLivePage(
+                    repo = repo,
+                    client = client,
+                    onBack = { liveOpen = false },
+                )
+            }
+        }
+        // 内嵌播放器：覆盖导航与页面内容，关闭后回到原来的浏览/详情状态
+        if (inlineSession != null) {
+            // 换集/换源时按会话重建播放页，避免旧 mpv 实例与下标残留
+            key(inlineSession) {
+            Surface(
+                modifier = Modifier.fillMaxSize(),
+                color = androidx.compose.ui.graphics.Color.Black,
+            ) {
+                DesktopPlayerPage(
+                    client = inlineSession.client,
+                    source = inlineSession.source,
+                    playFlag = inlineSession.playFlag,
+                    url = inlineSession.url,
+                    title = inlineSession.title,
+                    episodes = inlineSession.episodes,
+                    initialIndex = inlineSession.index,
+                    vodInfo = inlineSession.vodInfo,
+                    localFile = inlineSession.localFile,
+                    live = inlineSession.live,
+                    liveHeaders = inlineSession.liveHeaders,
+                    musicMode = inlineSession.music,
+                    triedLineFlags = inlineSession.triedLineFlags,
+                    onClose = {
+                        if (inlineFullscreen) {
+                            DesktopWindowHost.exitFullscreen?.invoke()
+                            inlineFullscreen = false
+                        }
+                        DesktopPlayerLauncher.close()
+                    },
+                    fullscreen = inlineFullscreen,
+                    onToggleFullscreen = {
+                        val next = DesktopWindowHost.toggleFullscreen?.invoke() ?: false
+                        inlineFullscreen = next
+                        next
+                    },
+                    pipMode = false,
+                    onTogglePip = {},
+                    pipAvailable = false,
+                )
+            }
+            }
+            DisposableEffect(Unit) {
+                onDispose {
+                    if (inlineFullscreen) DesktopWindowHost.exitFullscreen?.invoke()
+                }
+            }
+        }
+        }
         }
     }
 }

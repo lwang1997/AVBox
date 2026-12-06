@@ -99,7 +99,9 @@ fun PlaySettingsScreen(
             } else {
                 PlaySettingsPlatform.DEFAULT_KERNEL
             }
+            val mobile = platform.mobileOnlyOptions
             SettingsGroup(title = stringResource(Res.string.settings_group_play_picture)) {
+                if (mobile) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsOptionMenuRow(
                         title = stringResource(Res.string.settings_play_kernel),
@@ -155,7 +157,8 @@ fun PlaySettingsScreen(
                         onSelect = { idx -> PlaybackSettingsState.exoDecode = if (idx == 1) DecodeSoft else DecodeHard },
                     )
                 }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
+                }
+                SettingsCard(if (mobile) SettingsCardPosition.MIDDLE else SettingsCardPosition.FIRST) {
                     val tiers = Anime4kTier.entries
                     val labels = tiers.map { stringResource(it.label) }
                     val selected = tiers.indexOfFirst { it.name == config.anime4kTier }.coerceAtLeast(0)
@@ -211,6 +214,7 @@ fun PlaySettingsScreen(
             Spacer(Modifier.height(28.dp))
 
             SettingsGroup(title = stringResource(Res.string.settings_group_play_behavior)) {
+                if (mobile) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_play_kernel_prewarm),
@@ -270,7 +274,8 @@ fun PlaySettingsScreen(
                         onCheckedChange = { PlaybackSettingsState.miniProgress = it },
                     )
                 }
-                SettingsCard(SettingsCardPosition.MIDDLE) {
+                }
+                SettingsCard(if (mobile) SettingsCardPosition.MIDDLE else SettingsCardPosition.FIRST) {
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_play_introdb),
                         subtitle = stringResource(Res.string.settings_play_introdb_subtitle),
@@ -297,6 +302,7 @@ fun PlaySettingsScreen(
                 }
             }
 
+            if (mobile) {
             Spacer(Modifier.height(28.dp))
 
             SettingsGroup(title = stringResource(Res.string.settings_group_preload_cache)) {
@@ -355,6 +361,7 @@ fun PlaySettingsScreen(
                     )
                 }
             }
+            }
 
             Spacer(Modifier.height(28.dp))
 
@@ -378,6 +385,7 @@ fun PlaySettingsScreen(
                         },
                     )
                 }
+                if (mobile) {
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_download_wifi_only),
@@ -411,6 +419,7 @@ fun PlaySettingsScreen(
                             DownloadSettings.method = idx
                         },
                     )
+                }
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(

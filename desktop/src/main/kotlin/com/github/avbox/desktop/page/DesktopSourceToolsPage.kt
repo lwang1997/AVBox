@@ -58,6 +58,7 @@ import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.ic_arrow_left
+import com.github.avbox.ui.resources.settings_source_tools_title
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
@@ -87,7 +88,7 @@ fun DesktopSourceToolsPage(
     AppTopBarScaffold(
         titleContent = {
             Text(
-                text = "源工具",
+                text = stringResource(Res.string.settings_source_tools_title),
                 style = MaterialTheme.typography.headlineSmall,
                 color = MaterialTheme.colorScheme.onSurface,
             )
