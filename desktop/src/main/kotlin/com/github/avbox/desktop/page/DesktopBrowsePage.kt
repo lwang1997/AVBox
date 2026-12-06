@@ -40,6 +40,7 @@ import androidx.compose.ui.unit.dp
 
 import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.desktop.data.DesktopGraph
+import com.github.avbox.desktop.data.DesktopSiteHealth
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.data.DesktopSourceClient.Outcome
 import com.github.avbox.osc.bean.Movie
@@ -102,6 +103,8 @@ fun DesktopBrowsePage(
     }
     // 继续观看卡片的角标：播放进度是共享 StateFlow；集数快照不是流，随列表变化重取
     val playedPercents by PlaybackProgress.percents.collectAsState()
+    // 站点健康：真实请求 + 源抽屉打开时的低并发补查，抽屉里的徽标实时更新
+    val sourceHealth by DesktopSiteHealth.results.collectAsState()
     val episodeTotals = remember(controller.continueWatching) { EpisodeTotals.snapshot() }
     var detailTarget by remember { mutableStateOf<DetailTarget?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
@@ -164,9 +167,9 @@ fun DesktopBrowsePage(
             fallbackPic = target.pic,
             contentPadding = contentPadding,
             onBack = { detailTarget = null },
-            onPlay = { url, label, episodes, index, playFlag ->
+            onPlay = { url, label, episodes, index, playFlag, vodInfo ->
                 DesktopPlayerLauncher.open(
-                    PlayerLaunch(url, label, episodes, index, client, target.source, playFlag),
+                    PlayerLaunch(url, label, episodes, index, client, target.source, playFlag, vodInfo),
                 )
             },
         )
@@ -215,6 +218,7 @@ fun DesktopBrowsePage(
             pageLoading = controller.pageLoading,
             sources = controller.sources,
             currentSource = controller.source,
+            sourceHealth = sourceHealth,
             recState = controller.recState,
             recVideos = controller.recVideos,
             partitions = controller.homePartitions,
@@ -238,6 +242,7 @@ fun DesktopBrowsePage(
             onRetryPartition = controller::retryPartition,
             onSwitchSource = controller::selectSource,
             onSwitchSubscribe = { controller.switchSubscribe(it) },
+            onOpenSources = { controller.probeSourceHealth() },
             onApplySearchSources = controller::applySearchSources,
             onOpenSearch = { searchOpen = true },
             onSearchSimilar = { keyword ->
@@ -563,6 +568,16 @@ class DesktopBrowseController(
             source = repo.homeSource()
             source?.let { refresh() }
         }
+    }
+
+    /** 打开源抽屉时补齐健康采样：只查没有近期数据的站点，低并发执行。 */
+    fun probeSourceHealth() {
+        DesktopSiteHealth.probe(
+            scope = scope,
+            sources = sources,
+            supports = { client.supports(it) },
+            probe = { client.sorts(it) },
+        )
     }
 
     fun selectSource(site: SourceBean) {

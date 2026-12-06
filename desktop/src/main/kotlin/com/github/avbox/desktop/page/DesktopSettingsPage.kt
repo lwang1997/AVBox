@@ -25,6 +25,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import com.github.avbox.desktop.data.DesktopBackup
 import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.osc.api.TmdbApi
 import com.github.avbox.osc.api.TmdbPoster
@@ -52,6 +53,7 @@ import com.github.avbox.osc.ui.page.TmdbTest
 import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.osc.ui.settings.UiSettingsState
+import com.github.avbox.osc.util.ApiLineSignal
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
@@ -60,6 +62,9 @@ import com.github.avbox.osc.util.TmdbImageQuality
 import com.github.avbox.ui.resources.*
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import java.awt.FileDialog
+import java.awt.Frame
+import java.io.File
 
 private enum class SettingsRoute { Home, Theme, Play, Preference, Config, Log }
 
@@ -90,6 +95,7 @@ fun DesktopSettingsPage(
     val back = { route = SettingsRoute.Home }
     when (route) {
         SettingsRoute.Home -> SettingsHome(
+            repo = repo,
             versionName = versionName,
             startPad = startPad,
             bottomPad = bottomPad,
@@ -136,6 +142,7 @@ private fun SettingsPageFrame(
 
 @Composable
 private fun SettingsHome(
+    repo: DesktopConfigRepository,
     versionName: String,
     startPad: androidx.compose.ui.unit.Dp,
     bottomPad: androidx.compose.ui.unit.Dp,
@@ -147,6 +154,12 @@ private fun SettingsHome(
     var cacheText by remember { mutableStateOf(FileUtils.formatCacheSize(FileUtils.cacheSize())) }
     var showClearCache by remember { mutableStateOf(false) }
     var showAbout by remember { mutableStateOf(false) }
+    // 本地备份：导出走保存对话框，恢复走「选文件 → 二次确认 → 整表替换」
+    val scope = rememberCoroutineScope()
+    var backupBusy by remember { mutableStateOf(false) }
+    var pendingRestore by remember { mutableStateOf<File?>(null) }
+    var showRestoreConfirm by remember { mutableStateOf(false) }
+    var showRestartPrompt by remember { mutableStateOf(false) }
 
     // 原版 SettingsPageUi：历史条数与 DOH 选项都在进入页面时格式化好，直接喂给下拉行。
     val historyOptions = (0..2).map { index ->
@@ -157,6 +170,10 @@ private fun SettingsHome(
     }
     val dohIndex = uiConfig.dohIndex.coerceIn(0, (dohLabels.size - 1).coerceAtLeast(0))
     val cacheClearedText = stringResource(Res.string.toast_cache_cleared)
+    val exportDoneText = stringResource(Res.string.toast_backup_exported)
+    val exportFailedText = stringResource(Res.string.toast_backup_export_failed)
+    val importEmptyText = stringResource(Res.string.toast_backup_empty)
+    val importFailedPrefix = stringResource(Res.string.toast_backup_import_failed, "")
 
     AppTopBarScaffold(
         topBarStartInset = startPad,
@@ -258,7 +275,51 @@ private fun SettingsHome(
                 }
             }
 
-            // 分组三：关于 / GitHub
+            // 分组三：本地备份（观看数据 + 设置 + 配置缓存）
+            SettingsGroup(title = null) {
+                SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_backup_export),
+                        subtitle = "导出观看记录、收藏、追剧与设置到 zip 文件",
+                        iconRes = Res.drawable.ic_export,
+                        onClick = {
+                            if (!backupBusy) {
+                                pickBackupSaveTarget(
+                                    dir = DesktopBackup.backupDir(repo.dataDir),
+                                    defaultName = DesktopBackup.defaultFileName(),
+                                )?.let { target ->
+                                    scope.launch {
+                                        backupBusy = true
+                                        runCatching { DesktopBackup.exportTo(repo.dataDir, target, versionName) }
+                                            .onSuccess { file ->
+                                                PlatformToast.show(exportDoneText + ": " + file.absolutePath)
+                                            }
+                                            .onFailure { PlatformToast.show(exportFailedText) }
+                                        backupBusy = false
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_backup_import),
+                        subtitle = "从 zip 备份恢复本机观看数据与设置（覆盖）",
+                        iconRes = Res.drawable.ic_file_choose,
+                        onClick = {
+                            if (!backupBusy) {
+                                pickBackupFile()?.let {
+                                    pendingRestore = it
+                                    showRestoreConfirm = true
+                                }
+                            }
+                        },
+                    )
+                }
+            }
+
+            // 分组四：关于 / GitHub
             SettingsGroup(title = null) {
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsRow(
@@ -304,6 +365,64 @@ private fun SettingsHome(
         )
     }
 
+    val restoreFile = pendingRestore
+    if (showRestoreConfirm && restoreFile != null) {
+        AVBoxAlertDialog(
+            onDismissRequest = {
+                showRestoreConfirm = false
+                pendingRestore = null
+            },
+            title = { Text(stringResource(Res.string.settings_backup_confirm_title)) },
+            text = { Text(stringResource(Res.string.settings_backup_confirm_text)) },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreConfirm = false
+                        pendingRestore = null
+                        scope.launch {
+                            backupBusy = true
+                            when (val result = DesktopBackup.importFrom(repo.dataDir, restoreFile)) {
+                                is DesktopBackup.ImportResult.Success -> {
+                                    UiSettingsState.reload()
+                                    showRestartPrompt = true
+                                    runCatching { repo.load(useCache = true) }
+                                    // 首页/追剧等 tab 常驻，不重建；用信号让它们按新配置重载
+                                    ApiLineSignal.notifyChanged()
+                                }
+
+                                is DesktopBackup.ImportResult.Empty -> PlatformToast.show(importEmptyText)
+                                is DesktopBackup.ImportResult.Failed ->
+                                    PlatformToast.show(importFailedPrefix + result.message)
+                            }
+                            backupBusy = false
+                        }
+                    },
+                ) { Text(stringResource(Res.string.common_confirm)) }
+            },
+            dismissButton = {
+                TextButton(
+                    onClick = {
+                        showRestoreConfirm = false
+                        pendingRestore = null
+                    },
+                ) { Text(stringResource(Res.string.common_cancel)) }
+            },
+        )
+    }
+
+    if (showRestartPrompt) {
+        AVBoxAlertDialog(
+            onDismissRequest = { showRestartPrompt = false },
+            title = { Text(stringResource(Res.string.toast_backup_imported)) },
+            text = { Text(stringResource(Res.string.settings_restart_after_backup)) },
+            confirmButton = {
+                TextButton(onClick = { showRestartPrompt = false }) {
+                    Text(stringResource(Res.string.common_confirm))
+                }
+            },
+        )
+    }
+
     if (showAbout) {
         // 原版 AboutSheet：只展示版本号与免责声明
         AVBoxBottomSheet(onDismissRequest = { showAbout = false }) {
@@ -327,6 +446,31 @@ private fun openGithub() {
     runCatching {
         java.awt.Desktop.getDesktop().browse(java.net.URI("https://github.com/lwang1997/AVBox"))
     }
+}
+
+/** 备份写入位置：AWT 保存对话框，默认落在数据目录的 backup 子目录。 */
+private fun pickBackupSaveTarget(dir: File, defaultName: String): File? {
+    dir.mkdirs()
+    val dialog = FileDialog(null as Frame?, "导出备份", FileDialog.SAVE)
+    dialog.directory = dir.absolutePath
+    dialog.file = defaultName
+    dialog.isVisible = true
+    val picked = dialog.file ?: return null
+    val base = dialog.directory ?: return null
+    val file = File(base, picked)
+    return if (file.name.endsWith(".zip", ignoreCase = true)) file
+    else File(file.parentFile, file.name + ".zip")
+}
+
+/** 备份读取来源：AWT 打开对话框，只筛 zip。 */
+private fun pickBackupFile(): File? {
+    val dialog = FileDialog(null as Frame?, "选择备份文件", FileDialog.LOAD)
+    dialog.setFilenameFilter { _, name -> name.endsWith(".zip", ignoreCase = true) }
+    dialog.file = "*.zip"
+    dialog.isVisible = true
+    val picked = dialog.file ?: return null
+    val dir = dialog.directory ?: return null
+    return File(dir, picked)
 }
 
 /** 配置管理页的 TMDB 分段内容（与原版共用同一个 `ConfigTmdbScreen`）。 */

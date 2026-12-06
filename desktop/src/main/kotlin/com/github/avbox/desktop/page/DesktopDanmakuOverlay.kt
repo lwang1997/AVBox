@@ -100,6 +100,8 @@ fun DesktopDanmakuOverlay(
             baseFlightMs,
             config.sizeScale,
             config.maxLine,
+            config.timeOffsetSeconds,
+            config.randomColor,
             measurer,
             density,
         ) {
@@ -111,6 +113,8 @@ fun DesktopDanmakuOverlay(
                 baseFontPx = baseFontPx,
                 baseFlightMs = baseFlightMs,
                 sizeScale = config.sizeScale,
+                timeOffsetMs = config.timeOffsetSeconds * 1000L,
+                randomColor = config.randomColor,
                 measurer = measurer,
                 density = density,
             )
@@ -166,6 +170,8 @@ private fun prepareDanmaku(
     baseFontPx: Float,
     baseFlightMs: Long,
     sizeScale: Float,
+    timeOffsetMs: Long,
+    randomColor: Boolean,
     measurer: TextMeasurer,
     density: androidx.compose.ui.unit.Density,
 ): List<PreparedDanmaku> {
@@ -175,11 +181,14 @@ private fun prepareDanmaku(
     val out = ArrayList<PreparedDanmaku>(items.size)
 
     for (item in items) {
+        val time = item.timeMs + timeOffsetMs
+        if (time < 0) continue
+        val colorInt = if (randomColor) DanmuSettingsState.randomColorFor(item.text.hashCode()) else item.color
         val fontPx = (baseFontPx * sizeScale * (item.size / 25f)).coerceIn(12f, baseFontPx * 2.4f)
         val style = TextStyle(
             fontSize = with(density) { fontPx.toSp() },
             fontWeight = FontWeight.Medium,
-            color = Color(item.color),
+            color = Color(colorInt),
             shadow = Shadow(
                 color = Color.Black.copy(alpha = 0.9f),
                 offset = Offset(1.5f, 1.5f),
@@ -196,17 +205,17 @@ private fun prepareDanmaku(
         when (item.mode) {
             MODE_TOP, MODE_BOTTOM -> {
                 val free = if (item.mode == MODE_TOP) topFree else bottomFree
-                val lane = (0 until laneCount).firstOrNull { free[it] <= item.timeMs }
+                val lane = (0 until laneCount).firstOrNull { free[it] <= time }
                 if (lane == null) continue
-                free[lane] = item.timeMs + FIXED_DURATION_MS
+                free[lane] = time + FIXED_DURATION_MS
                 out.add(
                     PreparedDanmaku(
                         layout = layout,
-                        color = Color(item.color),
+                        color = Color(colorInt),
                         mode = item.mode,
                         lane = lane,
-                        startMs = item.timeMs,
-                        endMs = item.timeMs + FIXED_DURATION_MS,
+                        startMs = time,
+                        endMs = time + FIXED_DURATION_MS,
                     ),
                 )
             }
@@ -215,21 +224,21 @@ private fun prepareDanmaku(
                 val flight = (baseFlightMs * (widthPx + textWidth) / (widthPx + baseFontPx * 8f))
                     .toLong()
                     .coerceIn(3000L, 20000L)
-                val lane = (0 until laneCount).firstOrNull { scrollFree[it] <= item.timeMs }
+                val lane = (0 until laneCount).firstOrNull { scrollFree[it] <= time }
                 if (lane == null) continue
                 // 前一条完全进入屏幕后才允许下一条进同一条轨道
                 val enterMs = (flight.toFloat() * widthPx / (widthPx + textWidth))
                     .toLong()
                     .coerceAtLeast(600L)
-                scrollFree[lane] = item.timeMs + enterMs + 80L
+                scrollFree[lane] = time + enterMs + 80L
                 out.add(
                     PreparedDanmaku(
                         layout = layout,
-                        color = Color(item.color),
+                        color = Color(colorInt),
                         mode = item.mode,
                         lane = lane,
-                        startMs = item.timeMs,
-                        endMs = item.timeMs + flight,
+                        startMs = time,
+                        endMs = time + flight,
                     ),
                 )
             }

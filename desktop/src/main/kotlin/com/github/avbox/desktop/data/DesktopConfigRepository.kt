@@ -24,7 +24,7 @@ import java.util.function.Supplier
  *
  * 磁盘缓存写 `~/.avbox/config_cache.json`（含来源 url），换源时自动失效。
  */
-class DesktopConfigRepository(private val dataDir: File) {
+class DesktopConfigRepository(val dataDir: File) {
 
     private val cacheFile: File = File(dataDir, "config_cache.json")
     private val cacheStampFile: File = File(dataDir, "config_cache.url")

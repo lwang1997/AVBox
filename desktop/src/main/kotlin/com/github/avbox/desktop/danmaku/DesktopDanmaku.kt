@@ -1,8 +1,8 @@
 package com.github.avbox.desktop.danmaku
 
+import com.github.avbox.osc.bean.DanmuSearchResult
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.util.AppLog
-import com.github.avbox.osc.util.DanmuSettingsConfig
 import com.github.avbox.osc.util.DanmuSettingsState
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -45,7 +45,7 @@ object DesktopDanmaku {
         val config = DanmuSettingsState.config
         val inlineItems = runCatching {
             val raw = fetchInline(inline) ?: return@runCatching emptyList()
-            parse(raw, config)
+            parse(raw)
         }.getOrElse {
             AppLog.e("desktop-danmaku inline error: " + it.message)
             emptyList()
@@ -58,11 +58,50 @@ object DesktopDanmaku {
             AppLog.e("desktop-danmaku search error: " + it.message)
             null
         } ?: return@withContext emptyList()
-        runCatching { parse(comment, config) }.getOrElse {
+        runCatching { parse(comment) }.getOrElse {
             AppLog.e("desktop-danmaku parse error: " + it.message)
             emptyList()
         }
     }
+
+    /**
+     * 手动搜索在线弹幕：按关键词查剧集列表，返回可点击的候选（name 展示名，url 弹幕地址）。
+     * 接口与自动搜索一致（自定义 API 或内置 /api/v2）。
+     */
+    suspend fun searchOnline(keyword: String, episode: String): List<DanmuSearchResult> =
+        withContext(Dispatchers.IO) {
+            val config = DanmuSettingsState.config
+            val base = config.api.trim().trimEnd('/').ifBlank { BUILTIN_API }
+            val name = URLEncoder.encode(keyword, "UTF-8")
+            val number = Regex("\\d+").find(episode)?.value?.toIntOrNull()
+            val url = base + "/api/v2/search/episodes?anime=" + name + if (number != null) "&episode=" + number else ""
+            val body = httpText(url) ?: return@withContext emptyList()
+            val root = runCatching { JsonParser.parseString(body) }.getOrNull()
+                ?: return@withContext emptyList()
+            val episodes = ArrayList<JsonObject>()
+            collectEpisodes(root, episodes)
+            val out = LinkedHashMap<String, DanmuSearchResult>()
+            for (obj in episodes) {
+                val id = obj.str("episodeId") ?: obj.str("id") ?: continue
+                if (id.isBlank() || out.containsKey(id)) continue
+                val title = titleOf(obj).ifBlank {
+                    episodeNumber(obj)?.let { "第${it}集" } ?: "剧集 $id"
+                }
+                out[id] = DanmuSearchResult(
+                    title,
+                    base + "/api/v2/comment/" + id + "?format=json",
+                    false,
+                )
+            }
+            out.values.toList()
+        }
+
+    /** 拉取手动选择的候选弹幕并解析。 */
+    suspend fun loadSearchResult(result: DanmuSearchResult): List<DanmuItem> =
+        withContext(Dispatchers.IO) {
+            val raw = httpText(result.url) ?: return@withContext emptyList()
+            parse(raw)
+        }
 
     private fun fetchInline(inline: String?): String? {
         val value = inline?.trim().orEmpty()
@@ -155,19 +194,15 @@ object DesktopDanmaku {
 
     /* ---------------------------------------------------------- 解析 */
 
-    private fun parse(raw: String, config: DanmuSettingsConfig): List<DanmuItem> {
+    /**
+     * 解析原始弹幕。时间轴偏移与随机色由渲染层实时应用（设置改动立即生效），
+     * 这里只保留原始时间与颜色。
+     */
+    private fun parse(raw: String): List<DanmuItem> {
         val text = raw.trim()
         if (text.isEmpty()) return emptyList()
         val items = if (text.startsWith("<")) parseXml(text) else parseJson(text)
-        val offsetMs = config.timeOffsetSeconds * 1000L
-        val out = ArrayList<DanmuItem>(items.size)
-        for (item in items) {
-            val time = item.timeMs + offsetMs
-            if (time < 0) continue
-            val color = if (config.randomColor) DanmuSettingsState.randomColor() else item.color
-            out.add(item.copy(timeMs = time, color = color))
-        }
-        out.sortBy { it.timeMs }
+        val out = items.sortedBy { it.timeMs }
         AppLog.i("desktop-danmaku loaded count=" + out.size)
         return out
     }

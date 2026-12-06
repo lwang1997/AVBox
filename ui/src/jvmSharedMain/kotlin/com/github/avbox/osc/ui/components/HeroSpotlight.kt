@@ -44,6 +44,7 @@ import com.github.avbox.osc.util.AppLog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.github.avbox.osc.ui.platform.horizontalDragPager
 import com.github.avbox.osc.ui.platform.screenHeightDp
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
@@ -127,7 +128,9 @@ fun HeroSpotlight(
     ) {
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize(),
+            modifier = Modifier
+                .fillMaxSize()
+                .horizontalDragPager(pagerState),
             beyondViewportPageCount = 1,
         ) { page ->
             val video = videos[page % count]

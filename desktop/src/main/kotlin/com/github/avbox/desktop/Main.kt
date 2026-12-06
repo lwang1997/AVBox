@@ -363,6 +363,7 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
                     title = launch.title,
                     episodes = launch.episodes,
                     initialIndex = launch.index,
+                    vodInfo = launch.vodInfo,
                     onClose = onClose,
                     fullscreen = fullscreen,
                     onToggleFullscreen = toggleFullscreen,

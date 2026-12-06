@@ -4,7 +4,9 @@ import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
+import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.FollowDays
+import com.github.avbox.osc.data.HistoryWriter
 import com.github.avbox.osc.data.LineRule
 import com.github.avbox.osc.data.LineRuleStore
 import com.github.avbox.osc.ui.DetailContentHost
@@ -38,8 +40,8 @@ internal class DesktopDetailHost(
     private val scope: CoroutineScope,
 ) : DetailContentHost {
 
-    /** 选集点击回调：url + 展示名 + 当前线路全集 + 下标。 */
-    var onPlayEpisode: ((url: String, label: String, episodes: List<VodInfo.VodSeries>, index: Int) -> Unit)? = null
+    /** 选集点击回调：url + 展示名 + 当前线路全集 + 下标 + 播放用的剧集快照。 */
+    var onPlayEpisode: ((url: String, label: String, episodes: List<VodInfo.VodSeries>, index: Int, playing: VodInfo) -> Unit)? = null
 
     private val _vodUi = MutableStateFlow<VodUiSnapshot?>(null)
     override val vodUi: StateFlow<VodUiSnapshot?> = _vodUi.asStateFlow()
@@ -224,9 +226,15 @@ internal class DesktopDetailHost(
     }
 
     private fun playAt(list: List<VodInfo.VodSeries>, index: Int) {
+        val current = info ?: return
         val episode = list.getOrNull(index) ?: return
         val label = episode.name?.takeIf { it.isNotBlank() } ?: "第${index + 1}集"
-        onPlayEpisode?.invoke(episode.url.orEmpty(), label, list, index)
+        // 与手机端一致：点开选集即写入观看记录（含当前集备注），记录页/继续观看据此展示
+        val playing = current.copy(playIndex = index, playNote = label)
+        updateInfo { it.copy(playIndex = index, playNote = label) }
+        EpisodeTotals.putFromVod(playing)
+        HistoryWriter.write(firstsourceKey, playing)
+        onPlayEpisode?.invoke(episode.url.orEmpty(), label, list, index, playing)
     }
 
     // —— TMDB 区块（与手机端 DetailViewModel 同一套 TmdbPoster 缓存/解析链路）——

@@ -191,7 +191,8 @@ fun DesktopDetailPage(
     fallbackPic: String? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onBack: () -> Unit,
-    onPlay: (url: String, label: String, episodes: List<Pair<String, String>>, index: Int, playFlag: String?) -> Unit = { _, _, _, _, _ -> },
+    onPlay: (url: String, label: String, episodes: List<Pair<String, String>>, index: Int, playFlag: String?, vodInfo: VodInfo?) -> Unit =
+        { _, _, _, _, _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     val host = remember(source.key, videoId) { DesktopDetailHost(source, videoId, scope) }
@@ -231,13 +232,14 @@ fun DesktopDetailPage(
     }
 
     LaunchedEffect(host) {
-        host.onPlayEpisode = { url, label, episodes, index ->
+        host.onPlayEpisode = { url, label, episodes, index, playing ->
             onPlay(
                 url,
                 fallbackTitle + "·" + label,
                 episodes.map { (it.name ?: "") to (it.url ?: "") },
                 index,
-                host.info?.playFlag,
+                playing.playFlag,
+                playing,
             )
         }
     }

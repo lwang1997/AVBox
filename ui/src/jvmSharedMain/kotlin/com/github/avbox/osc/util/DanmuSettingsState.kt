@@ -124,6 +124,15 @@ object DanmuSettingsState {
         return parseHexColor(PALETTE[index])
     }
 
+    /**
+     * 按给定种子取预设颜色：同一条弹幕每次重组颜色都相同，避免「随机色」在播放中闪色。
+     * 桌面端弹幕层用它替代每次解析时随机。
+     */
+    fun randomColorFor(seed: Int): Int {
+        val index = (seed and Int.MAX_VALUE) % PALETTE.size
+        return parseHexColor(PALETTE[index])
+    }
+
     private fun parseHexColor(hex: String): Int {
         val body = hex.removePrefix("#")
         val rgb = body.toLong(16).toInt()

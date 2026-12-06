@@ -182,6 +182,8 @@ class HomeScreenActions(
     val isSubscribeDisabled: (HomeSubscribeOption) -> Boolean = { false },
     val onRefreshSubscribes: () -> Unit = {},
     val onOpenSearch: () -> Unit = {},
+    /** 源抽屉打开（桌面端用它触发站点健康补查，手机端忽略）。 */
+    val onOpenSources: () -> Unit = {},
     val onSearchSimilar: (String) -> Unit = {},
     val onApplySearchSources: (Set<String>) -> Unit = {},
     val onOpenConfigManage: () -> Unit = {},
@@ -261,6 +263,7 @@ fun HomeScreen(
                         .heightIn(min = 40.dp)
                         .clickable {
                             actions.onRefreshSubscribes()
+                            actions.onOpenSources()
                             showSourceSheet = true
                         }
                         .padding(horizontal = 12.dp, vertical = 8.dp),

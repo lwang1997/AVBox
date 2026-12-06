@@ -88,8 +88,7 @@ internal fun DesktopPlayerTopBar(
     state: PlayerUiState,
     actions: PlayerActions,
     fullscreen: Boolean,
-    danmuOn: Boolean,
-    onToggleDanmu: () -> Unit,
+    onDanmuSettings: () -> Unit,
     onToggleFullscreen: () -> Unit,
 ) {
     val edge = playerEdgePadding()
@@ -171,9 +170,8 @@ internal fun DesktopPlayerTopBar(
                     )
                     TopAction(
                         iconRes = Res.drawable.player_ic_menu_danmu,
-                        description = "弹幕",
-                        enabled = danmuOn,
-                        onClick = onToggleDanmu,
+                        description = "弹幕设置",
+                        onClick = onDanmuSettings,
                     )
                     TopAction(
                         iconRes = Res.drawable.player_ic_menu_audio,

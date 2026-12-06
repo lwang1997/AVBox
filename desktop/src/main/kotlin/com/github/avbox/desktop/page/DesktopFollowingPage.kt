@@ -111,9 +111,9 @@ fun DesktopFollowingPage(
             fallbackPic = detail.pic,
             contentPadding = contentPadding,
             onBack = { detailTarget = null },
-            onPlay = { url, label, episodes, index, playFlag ->
+            onPlay = { url, label, episodes, index, playFlag, vodInfo ->
                 DesktopPlayerLauncher.open(
-                    PlayerLaunch(url, label, episodes, index, client, detail.source, playFlag),
+                    PlayerLaunch(url, label, episodes, index, client, detail.source, playFlag, vodInfo),
                 )
             },
         )

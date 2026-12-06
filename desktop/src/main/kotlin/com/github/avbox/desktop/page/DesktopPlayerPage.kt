@@ -62,6 +62,10 @@ import com.github.avbox.desktop.player.MpvRenderHost
 import com.github.avbox.desktop.player.MpvSnapshot
 import com.github.avbox.desktop.player.MpvTrack
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.bean.VodInfo
+import com.github.avbox.osc.data.HistoryWriter
+import com.github.avbox.osc.data.PlaybackProgress
+import com.github.avbox.osc.data.WatchProgressStore
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.player.effect.PictureEffectUnavailableReason
 import com.github.avbox.osc.player.effect.PicturePreset
@@ -70,6 +74,7 @@ import com.github.avbox.osc.player.effect.anime4k.Anime4kMode
 import com.github.avbox.osc.player.gesture.VideoGestureActions
 import com.github.avbox.osc.player.gesture.VideoGestureHandler
 import com.github.avbox.osc.player.gesture.VideoGestureSession
+import com.github.avbox.osc.player.state.DanmuSettingSheetState
 import com.github.avbox.osc.player.state.ParamsChoice
 import com.github.avbox.osc.player.state.ParamsSheetState
 import com.github.avbox.osc.player.state.PictureParamsState
@@ -85,12 +90,14 @@ import com.github.avbox.osc.ui.player.PlayerSpeedBoostHint
 import com.github.avbox.osc.ui.player.PlayerTipLayer
 import com.github.avbox.osc.ui.player.playerDim
 import com.github.avbox.osc.ui.player.videoGestureLayer
+import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.osc.util.DanmuSettingsState
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.player_ic_play
 import org.jetbrains.compose.resources.painterResource
 import java.awt.Desktop
 import java.net.URI
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -112,6 +119,7 @@ fun DesktopPlayerPage(
     title: String,
     episodes: List<Pair<String, String>>,
     initialIndex: Int,
+    vodInfo: VodInfo? = null,
     onClose: () -> Unit,
     fullscreen: Boolean = false,
     onToggleFullscreen: (() -> Boolean)? = null,
@@ -155,10 +163,15 @@ fun DesktopPlayerPage(
     var renderHost by remember { mutableStateOf<MpvRenderHost?>(null) }
     var renderFailed by remember { mutableStateOf(false) }
     var danmakuItems by remember { mutableStateOf<List<DanmuItem>>(emptyList()) }
+    // 站点 play 返回的弹幕地址：重新加载 / 修改自动搜索时复用，避免重新解析直链
+    var danmakuInline by remember { mutableStateOf<String?>(null) }
+    var danmuSearchOpen by remember { mutableStateOf(false) }
 
     // UI 状态
     val lastInteractionAt =
         remember { java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()) }
+    // 观看进度节流：mpv tick 很密，5 秒落一次即可（与手机端采样节奏一致）
+    val lastProgressAt = remember { AtomicLong(0L) }
     var lastPointerX by remember { mutableFloatStateOf(Float.NaN) }
     var lastPointerY by remember { mutableFloatStateOf(Float.NaN) }
     var resolving by remember { mutableStateOf(false) }
@@ -180,9 +193,29 @@ fun DesktopPlayerPage(
     fun playEpisode(index: Int) {
         if (index !in episodes.indices) return
         currentIndex = index
+        // 换集也刷新观看记录，记录页的「看到第几集」才跟着走
+        vodInfo?.let { vod ->
+            val playing = vod.copy(
+                playIndex = index,
+                playNote = episodes.getOrNull(index)?.first.orEmpty(),
+            )
+            HistoryWriter.write(playing.sourceKey ?: source.key.orEmpty(), playing)
+        }
         resolveError = null
         playbackError = null
         wake()
+    }
+
+    /** 重新解析本集弹幕：设置里的颜色/时间轴/自动搜索改动后由弹幕面板触发。 */
+    fun reloadDanmaku() {
+        scope.launch {
+            danmakuItems = emptyList()
+            danmakuItems = DesktopDanmaku.resolve(
+                inline = danmakuInline,
+                title = title,
+                episode = episodes.getOrNull(currentIndex)?.first.orEmpty(),
+            )
+        }
     }
 
     fun toggleFullscreen(): Boolean {
@@ -229,6 +262,21 @@ fun DesktopPlayerPage(
                     player?.setAspectOverride(aspectValueOf(option))
                     player?.setPanscan(if (option == ASPECT_FILL) 1f else 0f)
                 },
+            ),
+        )
+    }
+    controller.openDanmuSettings = {
+        ui.dismissParamsSheet()
+        ui.openDanmuSettingSheet(
+            DanmuSettingSheetState(
+                onOpenSearch = {
+                    ui.dismissDanmuSettingSheet()
+                    danmuSearchOpen = true
+                },
+                onReset = { reloadDanmaku() },
+                onAutoSearchEnabled = { reloadDanmaku() },
+                danmuShown = DanmuSettingsState.open,
+                onShownChange = { DanmuSettingsState.open = it },
             ),
         )
     }
@@ -301,6 +349,8 @@ fun DesktopPlayerPage(
             controller.muted = s.muted
             updateUiFromSnapshot(ui, s)
             if (ui.infoOsdVisible) fillInfoOsd(ui, title, s, aspect, hwdec, s.muted)
+            val playingUrl = episodes.getOrNull(currentIndex)?.second?.takeIf { it.isNotEmpty() } ?: url
+            saveWatchProgress(s, vodInfo, currentIndex, episodes, playingUrl, lastProgressAt)
         }
         // 等首帧组合完成再请求焦点（太早 request 会抛 NotInitialized）
         withFrameNanos { }
@@ -331,6 +381,7 @@ fun DesktopPlayerPage(
                 p.load(outcome.value.url, outcome.value.headers, hls = outcome.value.isHls)
                 resolving = false
                 // 站点自带弹幕优先；没有就按设置自动搜索（网络请求，不阻塞起播）
+                danmakuInline = outcome.value.danmaku
                 danmakuItems = emptyList()
                 val episodeLabel = episodes.getOrNull(currentIndex)?.first.orEmpty()
                 danmakuItems = DesktopDanmaku.resolve(
@@ -343,6 +394,7 @@ fun DesktopPlayerPage(
             is DesktopSourceClient.Outcome.Err -> {
                 resolveError = outcome.message
                 ui.updatePlayState(PlayState.ERROR)
+                danmakuInline = null
                 danmakuItems = emptyList()
             }
         }
@@ -581,8 +633,7 @@ fun DesktopPlayerPage(
                     state = ui,
                     actions = actions,
                     fullscreen = fullscreen,
-                    danmuOn = danmuConfig.open,
-                    onToggleDanmu = {
+                    onDanmuSettings = {
                         actions.onDanmuSettingClicked()
                         wake()
                     },
@@ -620,6 +671,36 @@ fun DesktopPlayerPage(
             )
         }
 
+        // 弹幕设置：开关 / 自动搜索 / 颜色 / 速度 / 字号 / 行数 / 透明度 / 时间轴
+        ui.danmuSettingSheet?.let { danmuSheet ->
+            DesktopDanmuSheet(
+                sheet = danmuSheet,
+                itemCount = danmakuItems.size,
+                onReload = { reloadDanmaku() },
+                panelWidth = playerDim(560f),
+                onDismiss = ui::dismissDanmuSettingSheet,
+            )
+        }
+
+        // 在线弹幕手动搜索：选中后直接替换本集弹幕
+        if (danmuSearchOpen) {
+            DesktopDanmuSearchSheet(
+                initialWord = vodInfo?.name ?: title.substringBefore("·"),
+                onPick = { result ->
+                    scope.launch {
+                        val items = DesktopDanmaku.loadSearchResult(result)
+                        if (items.isNotEmpty()) {
+                            danmakuItems = items
+                        } else {
+                            PlatformToast.show("未获取到弹幕")
+                        }
+                    }
+                },
+                panelWidth = playerDim(560f),
+                onDismiss = { danmuSearchOpen = false },
+            )
+        }
+
         ui.selectDialog?.let { dialog ->
             PlayerSelectDialog(
                 dialogState = dialog,
@@ -630,6 +711,36 @@ fun DesktopPlayerPage(
 }
 
 /* ------------------------------------------------------------------ 控制层 */
+
+private const val PROGRESS_SAVE_INTERVAL_MS = 5_000L
+
+/**
+ * 观看进度落库：百分比（首页/记录页的进度条）+ 集内位置（下次继续播放）。
+ * 没有剧集快照（如从旧入口启动）时跳过，不影响播放。
+ */
+private fun saveWatchProgress(
+    snapshot: MpvSnapshot,
+    vodInfo: VodInfo?,
+    index: Int,
+    episodes: List<Pair<String, String>>,
+    progressKey: String,
+    lastAt: AtomicLong,
+) {
+    val vod = vodInfo ?: return
+    val position = snapshot.positionMs
+    val duration = snapshot.durationMs
+    if (position <= 0 || duration <= 0) return
+    val now = System.currentTimeMillis()
+    val previous = lastAt.get()
+    if (now - previous < PROGRESS_SAVE_INTERVAL_MS) return
+    if (!lastAt.compareAndSet(previous, now)) return
+    val playing = vod.copy(
+        playIndex = index,
+        playNote = episodes.getOrNull(index)?.first.orEmpty(),
+    )
+    PlaybackProgress.onProgress(playing, position.toInt(), duration.toInt())
+    WatchProgressStore.save(WatchProgressStore.ownerOf(playing), progressKey, position, duration)
+}
 
 private fun updateUiFromSnapshot(ui: PlayerUiState, s: MpvSnapshot) {
     ui.updatePosition(s.positionMs.toInt())
@@ -780,6 +891,7 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
     var toggleFullscreen: () -> Boolean = { false }
     var playEpisode: (Int) -> Unit = {}
     var openParams: () -> Unit = {}
+    var openDanmuSettings: () -> Unit = {}
     var openTracks: (String) -> Unit = {}
     var cycleSpeed: () -> Unit = {}
     var toggleOsd: () -> Unit = {}
@@ -945,7 +1057,7 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
         override fun onVideoTrackClicked() = Unit
 
         override fun onDanmuSettingClicked() {
-            DanmuSettingsState.open = !DanmuSettingsState.open
+            openDanmuSettings()
         }
 
         override fun onDanmuSettingLongClicked() = onDanmuSettingClicked()

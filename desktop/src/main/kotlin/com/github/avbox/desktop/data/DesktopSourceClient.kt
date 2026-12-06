@@ -78,8 +78,8 @@ class DesktopSourceClient(
     /** 分类树 + 首页推荐位。 */
     suspend fun sorts(source: SourceBean): Outcome<AbsSortXml> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
-        try {
-            val t0 = System.currentTimeMillis()
+        val t0 = System.currentTimeMillis()
+        val outcome = try {
             AppLog.i("desktop sorts req " + source.key)
             val body = when (source.type) {
                 3 -> jarLoader.getSpider(source, globalJar()).homeContent(true).orEmpty()
@@ -94,15 +94,19 @@ class DesktopSourceClient(
             val parsed = SourceJsonParser.parseSort(gson, body)
             if (parsed == null) {
                 AppLog.e("desktop sorts failed " + source.key + ": 分类解析失败（响应 " + body.length + " 字节）")
-                return@withContext Outcome.Err("分类解析失败（响应 " + body.length + " 字节）")
+                Outcome.Err("分类解析失败（响应 " + body.length + " 字节）")
+            } else {
+                AppLog.i("desktop sorts resp " + source.key + " " + (System.currentTimeMillis() - t0) + "ms len=" + body.length)
+                // 首页推荐位（`list` 字段）如果没随分类一起下发，就不再额外请求，交给「分类页」承担
+                Outcome.Ok(parsed)
             }
-            AppLog.i("desktop sorts resp " + source.key + " " + (System.currentTimeMillis() - t0) + "ms len=" + body.length)
-            // 首页推荐位（`list` 字段）如果没随分类一起下发，就不再额外请求，交给「分类页」承担
-            Outcome.Ok(parsed)
         } catch (t: Throwable) {
             AppLog.e("desktop sorts failed " + source.key + ": " + t.message)
             Outcome.Err(t.message ?: t.javaClass.simpleName)
         }
+        // 首页请求即真实使用样本：成功/失败与耗时直接进站点健康。
+        DesktopSiteHealth.record(source, outcome is Outcome.Ok, System.currentTimeMillis() - t0)
+        outcome
     }
 
     /** 分类列表。 */

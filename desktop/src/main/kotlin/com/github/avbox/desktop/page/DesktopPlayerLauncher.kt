@@ -2,6 +2,7 @@ package com.github.avbox.desktop.page
 
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.bean.VodInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,6 +16,8 @@ internal data class PlayerLaunch(
     val client: DesktopSourceClient,
     val source: SourceBean,
     val playFlag: String?,
+    /** 剧集快照：播放器用它写观看进度 / 换集时刷新观看记录。 */
+    val vodInfo: VodInfo? = null,
 )
 
 /**
