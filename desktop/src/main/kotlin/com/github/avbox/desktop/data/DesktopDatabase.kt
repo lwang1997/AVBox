@@ -22,7 +22,11 @@ object DesktopDatabase {
     @Volatile
     private var instance: AppDataBase? = null
 
+    @Volatile
+    private var dataDirRef: File? = null
+
     fun get(dataDir: File): AppDataBase {
+        dataDirRef = dataDir
         return instance ?: synchronized(this) {
             instance ?: build(dataDir).also {
                 instance = it
@@ -31,6 +35,9 @@ object DesktopDatabase {
             }
         }
     }
+
+    /** 已初始化的数据目录（播放器等组件存放临时资源用）。 */
+    fun dataDir(): File? = dataDirRef
 
     private fun build(dataDir: File): AppDataBase {
         val dbFile = File(dataDir, DB_NAME)

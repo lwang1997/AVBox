@@ -70,16 +70,22 @@ import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.common_cancel
 import com.github.avbox.ui.resources.common_delete
 import com.github.avbox.ui.resources.common_edit
+import com.github.avbox.ui.resources.common_live
 import com.github.avbox.ui.resources.common_save
 import com.github.avbox.ui.resources.common_tmdb
 import com.github.avbox.ui.resources.common_vod
+import com.github.avbox.ui.resources.config_add_live_source
 import com.github.avbox.ui.resources.config_add_subscribe
+import com.github.avbox.ui.resources.config_edit_live_source
 import com.github.avbox.ui.resources.config_edit_subscribe
+import com.github.avbox.ui.resources.config_empty_live_source
 import com.github.avbox.ui.resources.config_empty_subscribe
+import com.github.avbox.ui.resources.config_live_source_hint
 import com.github.avbox.ui.resources.config_field_name
 import com.github.avbox.ui.resources.config_field_url
 import com.github.avbox.ui.resources.config_pick_local
 import com.github.avbox.ui.resources.ic_arrow_left
+import com.github.avbox.ui.resources.ic_config_live
 import com.github.avbox.ui.resources.ic_config_tmdb
 import com.github.avbox.ui.resources.ic_config_vod
 import com.github.avbox.ui.resources.ic_delete
@@ -97,7 +103,7 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
-private enum class ConfigMode { Vod, Tmdb }
+private enum class ConfigMode { Vod, Live, Tmdb }
 
 /** 订阅条目（`名字\t链接`），与原版 `subscribe_list` 的存盘格式一致。 */
 private data class SubscribeEntry(val name: String, val url: String)
@@ -121,13 +127,19 @@ private fun parseSubscribe(value: String): SubscribeEntry {
 private fun encodeSubscribe(entry: SubscribeEntry): String =
     entry.name.ifEmpty { entry.url } + SUBSCRIBE_SPLIT + entry.url
 
-private fun loadSubscribeEntries(): List<SubscribeEntry> =
-    KV.get(KVKeys.SUBSCRIBE_LIST, ArrayList<String>()).map { parseSubscribe(it) }
+private fun loadSubscribeEntries(key: String): List<SubscribeEntry> =
+    KV.get(key, ArrayList<String>()).map { parseSubscribe(it) }
 
-private fun saveSubscribeEntries(entries: List<SubscribeEntry>): List<SubscribeEntry> {
-    KV.put(KVKeys.SUBSCRIBE_LIST, ArrayList(entries.map { encodeSubscribe(it) }))
+private fun saveSubscribeEntries(key: String, entries: List<SubscribeEntry>): List<SubscribeEntry> {
+    KV.put(key, ArrayList(entries.map { encodeSubscribe(it) }))
     return entries
 }
+
+private fun subscribeKeyOf(mode: ConfigMode): String =
+    if (mode == ConfigMode.Live) KVKeys.LIVE_SUBSCRIBE_LIST else KVKeys.SUBSCRIBE_LIST
+
+private fun activeUrlOf(mode: ConfigMode): String =
+    KV.get(if (mode == ConfigMode.Live) KVKeys.LIVE_API_URL else KVKeys.API_URL, "")
 
 /**
  * 桌面端「配置管理」：与原版 1.4.0 一致，只保留「点播 / TMDB」两段
@@ -143,7 +155,8 @@ fun DesktopConfigManagePage(
 ) {
     val scope = rememberCoroutineScope()
     var mode by remember { mutableStateOf(ConfigMode.Vod) }
-    var items by remember { mutableStateOf(loadSubscribeEntries()) }
+    var vodItems by remember { mutableStateOf(loadSubscribeEntries(KVKeys.SUBSCRIBE_LIST)) }
+    var liveItems by remember { mutableStateOf(loadSubscribeEntries(KVKeys.LIVE_SUBSCRIBE_LIST)) }
     var activeUrl by remember { mutableStateOf(KV.get(KVKeys.API_URL, "")) }
     var manageMode by remember { mutableStateOf(false) }
     var selected by remember { mutableStateOf(emptySet<String>()) }
@@ -157,24 +170,61 @@ fun DesktopConfigManagePage(
         selected = emptySet()
     }
 
-    fun applyEntries(next: List<SubscribeEntry>): List<SubscribeEntry> =
-        saveSubscribeEntries(next).also { items = it }
+    fun itemsOf(target: ConfigMode): List<SubscribeEntry> =
+        if (target == ConfigMode.Live) liveItems else vodItems
+
+    fun applyEntries(next: List<SubscribeEntry>): List<SubscribeEntry> {
+        saveSubscribeEntries(subscribeKeyOf(mode), next)
+        if (mode == ConfigMode.Live) liveItems = next else vodItems = next
+        return next
+    }
 
     fun deleteSelected() {
         val urls = selected.map { parseSubscribe(it).url }
         if (urls.isEmpty()) return
         val removingActive = urls.contains(activeUrl)
-        applyEntries(items.filterNot { encodeSubscribe(it) in selected })
+        applyEntries(itemsOf(mode).filterNot { encodeSubscribe(it) in selected })
         exitManage()
         if (removingActive) {
-            repo.switchTo("")
+            if (mode == ConfigMode.Live) {
+                repo.switchLiveTo("")
+                scope.launch { repo.loadLive(useCache = true) }
+            } else {
+                repo.switchTo("")
+                ApiLineSignal.notifyChanged()
+            }
             activeUrl = ""
-            ApiLineSignal.notifyChanged()
+        }
+    }
+
+    /** 切换独立直播源：写入 `live_api_url` 后强制重新拉取（json/m3u/txt/本地文件）。 */
+    fun switchLive(entry: SubscribeEntry) {
+        if (busy || entry.url.isEmpty()) return
+        if (entry.url == activeUrl) return
+        busy = true
+        hint = IMPORTING_HINT
+        scope.launch {
+            val target = entry.url.trim()
+            repo.switchLiveTo(target)
+            repo.loadLive(useCache = false).fold(
+                onSuccess = {
+                    activeUrl = target
+                    hint = if (repo.liveGroups().isEmpty()) "直播源解析为空，请检查内容格式" else ""
+                },
+                onFailure = {
+                    hint = "直播源加载失败：" + (it.message ?: it.javaClass.simpleName)
+                },
+            )
+            busy = false
         }
     }
 
     /** 切到某条订阅：远程走网络强拉，本地文件直接解析文本并写缓存。 */
     fun switchTo(entry: SubscribeEntry) {
+        if (mode == ConfigMode.Live) {
+            switchLive(entry)
+            return
+        }
         if (busy || entry.url.isEmpty()) return
         if (entry.url == activeUrl) return
         busy = true
@@ -212,12 +262,31 @@ fun DesktopConfigManagePage(
         }
     }
 
-    // 与上游一致：启动时把当前 api_url 补进订阅列表，避免列表为空看不到当前源。
+    // 与上游一致：启动时把当前生效地址补进各自的订阅列表，避免列表为空看不到当前源。
     LaunchedEffect(Unit) {
-        val current = KV.get(KVKeys.API_URL, "").trim()
-        if (current.isNotEmpty() && items.none { it.url == current }) {
-            applyEntries(items + SubscribeEntry(current, current))
+        var changed = false
+        listOf(ConfigMode.Vod, ConfigMode.Live).forEach { target ->
+            val current = activeUrlOf(target).trim()
+            if (current.isEmpty()) return@forEach
+            val list = itemsOf(target)
+            if (list.none { it.url == current }) {
+                saveSubscribeEntries(subscribeKeyOf(target), list + SubscribeEntry(current, current))
+                changed = true
+            }
         }
+        if (changed) {
+            vodItems = loadSubscribeEntries(KVKeys.SUBSCRIBE_LIST)
+            liveItems = loadSubscribeEntries(KVKeys.LIVE_SUBSCRIBE_LIST)
+        }
+    }
+
+    // 切换分段时同步当前生效地址，并退出多选状态
+    LaunchedEffect(mode) {
+        activeUrl = activeUrlOf(mode)
+        manageMode = false
+        selected = emptySet()
+        editTarget = null
+        addOpen = false
     }
 
     // 提示浮层 5 秒后自动消失（原版 HINT_MILLIS）。
@@ -230,8 +299,8 @@ fun DesktopConfigManagePage(
 
     PlatformBackHandler(enabled = manageMode) { exitManage() }
 
-    val currentItems = items
-    val canManage = manageMode && currentItems.isNotEmpty() && mode == ConfigMode.Vod
+    val currentItems = itemsOf(mode)
+    val canManage = manageMode && currentItems.isNotEmpty() && mode != ConfigMode.Tmdb
 
     AppTopBarScaffold(
         titleContent = {
@@ -280,10 +349,16 @@ fun DesktopConfigManagePage(
                             onClick = { deleteSelected() },
                         )
                     }
-                } else if (mode == ConfigMode.Vod) {
+                } else if (mode != ConfigMode.Tmdb) {
                     TopBarActionBox(
                         iconRes = Res.drawable.ic_subscribe_add,
-                        contentDescription = stringResource(Res.string.config_add_subscribe),
+                        contentDescription = stringResource(
+                            if (mode == ConfigMode.Live) {
+                                Res.string.config_add_live_source
+                            } else {
+                                Res.string.config_add_subscribe
+                            },
+                        ),
                         onClick = { addOpen = true },
                     )
                 }
@@ -297,6 +372,11 @@ fun DesktopConfigManagePage(
                         label = stringResource(Res.string.common_vod),
                         value = ConfigMode.Vod,
                         iconPainter = painterResource(Res.drawable.ic_config_vod),
+                    ),
+                    SegmentOption(
+                        label = stringResource(Res.string.common_live),
+                        value = ConfigMode.Live,
+                        iconPainter = painterResource(Res.drawable.ic_config_live),
                     ),
                     SegmentOption(
                         label = stringResource(Res.string.common_tmdb),
@@ -337,7 +417,13 @@ fun DesktopConfigManagePage(
                 } else if (currentItems.isEmpty()) {
                     LoadStateBox(
                         state = LoadState.Empty,
-                        emptyText = stringResource(Res.string.config_empty_subscribe),
+                        emptyText = stringResource(
+                            if (m == ConfigMode.Live) {
+                                Res.string.config_empty_live_source
+                            } else {
+                                Res.string.config_empty_subscribe
+                            },
+                        ),
                         errorText = "",
                         retryText = "",
                         emptyIconRes = Res.drawable.ic_empty_record,
@@ -404,8 +490,14 @@ fun DesktopConfigManagePage(
         val editing = editTarget
         AddSubscribeDialog(
             title = stringResource(
-                if (editing != null) Res.string.config_edit_subscribe else Res.string.config_add_subscribe,
+                when {
+                    mode == ConfigMode.Live && editing != null -> Res.string.config_edit_live_source
+                    mode == ConfigMode.Live -> Res.string.config_add_live_source
+                    editing != null -> Res.string.config_edit_subscribe
+                    else -> Res.string.config_add_subscribe
+                },
             ),
+            hint = if (mode == ConfigMode.Live) stringResource(Res.string.config_live_source_hint) else null,
             initialName = editing?.name.orEmpty(),
             initialUrl = editing?.url.orEmpty(),
             onDismiss = {
@@ -535,6 +627,7 @@ private fun AddSubscribeDialog(
     title: String,
     initialName: String,
     initialUrl: String,
+    hint: String? = null,
     onDismiss: () -> Unit,
     onSave: (name: String, url: String) -> Unit,
     onPickFile: () -> Pair<String, String>?,
@@ -588,6 +681,14 @@ private fun AddSubscribeDialog(
                     singleLine = true,
                     label = { Text(stringResource(Res.string.config_field_url)) },
                 )
+                if (!hint.isNullOrBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        text = hint,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
         },
         confirmButton = {
@@ -606,7 +707,8 @@ private fun AddSubscribeDialog(
 private fun pickLocalConfig(): File? {
     val dialog = FileDialog(null as Frame?, "选择配置文件", FileDialog.LOAD)
     dialog.setFilenameFilter { _, name ->
-        name.endsWith(".json", ignoreCase = true) || name.endsWith(".txt", ignoreCase = true)
+        name.endsWith(".json", ignoreCase = true) || name.endsWith(".txt", ignoreCase = true) ||
+            name.endsWith(".m3u", ignoreCase = true) || name.endsWith(".m3u8", ignoreCase = true)
     }
     dialog.file = "*.json"
     dialog.isVisible = true

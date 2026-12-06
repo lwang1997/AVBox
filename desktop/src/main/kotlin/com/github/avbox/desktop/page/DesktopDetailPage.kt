@@ -28,12 +28,15 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
+import com.github.avbox.desktop.data.DesktopDownloadManager
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.data.DesktopSourceClient.Outcome
+import com.github.avbox.osc.bean.DownloadRequest
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.ui.DetailHeroPoster
+import com.github.avbox.osc.ui.EpisodeSheet
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.TopBarActionBox
@@ -53,6 +56,7 @@ import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.common_retry
 import com.github.avbox.ui.resources.ic_arrow_left
+import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -157,7 +161,7 @@ private fun DetailContent(
                             "请到首页顶栏搜索「" + keyword + "」",
                         )
                     },
-                    onMusic = {},
+                    onMusic = { host.playMusic() },
                     onCast = {},
                     // 侧边导航占宽时内容整体右移，导航胶囊才不会盖住标题/播放按钮
                     bottomContentPadding = 32.dp,
@@ -191,8 +195,16 @@ fun DesktopDetailPage(
     fallbackPic: String? = null,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     onBack: () -> Unit,
-    onPlay: (url: String, label: String, episodes: List<Pair<String, String>>, index: Int, playFlag: String?, vodInfo: VodInfo?) -> Unit =
-        { _, _, _, _, _, _ -> },
+    onPlay: (
+        url: String,
+        label: String,
+        episodes: List<Pair<String, String>>,
+        index: Int,
+        playFlag: String?,
+        vodInfo: VodInfo?,
+        music: Boolean,
+    ) -> Unit =
+        { _, _, _, _, _, _, _ -> },
 ) {
     val scope = rememberCoroutineScope()
     val host = remember(source.key, videoId) { DesktopDetailHost(source, videoId, scope) }
@@ -207,9 +219,17 @@ fun DesktopDetailPage(
     var loading by remember(source.key, videoId) { mutableStateOf(true) }
     var error by remember(source.key, videoId) { mutableStateOf<String?>(null) }
     var reloadTick by remember(source.key, videoId) { mutableStateOf(0) }
+    // 图片类内容（漫画）：详情页内置阅读器，不打开视频播放器
+    var pictureRequest by remember(source.key, videoId) { mutableStateOf<PictureRequest?>(null) }
+    var pictureImages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pictureHeaders by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
+    var pictureLoading by remember { mutableStateOf(false) }
+    var pictureError by remember { mutableStateOf<String?>(null) }
 
-    // Esc / Backspace 返回列表：详情页此前只靠顶栏返回，加载中或报错时没有退出入口
-    PlatformBackHandler(enabled = true) { onBack() }
+    // Esc / Backspace：阅读器打开时先关闭阅读器，否则返回列表
+    PlatformBackHandler(enabled = true) {
+        if (pictureRequest != null) pictureRequest = null else onBack()
+    }
 
     LaunchedEffect(source.key, videoId, reloadTick) {
         loading = true
@@ -231,8 +251,34 @@ fun DesktopDetailPage(
         loading = false
     }
 
+    // 图片章节：按当前话重新请求 pics:// 列表
+    LaunchedEffect(pictureRequest) {
+        val request = pictureRequest ?: return@LaunchedEffect
+        pictureLoading = true
+        pictureError = null
+        pictureImages = emptyList()
+        val chapterUrl = request.chapters.getOrNull(request.index)?.second.orEmpty()
+        when (val outcome = client.pictures(source, chapterUrl, request.playFlag)) {
+            is Outcome.Ok -> {
+                pictureImages = outcome.value.images
+                pictureHeaders = outcome.value.headers
+            }
+
+            is Outcome.Err -> pictureError = outcome.message
+        }
+        pictureLoading = false
+    }
+
     LaunchedEffect(host) {
-        host.onPlayEpisode = { url, label, episodes, index, playing ->
+        host.onPictureEpisode = { _, _, episodes, index, playing ->
+            pictureRequest = PictureRequest(
+                title = fallbackTitle,
+                chapters = episodes.map { (it.name ?: "") to (it.url ?: "") },
+                index = index,
+                playFlag = playing.playFlag,
+            )
+        }
+        host.onPlayEpisode = { url, label, episodes, index, playing, music ->
             onPlay(
                 url,
                 fallbackTitle + "·" + label,
@@ -240,6 +286,7 @@ fun DesktopDetailPage(
                 index,
                 playing.playFlag,
                 playing,
+                music,
             )
         }
     }
@@ -278,6 +325,26 @@ fun DesktopDetailPage(
                         onBack = onBack,
                         startInset = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
                     )
+                    // 手机端在 DetailScreen 里渲染选集弹层；桌面端同样复用共享 EpisodeSheet
+                    EpisodeSheet(
+                        vm = host,
+                        slideFromEnd = false,
+                        showQuality = false,
+                        onDownloadSelected = { indices ->
+                            host.exitEpisodeSelect()
+                            host.dismissEpisodeSheet()
+                            scope.launch {
+                                enqueueEpisodeDownloads(
+                                    client = client,
+                                    source = source,
+                                    info = info,
+                                    videoId = videoId,
+                                    fallbackTitle = fallbackTitle,
+                                    indices = indices,
+                                )
+                            }
+                        },
+                    )
                 } else {
                     // 兜底：既不在 loading 也没 error 但没内容（异常路径），给出可见提示而不是全白
                     com.github.avbox.osc.util.AppLog.e("desktop detail blank: " + source.key + " id=" + videoId)
@@ -308,5 +375,83 @@ fun DesktopDetailPage(
                 )
             }
         }
+
+        // 图片阅读器：整页覆盖在详情之上，关闭后回到详情
+        pictureRequest?.let { request ->
+            DesktopPictureReader(
+                title = request.title,
+                chapterName = request.chapters.getOrNull(request.index)?.first.orEmpty(),
+                chapterIndex = request.index,
+                chapterCount = request.chapters.size,
+                images = pictureImages,
+                headers = pictureHeaders,
+                loading = pictureLoading,
+                error = pictureError,
+                onClose = { pictureRequest = null },
+                onPrevChapter = {
+                    if (request.index > 0) pictureRequest = request.copy(index = request.index - 1)
+                },
+                onNextChapter = {
+                    if (request.index < request.chapters.lastIndex) {
+                        pictureRequest = request.copy(index = request.index + 1)
+                    }
+                },
+            )
+        }
     }
+}
+
+/** 图片阅读请求：整部作品的章节列表 + 当前话。 */
+private data class PictureRequest(
+    val title: String,
+    val chapters: List<Pair<String, String>>,
+    val index: Int,
+    val playFlag: String?,
+)
+
+/** 批量下载：逐集解析直链后交给桌面下载引擎（HLS/直链由引擎自动判断）。 */
+private suspend fun enqueueEpisodeDownloads(
+    client: DesktopSourceClient,
+    source: SourceBean,
+    info: VodInfo,
+    videoId: String,
+    fallbackTitle: String,
+    indices: List<Int>,
+) {
+    val list = info.seriesMap?.get(info.playFlag).orEmpty()
+    var queued = 0
+    var failed = 0
+    for (index in indices.sorted()) {
+        val episode = list.getOrNull(index) ?: continue
+        val rawUrl = episode.url?.takeIf { it.isNotBlank() } ?: continue
+        when (val outcome = client.play(source, rawUrl, info.playFlag)) {
+            is Outcome.Ok -> {
+                val resolved = outcome.value
+                val id = DesktopDownloadManager.enqueue(
+                    DownloadRequest(
+                        url = resolved.url,
+                        headers = resolved.headers,
+                        kindHint = null,
+                        title = info.name ?: fallbackTitle,
+                        fileName = null,
+                        sourceKey = source.key.orEmpty(),
+                        vodId = info.id ?: videoId,
+                        vodName = info.name ?: fallbackTitle,
+                        playFlag = info.playFlag,
+                        episodeIndex = index,
+                        episodeName = episode.name,
+                        rawSeriesUrl = rawUrl,
+                    ),
+                )
+                if (id != null) queued++ else failed++
+            }
+
+            is Outcome.Err -> failed++
+        }
+    }
+    val message = buildString {
+        append("已加入下载 ").append(queued).append(" 集")
+        if (failed > 0) append("，失败 ").append(failed).append(" 集")
+    }
+    com.github.avbox.osc.ui.platform.PlatformToast.show(message)
 }

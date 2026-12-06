@@ -25,9 +25,10 @@ import java.util.concurrent.TimeUnit
 /**
  * 桌面端的源访问客户端。
  *
- * 与手机侧 `SortLoader` / `ListLoader` / `SearchLoader` / `DetailLoader` 的 `type=1/4` 分支
+ * 与手机侧 `SortLoader` / `ListLoader` / `SearchLoader` / `DetailLoader` 的 `type=0/1/4` 分支
  * **逐参数对齐**（同一套 `ac/t/pg/ext/extend/f` 约定），差别只在于：
- *  - 手机端为了目录/XML 源引入了 Spider、xstream、体检、限时调用等机制，桌面端暂不覆盖；
+ *  - `type=0` 的 XML 响应由 [DesktopXmlSourceParser] 纯 DOM 解析（手机端用 XStream）；
+ *  - 手机端为了 Spider 引入了体检、限时调用等机制，桌面端暂不覆盖；
  *  - `type=3` 动态 jar 由 [DesktopJarSpiderLoader] 在 JVM 内加载（dex2jar），
  *    只适用于纯 HTTP + JSON 的爬虫；依赖 WebView/Android UI 的 jar 仍会返回明确错误。
  *
@@ -61,11 +62,10 @@ class DesktopSourceClient(
 
     /** 桌面端支持的源类型（与 TVBox 约定一致）。 */
     fun supports(source: SourceBean): Boolean =
-        source.type == 1 || source.type == 4 ||
+        source.type == 0 || source.type == 1 || source.type == 4 ||
             (source.type == 3 && jarLoader.supports(source, globalJar()))
 
     fun unsupportedReason(source: SourceBean): String = when (source.type) {
-        0 -> "XML 接口源（type=0）桌面端暂未支持（需要 xstream 解 XML）"
         3 -> when {
             source.jar.isNullOrBlank() && globalJar().isBlank() -> "该源未配置 jar，配置顶层也没有 spider"
             source.api?.endsWith(".js", true) == true || source.api?.endsWith(".py", true) == true ->
@@ -91,7 +91,11 @@ class DesktopSourceClient(
                 }
                 else -> Http.get(api(source), siteClient) { headers(source.header.orEmpty()) }
             }
-            val parsed = SourceJsonParser.parseSort(gson, body)
+            val parsed = if (source.type == 0) {
+                DesktopXmlSourceParser.parseSort(body)
+            } else {
+                SourceJsonParser.parseSort(gson, body)
+            }
             if (parsed == null) {
                 AppLog.e("desktop sorts failed " + source.key + ": 分类解析失败（响应 " + body.length + " 字节）")
                 Outcome.Err("分类解析失败（响应 " + body.length + " 字节）")
@@ -125,7 +129,7 @@ class DesktopSourceClient(
             } else {
                 Http.get(api(source), siteClient) {
                     headers(source.header.orEmpty())
-                    params("ac", "detail")
+                    params("ac", if (source.type == 0) "videolist" else "detail")
                     params("t", sortId)
                     params("pg", page.toString())
                     if (source.type == 4) {
@@ -133,13 +137,22 @@ class DesktopSourceClient(
                         params("ext", base64Json(filterSelect))
                     } else {
                         params(filterSelect)
-                        if (filterSelect.isNotEmpty()) params("f", json(filterSelect))
+                        // XML 源与手机端一致：f 始终带上，无筛选时为空串
+                        if (source.type == 0) {
+                            params("f", if (filterSelect.isEmpty()) "" else json(filterSelect))
+                        } else if (filterSelect.isNotEmpty()) {
+                            params("f", json(filterSelect))
+                        }
                     }
                     val extend = SourceJsonParser.extendParam(source)
                     if (extend.isNotEmpty()) params("extend", extend)
                 }
             }
-            val parsed = SourceJsonParser.parseList(gson, body)
+            val parsed = if (source.type == 0) {
+                DesktopXmlSourceParser.parseList(body)
+            } else {
+                SourceJsonParser.parseList(gson, body)
+            }
             parsed?.let { SourceJsonParser.normalizeUrls(it, source.key) }
             Outcome.Ok(parsed)
         } catch (t: Throwable) {
@@ -160,7 +173,8 @@ class DesktopSourceClient(
                 } else {
                     Http.get(api(source), siteClient) {
                         headers(source.header.orEmpty())
-                        params("ac", "detail")
+                        // XML 源的搜索接口不带 ac
+                        if (source.type != 0) params("ac", "detail")
                         params("wd", wd)
                         if (page != null) params("pg", page.toString())
                         if (source.type == 4) params("quick", "false")
@@ -168,7 +182,11 @@ class DesktopSourceClient(
                         if (extend.isNotEmpty()) params("extend", extend)
                     }
                 }
-                val parsed = SourceJsonParser.parseList(gson, body)
+                val parsed = if (source.type == 0) {
+                    DesktopXmlSourceParser.parseList(body)
+                } else {
+                    SourceJsonParser.parseList(gson, body)
+                }
                 parsed?.let { SourceJsonParser.normalizeUrls(it, source.key) }
                 Outcome.Ok(parsed)
             } catch (t: Throwable) {
@@ -188,7 +206,7 @@ class DesktopSourceClient(
             } else {
                 Http.get(api(source), siteClient) {
                     headers(source.header.orEmpty())
-                    params("ac", "detail")
+                    params("ac", if (source.type == 0) "videolist" else "detail")
                     params("ids", id)
                     val extend = SourceJsonParser.extendParam(source)
                     if (extend.isNotEmpty()) params("extend", extend)
@@ -196,7 +214,11 @@ class DesktopSourceClient(
             }
             AppLog.i("desktop detail resp " + source.key + " " + (System.currentTimeMillis() - t0) + "ms len=" + body.length)
             AppLog.i("desktop detail body: " + body.take(500))
-            val parsed = SourceJsonParser.parseList(gson, body)
+            val parsed = if (source.type == 0) {
+                DesktopXmlSourceParser.parseList(body)
+            } else {
+                SourceJsonParser.parseList(gson, body)
+            }
             if (parsed == null) {
                 Outcome.Err("详情解析失败（响应 " + body.length + " 字节）")
             } else {
@@ -219,6 +241,14 @@ class DesktopSourceClient(
         val isHls: Boolean = false,
         /** 站点 play 接口返回的弹幕地址（XML/JSON URL），为空表示需要自动搜索。 */
         val danmaku: String? = null,
+        /** 站点 play 返回的歌词地址/内容（LRC/SRT/ASS），音乐模式使用。 */
+        val lyric: String? = null,
+        /** 片头秒数（st）：起播跳到该位置，并抑制社区片头提示。 */
+        val stSeconds: Int = 0,
+        /** 片尾秒数（et）：播放到「时长 - et」即视为进入片尾。 */
+        val etSeconds: Int = 0,
+        /** 该地址还需要走配置里的网页解析线路（`parses`）才能播放。 */
+        val needParse: Boolean = false,
     )
 
     /**
@@ -226,7 +256,7 @@ class DesktopSourceClient(
      *
      * type=4：GET `<api>?play=<episode url>&flag=<flag>&extend=<extend>`，响应 JSON
      *   `{parse, url, header, playUrl, jx}` —— 站点接口负责把分享页/防盗链地址换直链；
-     * type=1：没有 play 接口，episode.url 是视频直链（isVideoFormat 才能播）。
+     * type=0/1：没有 play 接口，episode.url 是视频直链（isVideoFormat 才能播），否则走网页嗅探。
      *
      * 返回 Err 的常见情形：需要网页嗅探（parse=1）、playUrl 二级解析、proxy:// 播放。
      */
@@ -256,7 +286,13 @@ class DesktopSourceClient(
                 if (DefaultConfig.isVideoFormat(episodeUrl)) {
                     Outcome.Ok(PlayResult(episodeUrl, mergedHeaders(source, emptyMap())))
                 } else {
-                    Outcome.Err("该地址需要网页嗅探播放（" + episodeUrl.take(80) + "…）")
+                    // 没有 play 接口：尝试从网页/JSON 里提取 m3u8、mp4 直链
+                    val sniffed = sniffPlayableOrWeb(episodeUrl, mergedHeaders(source, emptyMap()))
+                    if (sniffed != null) {
+                        Outcome.Ok(sniffed)
+                    } else {
+                        Outcome.Err("网页嗅探未找到可播放直链（" + episodeUrl.take(80) + "…）")
+                    }
                 }
             }
         } catch (t: Throwable) {
@@ -265,8 +301,190 @@ class DesktopSourceClient(
         }
     }
 
+    /** 图片阅读页数据：图片地址列表 + 加载图片需要的请求头。 */
+    data class PicturePages(val images: List<String>, val headers: Map<String, String>)
+
+    /**
+     * 图片章节：请求方式与 [play] 完全一致，只解析 `pics://` 图片列表。
+     *
+     * 手机端在 `playerContent` 返回的 JSON 里取 `playUrl + url`，以 `&&` 分隔多张图；
+     * 部分源直接在剧集地址里给 `pics://…`，优先判断。
+     */
+    suspend fun pictures(
+        source: SourceBean,
+        episodeUrl: String,
+        playFlag: String?,
+    ): Outcome<PicturePages> = withContext(Dispatchers.IO) {
+        if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
+        try {
+            val headers = mergedHeaders(source, emptyMap())
+            val direct = parsePictureList(episodeUrl)
+            if (direct.isNotEmpty()) return@withContext Outcome.Ok(PicturePages(direct, headers))
+            val body = when (source.type) {
+                3 -> jarLoader.getSpider(source, globalJar())
+                    .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
+                    .orEmpty()
+                4 -> {
+                    val extend = SourceJsonParser.extendParam(source)
+                    Http.get(api(source), siteClient) {
+                        headers(source.header.orEmpty())
+                        params("play", episodeUrl)
+                        params("flag", playFlag.orEmpty())
+                        if (extend.isNotEmpty()) params("extend", extend)
+                    }
+                }
+                else -> return@withContext Outcome.Err("该源不是图片类型（type=${source.type}）")
+            }
+            val images = parsePictureBody(body)
+            if (images.isEmpty()) {
+                Outcome.Err("不是图片章节（响应未返回 pics:// 地址）")
+            } else {
+                Outcome.Ok(PicturePages(images, headers))
+            }
+        } catch (t: Throwable) {
+            AppLog.e("desktop picture failed " + source.key + " flag=" + playFlag + ": " + t.message)
+            Outcome.Err(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    private fun parsePictureBody(body: String): List<String> {
+        val obj = runCatching { JsonParser.parseString(body).asJsonObject }.getOrNull()
+            ?: return emptyList()
+        val playUrl = obj.str("playUrl").orEmpty()
+        val raw = obj.get("url") ?: return emptyList()
+        val values = when {
+            raw.isJsonArray -> raw.asJsonArray.mapNotNull { element ->
+                element.takeIf { it.isJsonPrimitive }?.asString
+            }
+            raw.isJsonPrimitive -> listOf(raw.asString)
+            else -> emptyList()
+        }
+        val images = ArrayList<String>()
+        for (value in values) images.addAll(parsePictureList(playUrl + value))
+        return images
+    }
+
+    private fun parsePictureList(value: String): List<String> {
+        val text = value.trim()
+        if (!text.startsWith("pics://", ignoreCase = true)) return emptyList()
+        return text.substring("pics://".length)
+            .split("&&")
+            .map { it.trim() }
+            .filter { it.startsWith("http", ignoreCase = true) }
+    }
+
+    /**
+     * 源工具：按动作请求原始响应文本，不做解析。
+     *
+     * 与 [sorts] / [category] / [search] / [detail] / [play] 使用同一套地址与参数约定，
+     * 供单源调试展示「服务器到底返回了什么」；`LOAD` 不发请求（配置信息由调试器拼装）。
+     */
+    suspend fun rawCall(
+        source: SourceBean,
+        action: DesktopDebugAction,
+        tid: String = "",
+        page: Int = 1,
+        key: String = "",
+        ids: String = "",
+        flag: String = "",
+        id: String = "",
+    ): Outcome<String> = withContext(Dispatchers.IO) {
+        if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
+        if (action == DesktopDebugAction.LOAD) {
+            return@withContext Outcome.Err("LOAD 动作不发起网络请求")
+        }
+        try {
+            val body = when (action) {
+                DesktopDebugAction.HOME -> when (source.type) {
+                    3 -> jarLoader.getSpider(source, globalJar()).homeContent(true).orEmpty()
+                    4 -> Http.get(api(source), siteClient) {
+                        headers(source.header.orEmpty())
+                        params("filter", "true")
+                        val extend = SourceJsonParser.extendParam(source)
+                        if (extend.isNotEmpty()) params("extend", extend)
+                    }
+                    else -> Http.get(api(source), siteClient) { headers(source.header.orEmpty()) }
+                }
+
+                DesktopDebugAction.CATEGORY -> when (source.type) {
+                    3 -> jarLoader.getSpider(source, globalJar())
+                        .categoryContent(tid.ifEmpty { null }, page.toString(), true, HashMap())
+                        .orEmpty()
+                    else -> Http.get(api(source), siteClient) {
+                        headers(source.header.orEmpty())
+                        params("ac", if (source.type == 0) "videolist" else "detail")
+                        params("t", tid)
+                        params("pg", page.toString())
+                        if (source.type == 0) {
+                            params("f", "")
+                        } else if (source.type == 4) {
+                            params("filter", "true")
+                            params("ext", base64Json(emptyMap()))
+                        }
+                        val extend = SourceJsonParser.extendParam(source)
+                        if (extend.isNotEmpty()) params("extend", extend)
+                    }
+                }
+
+                DesktopDebugAction.SEARCH -> when (source.type) {
+                    3 -> jarLoader.getSpider(source, globalJar())
+                        .searchContent(key.ifEmpty { null }, false, page.toString())
+                        .orEmpty()
+                    else -> Http.get(api(source), siteClient) {
+                        headers(source.header.orEmpty())
+                        if (source.type != 0) params("ac", "detail")
+                        params("wd", key)
+                        params("pg", page.toString())
+                        if (source.type == 4) params("quick", "false")
+                        val extend = SourceJsonParser.extendParam(source)
+                        if (extend.isNotEmpty()) params("extend", extend)
+                    }
+                }
+
+                DesktopDebugAction.DETAIL -> when (source.type) {
+                    3 -> jarLoader.getSpider(source, globalJar())
+                        .detailContent(splitIds(ids))
+                        .orEmpty()
+                    else -> Http.get(api(source), siteClient) {
+                        headers(source.header.orEmpty())
+                        params("ac", if (source.type == 0) "videolist" else "detail")
+                        params("ids", ids)
+                        val extend = SourceJsonParser.extendParam(source)
+                        if (extend.isNotEmpty()) params("extend", extend)
+                    }
+                }
+
+                DesktopDebugAction.PLAY -> when (source.type) {
+                    3 -> jarLoader.getSpider(source, globalJar())
+                        .playerContent(flag.ifEmpty { null }, id, emptyList<String>())
+                        .orEmpty()
+                    4 -> Http.get(api(source), siteClient) {
+                        headers(source.header.orEmpty())
+                        params("play", id)
+                        params("flag", flag)
+                        val extend = SourceJsonParser.extendParam(source)
+                        if (extend.isNotEmpty()) params("extend", extend)
+                    }
+                    // type=0/1 没有 play 接口：地址本身即播放地址
+                    else -> "url=" + id + "\nnote=type=0/1 无 play 接口，地址直出"
+                }
+
+                DesktopDebugAction.LOAD -> ""
+            }
+            Outcome.Ok(body)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            AppLog.e("desktop debug raw failed " + source.key + " action=" + action + ": " + t.message)
+            Outcome.Err(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
+    private fun splitIds(text: String): List<String> =
+        text.split(Regex("[,\\uFF0C\\s;\\uFF1B]+")).map { it.trim() }.filter { it.isNotEmpty() }
+
     /** 把站点 play 接口的 JSON 解析成 [PlayResult]（规则对齐 `PlayLoader.normalizePlayerResult`）。 */
-    private fun normalizePlayResult(
+    private suspend fun normalizePlayResult(
         source: SourceBean,
         body: String,
         playFlag: String?,
@@ -276,13 +494,43 @@ class DesktopSourceClient(
         val playUrl = obj.str("playUrl")
         val rawUrl = obj.str("url").orEmpty()
         val headers = obj.headerMap() ?: emptyMap()
+        val danmaku = obj.str("danmaku")?.takeIf { it.isNotBlank() }
+        val lyric = obj.str("lyric")?.takeIf { it.isNotBlank() }
+            ?: obj.str("danmu")?.takeIf { it.isNotBlank() }
+        val stSeconds = obj.optInt("st", 0).coerceAtLeast(0)
+        val etSeconds = obj.optInt("et", 0).coerceAtLeast(0)
 
         if (rawUrl.isEmpty() && playUrl.isNullOrBlank()) {
             return Outcome.Err("play 接口未返回播放地址")
         }
         if (!playUrl.isNullOrBlank()) {
-            // playUrl 是二级解析/网页跳转，桌面端不内置嗅探引擎
-            return Outcome.Err("该集需要二级网页解析（playUrl），桌面端暂不支持")
+            // playUrl 是二级网页：先直接嗅探；失败再交给配置里的解析线路
+            val sniffed = sniffPlayableOrWeb(playUrl, mergedHeaders(source, headers))
+            if (sniffed != null) {
+                return Outcome.Ok(
+                    sniffed.copy(
+                        danmaku = danmaku,
+                        lyric = lyric,
+                        stSeconds = stSeconds,
+                        etSeconds = etSeconds,
+                    ),
+                )
+            }
+            return if (DesktopParseConfig.beans.isNotEmpty()) {
+                Outcome.Ok(
+                    PlayResult(
+                        url = playUrl,
+                        headers = mergedHeaders(source, headers),
+                        danmaku = danmaku,
+                        lyric = lyric,
+                        stSeconds = stSeconds,
+                        etSeconds = etSeconds,
+                        needParse = true,
+                    ),
+                )
+            } else {
+                Outcome.Err("该集需要二级网页解析（playUrl），未嗅探到直链")
+            }
         }
         var parse = obj.optInt("parse", -1)
         var url = rawUrl
@@ -301,19 +549,159 @@ class DesktopSourceClient(
                 parse = 1
             }
             url.startsWith("proxy://") -> {
-                return Outcome.Err("该源走 proxy 播放，桌面端暂不支持")
+                // 手机端会改写成内置 /proxy 服务；桌面端没有该服务，去掉前缀取真实地址
+                url = url.removePrefix("proxy://")
             }
         }
         // 部分 jar 对直链也标 parse=1；地址本身是视频格式时直接播（等价于嗅探到同一条地址）
         if (DefaultConfig.isVideoFormat(url)) parse = 0
         if (parse != 0) {
-            return Outcome.Err("该集需要网页嗅探解析（parse=" + parse + "）")
+            val pageUrl = when {
+                url.startsWith("http", ignoreCase = true) -> url
+                playUrl?.startsWith("http", ignoreCase = true) == true -> playUrl
+                else -> null
+            }
+            val sniffed = pageUrl?.let { sniffPlayableOrWeb(it, mergedHeaders(source, headers)) }
+            if (sniffed != null) {
+                return Outcome.Ok(
+                    sniffed.copy(
+                        danmaku = danmaku,
+                        lyric = lyric,
+                        stSeconds = stSeconds,
+                        etSeconds = etSeconds,
+                    ),
+                )
+            }
+            return if (pageUrl != null && DesktopParseConfig.beans.isNotEmpty()) {
+                Outcome.Ok(
+                    PlayResult(
+                        url = pageUrl,
+                        headers = mergedHeaders(source, headers),
+                        danmaku = danmaku,
+                        lyric = lyric,
+                        stSeconds = stSeconds,
+                        etSeconds = etSeconds,
+                        needParse = true,
+                    ),
+                )
+            } else {
+                Outcome.Err("该集需要网页嗅探解析（parse=" + parse + "），未找到可播放直链")
+            }
         }
         val isHls = url.contains(".m3u8", ignoreCase = true)
-        val danmaku = obj.str("danmaku")?.takeIf { it.isNotBlank() }
-            ?: obj.str("danmu")?.takeIf { it.isNotBlank() }
-        return Outcome.Ok(PlayResult(url, mergedHeaders(source, headers), isHls, danmaku))
+        return Outcome.Ok(
+            PlayResult(
+                url = url,
+                headers = mergedHeaders(source, headers),
+                isHls = isHls,
+                danmaku = danmaku,
+                lyric = lyric,
+                stSeconds = stSeconds,
+                etSeconds = etSeconds,
+            ),
+        )
     }
+
+    /* ---------------------------------------------------------- 网页嗅探 */
+
+    private val mediaUrlRegex = Regex(
+        """https?://[^\s"'<>\\]+?\.(?:m3u8|mp4|flv|mkv|ts)(?:\?[^\s"'<>\\]*)?""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    private val relativeMediaRegex = Regex(
+        """["']([^"'<>\\\s]{0,300}?\.(?:m3u8|mp4))(?:\?[^"'<>\\\s]*)["']""",
+        RegexOption.IGNORE_CASE,
+    )
+
+    /**
+     * 轻量网页嗅探：拉取 HTML/JSON，提取页面里出现的 m3u8 / mp4 直链。
+     *
+     * 不是完整的浏览器环境（不执行 JS），但覆盖「播放地址直接写在页面/接口响应里」
+     * 这一类 parse=1 源；找不到时返回 null，由调用方给出明确错误。
+     */
+    /**
+     * 先做便宜的 HTTP 文本嗅探；失败且页面是 http(s) 时，再用隐藏 WebView 执行 JS 兜底。
+     * WebView 有约 14s 上限，只会在「普通嗅探已经失败」的路径上发生。
+     */
+    private suspend fun sniffPlayableOrWeb(
+        pageUrl: String,
+        requestHeaders: Map<String, String>,
+    ): PlayResult? {
+        sniffPlayable(pageUrl, requestHeaders)?.let { return it }
+        if (!pageUrl.startsWith("http", ignoreCase = true)) return null
+        val userAgent = requestHeaders.entries
+            .firstOrNull { it.key.equals("User-Agent", ignoreCase = true) }
+            ?.value
+        val webUrl = DesktopWebSniffer.sniff(pageUrl, userAgent) ?: return null
+        AppLog.i("echo-desktop web-sniff ok " + webUrl.take(120))
+        return PlayResult(webUrl, requestHeaders, webUrl.contains(".m3u8", ignoreCase = true))
+    }
+
+    private suspend fun sniffPlayable(pageUrl: String, requestHeaders: Map<String, String>): PlayResult? {
+        if (!pageUrl.startsWith("http", ignoreCase = true)) return null
+        val page = runCatching {
+            Http.get(pageUrl, siteClient) {
+                headers(sniffHeaders(requestHeaders, pageUrl))
+            }
+        }.getOrNull()?.takeIf { it.isNotBlank() } ?: return null
+        val unescaped = page
+            .replace("\\/", "/")
+            .replace("\\u002F", "/", ignoreCase = true)
+            .replace("&amp;", "&")
+        val candidates = ArrayList<String>()
+        mediaUrlRegex.findAll(unescaped).forEach { candidates.add(it.value) }
+        relativeMediaRegex.findAll(unescaped).forEach { match ->
+            absoluteUrl(pageUrl, match.groupValues[1])?.let { candidates.add(it) }
+        }
+        val media = pickMedia(candidates) ?: return null
+        AppLog.i("echo-desktop sniff ok page=" + pageUrl.take(80) + " media=" + media.take(120))
+        return PlayResult(
+            url = media,
+            headers = sniffHeaders(requestHeaders, pageUrl),
+            isHls = media.contains(".m3u8", ignoreCase = true),
+        )
+    }
+
+    private fun sniffHeaders(headers: Map<String, String>, pageUrl: String): Map<String, String> {
+        val merged = LinkedHashMap(headers)
+        if (merged.keys.none { it.equals("Referer", ignoreCase = true) }) {
+            merged["Referer"] = pageUrl
+        }
+        if (merged.keys.none { it.equals("User-Agent", ignoreCase = true) }) {
+            merged["User-Agent"] = DEFAULT_UA
+        }
+        return merged
+    }
+
+    /** 优先 m3u8、再 mp4；带清晰度/主播放列表关键字的优先，过滤广告/预告。 */
+    private fun pickMedia(candidates: List<String>): String? = candidates
+        .distinct()
+        .filterNot {
+            it.contains("advert", ignoreCase = true) ||
+                it.contains("trailer", ignoreCase = true) ||
+                it.contains("sample", ignoreCase = true)
+        }
+        .maxByOrNull { score(it) }
+
+    private fun score(url: String): Int {
+        var score = 0
+        if (url.contains(".m3u8", ignoreCase = true)) score += 100
+        if (url.contains(".mp4", ignoreCase = true)) score += 60
+        for (quality in listOf("1080", "720", "540", "480")) {
+            if (url.contains(quality)) {
+                score += 10
+                break
+            }
+        }
+        if (url.contains("index", ignoreCase = true) || url.contains("playlist", ignoreCase = true)) {
+            score += 5
+        }
+        return score
+    }
+
+    private fun absoluteUrl(pageUrl: String, raw: String): String? =
+        runCatching { java.net.URI(pageUrl).resolve(raw).toString() }.getOrNull()
 
     /** 播放头（result.header）与站点 header 合并，站点配置兜底；key 忽略大小写去重（重复 UA 会被服务器拒）。 */
     private fun mergedHeaders(source: SourceBean, playHeaders: Map<String, String>): Map<String, String> {

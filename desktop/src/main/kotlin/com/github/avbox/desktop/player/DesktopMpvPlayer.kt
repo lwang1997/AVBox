@@ -84,12 +84,20 @@ class DesktopMpvPlayer private constructor(
     // ---------------- 播放控制 ----------------
 
     /** 加载媒体。headers 里的键值对转 http-header-fields；hls=true 时强制 hls demuxer。 */
-    fun load(url: String, headers: Map<String, String> = emptyMap(), startMs: Long = 0L, hls: Boolean = false) {
+    fun load(
+        url: String,
+        headers: Map<String, String> = emptyMap(),
+        startMs: Long = 0L,
+        hls: Boolean = false,
+        httpProxy: String? = null,
+    ) {
         if (closed) return
         val fields = headers.entries
             .filter { it.key.isNotBlank() && it.value.isNotBlank() }
             .joinToString(",") { it.key.trim() + ": " + it.value.trim().replace(",", " ") }
         api.mpv_set_property_string(handle, "http-header-fields", fields)
+        // 每次 load 都覆盖：切到无代理配置时要能清掉上一次设置
+        api.mpv_set_property_string(handle, "http-proxy", httpProxy.orEmpty())
         api.mpv_set_property_string(handle, "hwdec", hwdecValue())
         api.mpv_set_property_string(handle, "pause", "no")
         api.mpv_set_property_string(handle, "demuxer-lavf-format", if (hls) "hls" else "")
@@ -155,6 +163,13 @@ class DesktopMpvPlayer private constructor(
     fun setSubtitleTrack(id: Int) {
         if (closed) return
         api.mpv_set_property_string(handle, "sid", if (id <= 0) "no" else id.toString())
+    }
+
+    /** 加载外部字幕文件（在线搜索下载后调用），默认选中新加的字幕轨。 */
+    fun addSubtitle(path: String) {
+        if (closed) return
+        val code = api.mpv_command(handle, MpvLibrary.args("sub-add", path, "select"))
+        AppLog.i("echo-mpv sub-add code=$code path=$path")
     }
 
     /**

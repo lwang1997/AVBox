@@ -15,7 +15,11 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.OpenInFull
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -48,10 +52,16 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
+import com.github.avbox.desktop.data.DesktopDatabase
+import com.github.avbox.desktop.data.DesktopDownloadManager
+import com.github.avbox.desktop.data.DesktopProxy
+import com.github.avbox.desktop.data.DesktopParseResolver
 import com.github.avbox.desktop.data.DesktopSourceClient
+import com.github.avbox.desktop.data.DesktopSubtitles
 import com.github.avbox.desktop.danmaku.DanmuItem
 import com.github.avbox.desktop.danmaku.DesktopDanmaku
 import com.github.avbox.desktop.player.DesktopMpvPlayer
@@ -61,6 +71,9 @@ import com.github.avbox.desktop.player.MpvLibrary
 import com.github.avbox.desktop.player.MpvRenderHost
 import com.github.avbox.desktop.player.MpvSnapshot
 import com.github.avbox.desktop.player.MpvTrack
+import com.github.avbox.osc.api.TheIntroDbApi
+import com.github.avbox.osc.bean.DownloadKind
+import com.github.avbox.osc.bean.DownloadRequest
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.HistoryWriter
@@ -75,7 +88,9 @@ import com.github.avbox.osc.player.gesture.VideoGestureActions
 import com.github.avbox.osc.player.gesture.VideoGestureHandler
 import com.github.avbox.osc.player.gesture.VideoGestureSession
 import com.github.avbox.osc.player.state.DanmuSettingSheetState
+import com.github.avbox.osc.player.state.IntroSkipEvaluator
 import com.github.avbox.osc.player.state.ParamsChoice
+import com.github.avbox.osc.player.state.PlaybackSettingsState
 import com.github.avbox.osc.player.state.ParamsSheetState
 import com.github.avbox.osc.player.state.PictureParamsState
 import com.github.avbox.osc.player.state.PlayerActions
@@ -120,9 +135,18 @@ fun DesktopPlayerPage(
     episodes: List<Pair<String, String>>,
     initialIndex: Int,
     vodInfo: VodInfo? = null,
+    localFile: Boolean = false,
+    /** 直播直链：跳过站点 play 解析与弹幕，headers 直接交给 mpv。 */
+    live: Boolean = false,
+    liveHeaders: Map<String, String> = emptyMap(),
     onClose: () -> Unit,
     fullscreen: Boolean = false,
     onToggleFullscreen: (() -> Boolean)? = null,
+    /** 画中画：同一窗口切换成小窗置顶，隐藏控制层，只保留视频与还原/关闭。 */
+    pipMode: Boolean = false,
+    onTogglePip: () -> Unit = {},
+    /** 音乐模式：进入播放器即显示歌词/音频界面。 */
+    musicMode: Boolean = false,
 ) {
     val ui = remember { PlayerUiState() }
     val controller = remember { DesktopPlayerController(ui) }
@@ -165,7 +189,10 @@ fun DesktopPlayerPage(
     var danmakuItems by remember { mutableStateOf<List<DanmuItem>>(emptyList()) }
     // 站点 play 返回的弹幕地址：重新加载 / 修改自动搜索时复用，避免重新解析直链
     var danmakuInline by remember { mutableStateOf<String?>(null) }
+    // 站点 play 的请求头：弹幕地址若需要同源 UA/Referer，重载时继续复用
+    var danmakuHeaders by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var danmuSearchOpen by remember { mutableStateOf(false) }
+    var subtitleSearchOpen by remember { mutableStateOf(false) }
 
     // UI 状态
     val lastInteractionAt =
@@ -180,6 +207,21 @@ fun DesktopPlayerPage(
     var aspect by remember { mutableStateOf(ASPECT_AUTO) }
     var hwdec by remember { mutableStateOf(true) }
     var tracks by remember { mutableStateOf<List<MpvTrack>>(emptyList()) }
+    var inMusicMode by remember { mutableStateOf(musicMode) }
+    var musicPlayMode by remember { mutableStateOf(com.github.avbox.desktop.data.DesktopMusicSettings.playMode) }
+    var lyricSource by remember { mutableStateOf<String?>(null) }
+    var lyricLines by remember { mutableStateOf<List<com.github.avbox.desktop.data.DesktopMusicLrc.Line>>(emptyList()) }
+    var lyricLoading by remember { mutableStateOf(false) }
+    // 下一集预解析去重：同一下标只触发一次
+    var preloadRequestedFor by remember { mutableIntStateOf(-1) }
+    // 片头/片尾跳过：站点 st/et + TheIntroDB 社区时间轴
+    val introEvaluator = remember { IntroSkipEvaluator() }
+    var skipDecision by remember { mutableStateOf<IntroSkipEvaluator.Decision?>(null) }
+    var skipCountdown by remember { mutableIntStateOf(0) }
+    var playStSeconds by remember { mutableIntStateOf(0) }
+    var playEtSeconds by remember { mutableIntStateOf(0) }
+    // 片尾秒数只对同一集触发一次
+    var etAppliedFor by remember { mutableStateOf<String?>(null) }
 
     val scope = rememberCoroutineScope()
     // 键盘快捷键要落在播放页根节点上：focusable() 只是「可获焦」，不主动 request 就永远拿不到按键
@@ -206,6 +248,29 @@ fun DesktopPlayerPage(
         wake()
     }
 
+    /**
+     * 接近结尾时提前解析下一集直链（直播/本地文件除外）。
+     * 只做解析缓存，不预起播；失败静默，切集时仍走正常解析。
+     */
+    fun preloadNextIfNeeded(s: MpvSnapshot) {
+        if (live || localFile) return
+        if (episodeCount <= 1 || s.durationMs <= 0) return
+        val next = currentIndex + 1
+        if (next > episodeCount - 1) return
+        if (s.positionMs < s.durationMs - PRELOAD_WINDOW_MS) return
+        if (preloadRequestedFor == next) return
+        val nextUrl = episodes.getOrNull(next)?.second?.takeIf { it.isNotBlank() } ?: return
+        preloadRequestedFor = next
+        scope.launch {
+            if (DesktopPreloadCache.get(source, nextUrl, playFlag) != null) return@launch
+            val outcome = client.play(source, nextUrl, playFlag)
+            if (outcome is DesktopSourceClient.Outcome.Ok) {
+                DesktopPreloadCache.put(source, nextUrl, playFlag, outcome.value)
+                com.github.avbox.osc.util.AppLog.i("echo-desktop preload ready next=" + next)
+            }
+        }
+    }
+
     /** 重新解析本集弹幕：设置里的颜色/时间轴/自动搜索改动后由弹幕面板触发。 */
     fun reloadDanmaku() {
         scope.launch {
@@ -214,13 +279,98 @@ fun DesktopPlayerPage(
                 inline = danmakuInline,
                 title = title,
                 episode = episodes.getOrNull(currentIndex)?.first.orEmpty(),
+                headers = danmakuHeaders,
+                forceRefresh = true,
             )
+        }
+    }
+
+    /** 下载当前集：重新解析直链后交给桌面下载引擎（支持 m3u8 与直链）。 */
+    fun downloadCurrentEpisode() {
+        val episode = episodes.getOrNull(currentIndex)
+        val rawUrl = episode?.second?.takeIf { it.isNotBlank() } ?: currentUrl
+        if (rawUrl.isBlank()) {
+            PlatformToast.show("当前集没有可下载的地址")
+            return
+        }
+        wake()
+        scope.launch {
+            val outcome = client.play(source, rawUrl, playFlag)
+            val resolved = (outcome as? DesktopSourceClient.Outcome.Ok)?.value
+            if (resolved == null) {
+                PlatformToast.show((outcome as? DesktopSourceClient.Outcome.Err)?.message ?: "解析下载地址失败")
+                return@launch
+            }
+            val id = DesktopDownloadManager.enqueue(
+                DownloadRequest(
+                    url = resolved.url,
+                    headers = resolved.headers,
+                    kindHint = if (resolved.isHls) DownloadKind.HLS else DownloadKind.PROGRESSIVE,
+                    title = title,
+                    fileName = null,
+                    sourceKey = source.key.orEmpty(),
+                    vodId = vodInfo?.id.orEmpty(),
+                    vodName = title,
+                    playFlag = playFlag,
+                    episodeIndex = currentIndex,
+                    episodeName = episode?.first,
+                    rawSeriesUrl = rawUrl,
+                ),
+            )
+            PlatformToast.show(if (id != null) "已加入下载" else "添加下载失败")
         }
     }
 
     fun toggleFullscreen(): Boolean {
         wake()
         return onToggleFullscreen?.invoke() ?: false
+    }
+
+    // —— 片头/片尾跳过 ——
+
+    fun applyIntroSkip(decision: IntroSkipEvaluator.Decision) {
+        skipDecision = null
+        skipCountdown = 0
+        when (decision.kind) {
+            IntroSkipEvaluator.Kind.INTRO -> player?.seekTo(decision.targetMs)
+            // 片尾未给出精确终点（-1）时停在当前位置，等同手机端「暂停等待下一集」
+            IntroSkipEvaluator.Kind.CREDITS ->
+                if (decision.targetMs < 0) player?.setPaused(true) else player?.seekTo(decision.targetMs)
+        }
+    }
+
+    fun cancelIntroSkip(decision: IntroSkipEvaluator.Decision) {
+        introEvaluator.cancel(decision.kind)
+        skipDecision = null
+        skipCountdown = 0
+    }
+
+    /** 每个 tick 调用：先处理站点声明的片尾（et），再由判定器决定是否弹片头/片尾提示。 */
+    fun handleIntroSkip(s: MpvSnapshot, playingUrl: String) {
+        if (live || localFile || inMusicMode) return
+        if (s.durationMs <= 0) return
+        if (!PlaybackSettingsState.config.introDbEnabled) {
+            if (skipDecision != null) {
+                skipDecision = null
+                skipCountdown = 0
+            }
+            return
+        }
+        // 站点声明的片尾秒数：到点直接按播完处理（最后一集则暂停）
+        if (playEtSeconds > 0 && etAppliedFor != playingUrl &&
+            s.positionMs >= s.durationMs - playEtSeconds * 1000L
+        ) {
+            etAppliedFor = playingUrl
+            if (currentIndex < episodeCount - 1) {
+                playEpisode(currentIndex + 1)
+            } else {
+                player?.setPaused(true)
+            }
+            return
+        }
+        if (skipDecision != null) return
+        val decision = introEvaluator.onPosition(s.positionMs, s.durationMs) ?: return
+        skipDecision = decision
     }
 
     val actions = controller.actions
@@ -241,6 +391,8 @@ fun DesktopPlayerPage(
     controller.requestFocus = { runCatching { focusRequester.requestFocus() } }
     controller.onClose = onClose
     controller.toggleFullscreen = { toggleFullscreen() }
+    controller.pipMode = pipMode
+    controller.togglePip = onTogglePip
     controller.playEpisode = { playEpisode(it) }
     controller.aspect = aspect
     controller.hwdec = hwdec
@@ -284,16 +436,23 @@ fun DesktopPlayerPage(
         val p = player
         if (p != null) {
             tracks = runCatching { p.readTracks() }.getOrDefault(emptyList())
-            openTrackDialog(ui, tracks, type) { track ->
-                when (type) {
-                    "audio" -> p.setAudioTrack(track.id)
-                    "sub" -> {
-                        p.setSubtitleVisible(true)
-                        p.setSubtitleTrack(track.id)
+            openTrackDialog(
+                ui = ui,
+                tracks = tracks,
+                type = type,
+                onSelect = { track ->
+                    when (type) {
+                        "audio" -> p.setAudioTrack(track.id)
+                        "sub" -> {
+                            p.setSubtitleVisible(true)
+                            p.setSubtitleTrack(track.id)
+                        }
                     }
-                }
-                tracks = runCatching { p.readTracks() }.getOrDefault(emptyList())
-            }
+                    tracks = runCatching { p.readTracks() }.getOrDefault(emptyList())
+                },
+                extraLabel = if (type == "sub") "在线搜索字幕…" else null,
+                onExtra = { subtitleSearchOpen = true },
+            )
         }
     }
     controller.cycleSpeed = {
@@ -318,13 +477,42 @@ fun DesktopPlayerPage(
 
     val danmuConfig = DanmuSettingsState.config
 
+    // 歌词懒加载：换歌/换集时随 play 返回的 lyric 地址一起刷新
+    LaunchedEffect(lyricSource) {
+        val source = lyricSource
+        if (source.isNullOrBlank()) {
+            lyricLines = emptyList()
+            return@LaunchedEffect
+        }
+        lyricLoading = true
+        lyricLines = com.github.avbox.desktop.data.DesktopMusicLrc.load(source)
+        lyricLoading = false
+    }
+
     LaunchedEffect(Unit) {
         ui.updateTitle(title)
         ui.updateControlsVisible(true)
         endFileHolder.onError = { playbackError = "播放失败（mpv error $it），可换线路/换集重试" }
-        // 播完自动下一集（与 APP 一致）；最后一集停在结尾
+        // 播完自动下一集（与 APP 一致）；音乐模式按单曲/列表/顺序处理
         endFileHolder.onEof = {
-            if (currentIndex < episodeCount - 1) playEpisode(currentIndex + 1)
+            if (inMusicMode) {
+                when (musicPlayMode) {
+                    com.github.avbox.desktop.data.DesktopMusicPlayMode.SINGLE -> {
+                        player?.seekTo(0)
+                        player?.play()
+                    }
+
+                    com.github.avbox.desktop.data.DesktopMusicPlayMode.LIST -> {
+                        if (episodeCount > 0) playEpisode((currentIndex + 1) % episodeCount)
+                    }
+
+                    com.github.avbox.desktop.data.DesktopMusicPlayMode.ORDER -> {
+                        if (currentIndex < episodeCount - 1) playEpisode(currentIndex + 1)
+                    }
+                }
+            } else if (currentIndex < episodeCount - 1) {
+                playEpisode(currentIndex + 1)
+            }
         }
     }
 
@@ -351,6 +539,8 @@ fun DesktopPlayerPage(
             if (ui.infoOsdVisible) fillInfoOsd(ui, title, s, aspect, hwdec, s.muted)
             val playingUrl = episodes.getOrNull(currentIndex)?.second?.takeIf { it.isNotEmpty() } ?: url
             saveWatchProgress(s, vodInfo, currentIndex, episodes, playingUrl, lastProgressAt)
+            preloadNextIfNeeded(s)
+            handleIntroSkip(s, playingUrl)
         }
         // 等首帧组合完成再请求焦点（太早 request 会抛 NotInitialized）
         withFrameNanos { }
@@ -375,19 +565,104 @@ fun DesktopPlayerPage(
         resolveError = null
         playbackError = null
         resolving = true
+        danmakuHeaders = emptyMap()
+        preloadRequestedFor = -1
+        // 换集先清掉上一集的跳过提示与 st/et
+        skipDecision = null
+        skipCountdown = 0
+        playStSeconds = 0
+        playEtSeconds = 0
         ui.updatePlayState(PlayState.PREPARING)
-        when (val outcome = client.play(source, currentUrl, playFlag)) {
+        if (live) {
+            // 直播：currentUrl 就是频道流地址（通常 m3u8），headers 由频道配置携带
+            val isHls = currentUrl.contains("m3u8", ignoreCase = true)
+            p.load(currentUrl, liveHeaders, hls = isHls, httpProxy = DesktopProxy.mpvProxy())
+            danmakuInline = null
+            danmakuItems = emptyList()
+            lyricSource = null
+            resolving = false
+            return@LaunchedEffect
+        }
+        if (localFile) {
+            // 本地文件：currentUrl 就是文件路径，不走站点 play 解析，也没有弹幕
+            p.load(currentUrl, emptyMap(), hls = false, httpProxy = DesktopProxy.mpvProxy())
+            danmakuInline = null
+            danmakuItems = emptyList()
+            lyricSource = null
+            resolving = false
+            return@LaunchedEffect
+        }
+        // 优先用结尾预解析的缓存，省一次站点 play 往返；命中后同样回填弹幕/歌词
+        val cached = DesktopPreloadCache.get(source, currentUrl, playFlag)
+        val outcome = cached?.let {
+            DesktopSourceClient.Outcome.Ok(it)
+        } ?: client.play(source, currentUrl, playFlag)
+        when (outcome) {
             is DesktopSourceClient.Outcome.Ok -> {
-                p.load(outcome.value.url, outcome.value.headers, hls = outcome.value.isHls)
+                var result = outcome.value
+                // 需要解析线路时，先把页面地址换成直链（失败则保留页面地址并给出错误）
+                if (result.needParse && !live && !localFile) {
+                    val resolved = DesktopParseResolver.resolve(result.url, source)
+                    if (resolved != null) {
+                        result = result.copy(
+                            url = resolved.url,
+                            headers = result.headers + resolved.headers,
+                            isHls = resolved.url.contains(".m3u8", ignoreCase = true),
+                            needParse = false,
+                        )
+                    } else {
+                        resolveError = "该集需要解析线路，所有线路均未返回可播放地址"
+                        ui.updatePlayState(PlayState.ERROR)
+                        resolving = false
+                        return@LaunchedEffect
+                    }
+                }
+                playStSeconds = result.stSeconds
+                playEtSeconds = result.etSeconds
+                p.load(
+                    result.url,
+                    result.headers,
+                    startMs = result.stSeconds * 1000L,
+                    hls = result.isHls,
+                    httpProxy = DesktopProxy.mpvProxy(),
+                )
+                // 新的一集：重置片头判定，并按 TMDB 引用异步取社区时间轴（失败静默）
+                val token = listOf(
+                    source.key.orEmpty(),
+                    vodInfo?.id.orEmpty(),
+                    playFlag.orEmpty(),
+                    currentIndex.toString(),
+                    currentUrl,
+                ).joinToString("|")
+                introEvaluator.resetForEpisode(
+                    token,
+                    result.stSeconds,
+                    result.etSeconds,
+                )
+                val vod = vodInfo
+                if (PlaybackSettingsState.config.introDbEnabled && vod != null && vod.tmdbId > 0) {
+                    scope.launch {
+                        val data = TheIntroDbApi.lookup(
+                            vod.tmdbId,
+                            vod.tmdbMediaType,
+                            vod.tmdbSeason,
+                            vod.tmdbEpisode,
+                        )
+                        if (data != null) introEvaluator.setTimestamps(token, data)
+                    }
+                }
                 resolving = false
                 // 站点自带弹幕优先；没有就按设置自动搜索（网络请求，不阻塞起播）
                 danmakuInline = outcome.value.danmaku
+                danmakuHeaders = outcome.value.headers
+                lyricSource = outcome.value.lyric
                 danmakuItems = emptyList()
                 val episodeLabel = episodes.getOrNull(currentIndex)?.first.orEmpty()
                 danmakuItems = DesktopDanmaku.resolve(
                     inline = outcome.value.danmaku,
                     title = title,
                     episode = episodeLabel,
+                    headers = outcome.value.headers,
                 )
             }
 
@@ -396,9 +671,41 @@ fun DesktopPlayerPage(
                 ui.updatePlayState(PlayState.ERROR)
                 danmakuInline = null
                 danmakuItems = emptyList()
+                lyricSource = null
             }
         }
         resolving = false
+    }
+
+    // 跳过提示倒计时：开启倒计时则 3 秒后自动执行，关闭则立即执行
+    LaunchedEffect(skipDecision) {
+        val decision = skipDecision
+        if (decision == null) {
+            skipCountdown = 0
+            return@LaunchedEffect
+        }
+        if (!PlaybackSettingsState.config.introSkipCountdown) {
+            applyIntroSkip(decision)
+            return@LaunchedEffect
+        }
+        skipCountdown = INTRO_PROMPT_COUNTDOWN
+        while (skipCountdown > 0) {
+            delay(1_000L)
+            if (skipDecision !== decision) return@LaunchedEffect
+            skipCountdown -= 1
+        }
+        if (skipDecision === decision) applyIntroSkip(decision)
+    }
+
+    // 进出画中画：进入时收起控制层/弹层，退出时恢复正常控制条
+    LaunchedEffect(pipMode) {
+        if (pipMode) {
+            ui.clearOverlays()
+            ui.updateControlsVisible(false)
+        } else {
+            ui.updateControlsVisible(true)
+            wake()
+        }
     }
 
     // 控制条自动隐藏：只用「真实交互时间」驱动，避免触控板/合成 Move 事件不断续命
@@ -440,8 +747,10 @@ fun DesktopPlayerPage(
         }
 
         Key.Escape -> {
-            // 先关面板，再退出播放
-            if (ui.overlayPanelOpen) {
+            // 画中画下 Esc 先还原窗口；正常播放时先关面板，再退出播放
+            if (pipMode) {
+                onTogglePip()
+            } else if (ui.overlayPanelOpen) {
                 ui.clearOverlays()
                 wake()
                 runCatching { focusRequester.requestFocus() }
@@ -452,7 +761,12 @@ fun DesktopPlayerPage(
         }
 
         Key.F -> {
-            toggleFullscreen()
+            if (pipMode) onTogglePip() else toggleFullscreen()
+            true
+        }
+
+        Key.P -> {
+            onTogglePip()
             true
         }
 
@@ -473,6 +787,11 @@ fun DesktopPlayerPage(
 
         Key.M -> {
             controller.muteToggle()
+            true
+        }
+
+        Key.L -> {
+            inMusicMode = !inMusicMode
             true
         }
 
@@ -580,8 +899,8 @@ fun DesktopPlayerPage(
             return@Box
         }
 
-        // 弹幕层：位置由 mpv tick 提供、帧间插值；拖动进度或缓冲时暂停推进
-        if (danmuConfig.open && danmakuItems.isNotEmpty()) {
+        // 弹幕层：位置由 mpv tick 提供、帧间插值；拖动进度或缓冲时暂停推进（画中画不显示）
+        if (!pipMode && danmuConfig.open && danmakuItems.isNotEmpty()) {
             val s = snapshot
             DesktopDanmakuOverlay(
                 items = danmakuItems,
@@ -623,11 +942,73 @@ fun DesktopPlayerPage(
         PlayerSpeedBoostHint(ui, actions::onSpeedBoostLockClicked)
         PlayerLoadingLayer(ui)
 
+        // 片头/片尾跳过提示（右下角悬浮，倒计时结束自动执行）
+        val intro = skipDecision
+        if (!pipMode && intro != null) {
+            val introLabel = if (intro.kind == IntroSkipEvaluator.Kind.INTRO) "跳过片头" else "跳过片尾"
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 24.dp, bottom = 96.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.72f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                    ) { applyIntroSkip(intro) }
+                    .padding(start = 16.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = introLabel + if (skipCountdown > 0) "  ${skipCountdown}s" else "",
+                    color = Color.White,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(onClick = { cancelIntroSkip(intro) }) {
+                    Text("取消", color = Color.White.copy(alpha = 0.65f))
+                }
+            }
+        }
+
         if (ui.infoOsdVisible) {
             DesktopPlayerInfoOsd(ui)
         }
 
-        if (ui.controlsVisible || ui.overlayPanelOpen) {
+        if (pipMode) {
+            // 画中画浮层：还原 / 关闭，双击或 Esc 也可还原
+            Row(
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(6.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(Color.Black.copy(alpha = 0.55f))
+                    .padding(horizontal = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                PipIconButton(Icons.Filled.OpenInFull, "还原窗口") { onTogglePip() }
+                PipIconButton(Icons.Filled.Close, "关闭播放") { onClose() }
+            }
+            Text(
+                text = title,
+                color = Color.White.copy(alpha = 0.85f),
+                style = MaterialTheme.typography.labelSmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+            Text(
+                text = "双击还原",
+                color = Color.White.copy(alpha = 0.6f),
+                style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(horizontal = 8.dp, vertical = 6.dp),
+            )
+        }
+
+        if (!pipMode && (ui.controlsVisible || ui.overlayPanelOpen)) {
             Box(Modifier.align(Alignment.TopCenter)) {
                 DesktopPlayerTopBar(
                     state = ui,
@@ -637,7 +1018,10 @@ fun DesktopPlayerPage(
                         actions.onDanmuSettingClicked()
                         wake()
                     },
+                    onDownload = { if (!localFile && !live) downloadCurrentEpisode() },
                     onToggleFullscreen = { toggleFullscreen() },
+                    onTogglePip = onTogglePip,
+                    liveMode = live,
                 )
             }
             Box(Modifier.align(Alignment.BottomCenter)) {
@@ -646,6 +1030,7 @@ fun DesktopPlayerPage(
                     actions = actions,
                     onEpisodes = { actions.onEpisodeClicked() },
                     onParams = { actions.onParamsClicked() },
+                    liveMode = live,
                 )
             }
         }
@@ -701,12 +1086,85 @@ fun DesktopPlayerPage(
             )
         }
 
+        // 在线字幕搜索：下载到本地后交给 mpv 作为外部字幕轨
+        if (subtitleSearchOpen) {
+            DesktopSubtitleSearchDialog(
+                initialQuery = vodInfo?.name ?: title.substringBefore("·"),
+                panelWidth = playerDim(560f),
+                onPick = { file ->
+                    subtitleSearchOpen = false
+                    scope.launch {
+                        val dir = DesktopDatabase.dataDir()
+                        if (dir == null) {
+                            PlatformToast.show("字幕目录不可用")
+                            return@launch
+                        }
+                        val result = DesktopSubtitles.download(file, dir)
+                        val local = result.localFile
+                        if (local != null) {
+                            player?.addSubtitle(local.absolutePath)
+                            player?.setSubtitleVisible(true)
+                            PlatformToast.show("字幕已加载")
+                        } else if (result.remoteUrl != null) {
+                            // CDN 错误页兜底：让 mpv 直接在线加载远端字幕
+                            player?.addSubtitle(result.remoteUrl)
+                            player?.setSubtitleVisible(true)
+                            PlatformToast.show("字幕已在线加载")
+                        } else {
+                            PlatformToast.show("字幕下载失败")
+                        }
+                    }
+                },
+                onDismiss = { subtitleSearchOpen = false },
+            )
+        }
+
         ui.selectDialog?.let { dialog ->
             PlayerSelectDialog(
                 dialogState = dialog,
                 onDismiss = ui::dismissSelectDialog,
             )
         }
+
+        // 音乐模式：全屏歌词层（覆盖视频与控制条），L 键或「返回视频」退出
+        if (inMusicMode) {
+            DesktopMusicOverlay(
+                title = vodInfo?.name ?: title.substringBefore("·"),
+                subtitle = episodes.getOrNull(currentIndex)?.first.orEmpty(),
+                lyricLines = lyricLines,
+                lyricLoading = lyricLoading,
+                positionMs = snapshot?.positionMs ?: 0L,
+                durationMs = snapshot?.durationMs ?: 0L,
+                playing = snapshot?.paused != true,
+                playMode = musicPlayMode,
+                onTogglePlay = { player?.setPaused(snapshot?.paused != true) },
+                onPrev = { if (currentIndex > 0) playEpisode(currentIndex - 1) },
+                onNext = { if (currentIndex < episodeCount - 1) playEpisode(currentIndex + 1) },
+                onSeek = { ms -> player?.seekTo(ms) },
+                onCycleMode = {
+                    musicPlayMode = musicPlayMode.next()
+                    com.github.avbox.desktop.data.DesktopMusicSettings.playMode = musicPlayMode
+                },
+                onExitMusic = { inMusicMode = false },
+            )
+        }
+    }
+}
+
+/** 画中画浮层小按钮：还原 / 关闭。 */
+@Composable
+private fun PipIconButton(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    IconButton(onClick = onClick, modifier = Modifier.size(32.dp)) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = Color.White,
+            modifier = Modifier.size(16.dp),
+        )
     }
 }
 
@@ -854,22 +1312,32 @@ private fun openTrackDialog(
     tracks: List<MpvTrack>,
     type: String,
     onSelect: (MpvTrack) -> Unit,
+    extraLabel: String? = null,
+    onExtra: (() -> Unit)? = null,
 ) {
     val filtered = tracks.filter { it.type == type }
-    if (filtered.isEmpty()) return
+    if (filtered.isEmpty() && extraLabel == null) return
     val tip = when (type) {
         "audio" -> "音轨"
         "sub" -> "字幕"
         else -> "轨道"
     }
-    val labels = filtered.map { it.display(tip) }
+    val labels = filtered.map { it.display(tip) }.toMutableList()
+    if (extraLabel != null) labels.add(extraLabel)
     val selected = filtered.indexOfFirst { it.selected }.coerceAtLeast(0)
     ui.openSelectDialog(
         SelectDialogState(
             tip = tip,
             items = labels,
-            defaultIndex = selected,
-            onSelected = { index -> filtered.getOrNull(index)?.let(onSelect) },
+            // 没有字幕轨时不能把「在线搜索」设为默认项，否则点击会被当成选中当前项而无响应
+            defaultIndex = if (filtered.isEmpty()) -1 else selected,
+            onSelected = { index ->
+                if (index in filtered.indices) {
+                    filtered[index].let(onSelect)
+                } else {
+                    onExtra?.invoke()
+                }
+            },
         ),
     )
 }
@@ -889,6 +1357,8 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
     var requestFocus: () -> Unit = {}
     var onClose: () -> Unit = {}
     var toggleFullscreen: () -> Boolean = { false }
+    var pipMode: Boolean = false
+    var togglePip: () -> Unit = {}
     var playEpisode: (Int) -> Unit = {}
     var openParams: () -> Unit = {}
     var openDanmuSettings: () -> Unit = {}
@@ -919,13 +1389,18 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
         override fun inPlayback(): Boolean = player != null
 
         override fun onSingleTap() {
+            // 画中画没有控制条：单击直接播放/暂停
+            if (pipMode) {
+                player?.setPaused(snapshot?.paused != true)
+                return
+            }
             ui.updateControlsVisible(!ui.controlsVisible)
             if (ui.controlsVisible) wake()
             requestFocus()
         }
 
         override fun onDoubleTapAt(xFraction: Float) {
-            toggleFullscreen()
+            if (pipMode) togglePip() else toggleFullscreen()
         }
 
         override fun onLongPressStart() {
@@ -1217,7 +1692,11 @@ private fun screenshotPath(): String {
 
 private const val CONTROLS_AUTO_HIDE_MS = 3500L
 private const val SEEK_STEP_MS = 10_000L
+/** 距离结尾多少毫秒开始预解析下一集。 */
+private const val PRELOAD_WINDOW_MS = 90_000L
 private const val GESTURE_DOUBLE_TAP_MS = 300L
+/** 片头/片尾提示自动跳过的倒计时秒数（与手机端一致）。 */
+private const val INTRO_PROMPT_COUNTDOWN = 3
 
 private const val ASPECT_AUTO = "自动"
 private const val ASPECT_FILL = "铺满"

@@ -49,6 +49,7 @@ import com.github.avbox.osc.ui.player.playerEdgePadding
 import com.github.avbox.osc.ui.player.playerPressEffect
 import com.github.avbox.osc.ui.player.playerTextSize
 import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.ic_download
 import com.github.avbox.ui.resources.player_ic_forward_10
 import com.github.avbox.ui.resources.player_ic_fullscreen
 import com.github.avbox.ui.resources.player_ic_menu_audio
@@ -59,6 +60,7 @@ import com.github.avbox.ui.resources.player_ic_menu_video
 import com.github.avbox.ui.resources.player_ic_next
 import com.github.avbox.ui.resources.player_ic_params
 import com.github.avbox.ui.resources.player_ic_pause
+import com.github.avbox.ui.resources.player_ic_pip
 import com.github.avbox.ui.resources.player_ic_play
 import com.github.avbox.ui.resources.player_ic_prev
 import com.github.avbox.ui.resources.player_ic_replay_10
@@ -89,7 +91,10 @@ internal fun DesktopPlayerTopBar(
     actions: PlayerActions,
     fullscreen: Boolean,
     onDanmuSettings: () -> Unit,
+    onDownload: () -> Unit,
     onToggleFullscreen: () -> Unit,
+    onTogglePip: () -> Unit,
+    liveMode: Boolean = false,
 ) {
     val edge = playerEdgePadding()
     val sizeLine = listOf(state.videoSize, state.videoQuality)
@@ -183,6 +188,18 @@ internal fun DesktopPlayerTopBar(
                         description = "画面",
                         onClick = actions::onParamsClicked,
                     )
+                    if (!liveMode) {
+                        TopAction(
+                            iconRes = Res.drawable.ic_download,
+                            description = "下载本集",
+                            onClick = onDownload,
+                        )
+                    }
+                    TopAction(
+                        iconRes = Res.drawable.player_ic_pip,
+                        description = "画中画",
+                        onClick = onTogglePip,
+                    )
                     TopAction(
                         iconRes = Res.drawable.player_ic_fullscreen,
                         description = if (fullscreen) "退出全屏" else "全屏",
@@ -222,6 +239,7 @@ internal fun DesktopPlayerBottomBar(
     actions: PlayerActions,
     onEpisodes: () -> Unit,
     onParams: () -> Unit,
+    liveMode: Boolean = false,
 ) {
     val edge = playerEdgePadding()
     Column(
@@ -230,43 +248,53 @@ internal fun DesktopPlayerBottomBar(
             .background(DefaultBottomGradient)
             .padding(start = edge, end = edge, top = 10.dp, bottom = 6.dp),
     ) {
-        Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
-            TimePill(state = state, modifier = Modifier.align(Alignment.CenterStart))
-            if (state.netSpeedTopRight.isNotBlank()) {
-                InfoPill(modifier = Modifier.align(Alignment.CenterEnd)) {
-                    Text(
-                        text = state.netSpeedTopRight,
-                        color = Color.White,
-                        fontSize = playerTextSize(20f),
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                    )
+        // 直播没有明确时长，隐藏进度条与时间胶囊
+        if (!liveMode) {
+            Box(Modifier.fillMaxWidth().padding(bottom = 4.dp)) {
+                TimePill(state = state, modifier = Modifier.align(Alignment.CenterStart))
+                if (state.netSpeedTopRight.isNotBlank()) {
+                    InfoPill(modifier = Modifier.align(Alignment.CenterEnd)) {
+                        Text(
+                            text = state.netSpeedTopRight,
+                            color = Color.White,
+                            fontSize = playerTextSize(20f),
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                        )
+                    }
                 }
             }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            DesktopSeekRow(
-                state = state,
-                actions = actions,
-                modifier = Modifier.weight(1f),
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                DesktopSeekRow(
+                    state = state,
+                    actions = actions,
+                    modifier = Modifier.weight(1f),
+                )
+            }
         }
         Row(
             Modifier.fillMaxWidth().padding(top = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TransportRow(state = state, actions = actions, modifier = Modifier.weight(1f))
+            TransportRow(
+                state = state,
+                actions = actions,
+                liveMode = liveMode,
+                modifier = Modifier.weight(1f),
+            )
             Row(
                 horizontalArrangement = Arrangement.spacedBy(playerDim(12f)),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                TransportButton(
-                    iconRes = Res.drawable.player_ic_menu_episodes,
-                    description = "选集",
-                    box = playerDim(70f),
-                    scale = 0.66f,
-                    onClick = onEpisodes,
-                )
+                if (!liveMode) {
+                    TransportButton(
+                        iconRes = Res.drawable.player_ic_menu_episodes,
+                        description = "选集",
+                        box = playerDim(70f),
+                        scale = 0.66f,
+                        onClick = onEpisodes,
+                    )
+                }
                 TransportButton(
                     iconRes = Res.drawable.player_ic_params,
                     description = "参数",
@@ -308,24 +336,32 @@ private fun InfoPill(modifier: Modifier = Modifier, content: @Composable () -> U
 private fun TransportRow(
     state: PlayerUiState,
     actions: PlayerActions,
+    liveMode: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val gap = playerDim(12f)
     val preferred = playerDim(70f)
     BoxWithConstraints(modifier) {
-        val box = minOf(preferred, (maxWidth - gap * 4) / 5).coerceAtLeast(1.dp)
         val playing = state.playbackActive
+        // 直播只保留播放/暂停，去掉 10 秒跳转与上下集
+        val box = if (liveMode) {
+            preferred
+        } else {
+            minOf(preferred, (maxWidth - gap * 4) / 5).coerceAtLeast(1.dp)
+        }
         Row(
             horizontalArrangement = Arrangement.spacedBy(gap),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            TransportButton(
-                iconRes = Res.drawable.player_ic_replay_10,
-                description = "后退 10 秒",
-                box = box,
-                scale = 0.51f,
-                onClick = { actions.onSeekRelative(-10_000L) },
-            )
+            if (!liveMode) {
+                TransportButton(
+                    iconRes = Res.drawable.player_ic_replay_10,
+                    description = "后退 10 秒",
+                    box = box,
+                    scale = 0.51f,
+                    onClick = { actions.onSeekRelative(-10_000L) },
+                )
+            }
             TransportButton(
                 iconRes = if (playing) Res.drawable.player_ic_pause else Res.drawable.player_ic_play,
                 description = if (playing) "暂停" else "播放",
@@ -333,27 +369,29 @@ private fun TransportRow(
                 scale = if (playing) 0.71f else 0.82f,
                 onClick = actions::onPlayPauseClicked,
             )
-            TransportButton(
-                iconRes = Res.drawable.player_ic_forward_10,
-                description = "前进 10 秒",
-                box = box,
-                scale = 0.51f,
-                onClick = { actions.onSeekRelative(10_000L) },
-            )
-            TransportButton(
-                iconRes = Res.drawable.player_ic_prev,
-                description = "上一集",
-                box = box,
-                scale = 0.80f,
-                onClick = actions::onPreClicked,
-            )
-            TransportButton(
-                iconRes = Res.drawable.player_ic_next,
-                description = "下一集",
-                box = box,
-                scale = 0.80f,
-                onClick = actions::onNextClicked,
-            )
+            if (!liveMode) {
+                TransportButton(
+                    iconRes = Res.drawable.player_ic_forward_10,
+                    description = "前进 10 秒",
+                    box = box,
+                    scale = 0.51f,
+                    onClick = { actions.onSeekRelative(10_000L) },
+                )
+                TransportButton(
+                    iconRes = Res.drawable.player_ic_prev,
+                    description = "上一集",
+                    box = box,
+                    scale = 0.80f,
+                    onClick = actions::onPreClicked,
+                )
+                TransportButton(
+                    iconRes = Res.drawable.player_ic_next,
+                    description = "下一集",
+                    box = box,
+                    scale = 0.80f,
+                    onClick = actions::onNextClicked,
+                )
+            }
         }
     }
 }

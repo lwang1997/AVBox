@@ -35,6 +35,7 @@ import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.CurrentSubscription
+import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.data.VodCollect
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
@@ -188,9 +189,19 @@ fun DesktopRecordsPage(
             fallbackPic = detail.pic,
             contentPadding = contentPadding,
             onBack = { detailTarget = null },
-            onPlay = { url, label, episodes, index, playFlag, vodInfo ->
+            onPlay = { url, label, episodes, index, playFlag, vodInfo, music ->
                 DesktopPlayerLauncher.open(
-                    PlayerLaunch(url, label, episodes, index, client, detail.source, playFlag, vodInfo),
+                    PlayerLaunch(
+                        url = url,
+                        title = label,
+                        episodes = episodes,
+                        index = index,
+                        client = client,
+                        source = detail.source,
+                        playFlag = playFlag,
+                        vodInfo = vodInfo,
+                        music = music,
+                    ),
                 )
             },
         )
@@ -317,7 +328,7 @@ fun DesktopRecordsPage(
                             items = list,
                             loading = false,
                             incognito = incognito,
-                            episodeTotals = emptyMap(),
+                            episodeTotals = EpisodeTotals.snapshot(),
                             playedPercents = if (incognito) emptyMap() else playedPercents,
                             placementAnim = false,
                             listState = rememberLazyGridState(),

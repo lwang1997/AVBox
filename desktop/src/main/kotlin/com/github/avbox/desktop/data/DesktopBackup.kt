@@ -154,7 +154,9 @@ object DesktopBackup {
         KVKeys.SOURCE_HEALTH_SNAPSHOT,
     )
 
-    private val EXCLUDED_PREFIXES = listOf("cache_", "jsRuntime_", "boot_", "desktop_window_")
+    // desktop_sync_ / desktop_proxy_ 存的是云同步与代理账号密码，不能跟着备份跑
+    private val EXCLUDED_PREFIXES =
+        listOf("cache_", "jsRuntime_", "boot_", "desktop_window_", "desktop_sync_", "desktop_proxy_")
 
     private fun isExcluded(key: String): Boolean =
         key in EXCLUDED_KEYS || EXCLUDED_PREFIXES.any { key.startsWith(it) }

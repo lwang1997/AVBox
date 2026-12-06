@@ -53,7 +53,6 @@ fun DesktopDanmuSearchSheet(
     onDismiss: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val dismiss = LocalPlayerSheetDismiss.current
     var word by remember { mutableStateOf(initialWord) }
     var results by remember { mutableStateOf<List<DanmuSearchResult>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }
@@ -77,6 +76,9 @@ fun DesktopDanmuSearchSheet(
     }
 
     PlayerDialog(onDismiss = onDismiss) {
+        // 必须在这里读取：LocalPlayerSheetDismiss 由 PlayerDialog 内部提供，
+        // 在外层读取会拿到默认空实现，导致点选后弹层无法关闭。
+        val dismiss = LocalPlayerSheetDismiss.current
         SheetPanel(
             width = panelWidth,
             modifier = Modifier.height(playerDim(520f)),

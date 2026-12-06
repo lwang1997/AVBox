@@ -30,7 +30,8 @@ class ProxyAuthenticator(private val selector: OkProxySelector?) : okhttp3.Authe
                 if (userInfo != null) return userInfo
             }
         }
-        return null
+        // 桌面端手动上游代理没有 ProxyRule，账号密码单独挂在 selector 上
+        return selector.upstreamUserInfoFor(proxyHost)
     }
 
     private fun matchesHost(item: ProxyRule, requestHost: String): Boolean {

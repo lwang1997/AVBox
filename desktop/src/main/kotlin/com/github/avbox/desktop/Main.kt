@@ -63,6 +63,7 @@ import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.page.DesktopBrowsePage
 import com.github.avbox.desktop.page.DesktopFollowingPage
+import com.github.avbox.desktop.page.DesktopLivePage
 import com.github.avbox.desktop.page.DesktopPlayerLauncher
 import com.github.avbox.desktop.page.DesktopPlayerPage
 import com.github.avbox.desktop.page.DesktopRecordsPage
@@ -88,6 +89,8 @@ import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.PropertiesFileStore
 import com.github.avbox.osc.util.TmdbImageQuality
 import com.github.avbox.ui.resources.Res
+import com.github.avbox.ui.resources.common_live
+import com.github.avbox.ui.resources.ic_config_live
 import com.github.avbox.ui.resources.ic_tab_following
 import com.github.avbox.ui.resources.ic_tab_home
 import com.github.avbox.ui.resources.ic_tab_mine
@@ -104,6 +107,20 @@ private fun loadWindowIcon(): BitmapPainter? = runCatching {
     val stream = object {}.javaClass.getResourceAsStream("/icons/app.png") ?: return null
     stream.use { BitmapPainter(javax.imageio.ImageIO.read(it).toComposeImageBitmap()) }
 }.getOrNull()
+
+/** 托盘图标：与窗口/jpackage 同一枚 PNG。 */
+private fun loadTrayImage(): java.awt.Image? = runCatching {
+    object {}.javaClass.getResourceAsStream("/icons/app.png")?.use { javax.imageio.ImageIO.read(it) }
+}.getOrNull()
+
+/** 从托盘恢复主窗口：显示并置前。 */
+private fun showMainWindow(window: java.awt.Window) {
+    runCatching {
+        window.isVisible = true
+        window.toFront()
+        window.requestFocus()
+    }
+}
 
 /** 桌面端数据目录：`~/.avbox`（与安装目录分离，便于升级不丢配置）。 */
 private fun appDataDir(): File = File(System.getProperty("user.home"), ".avbox")
@@ -123,14 +140,27 @@ private enum class DebugTab(val title: String) {
 fun main(args: Array<String>) {
     val dataDir = appDataDir()
     val debugUi = args.contains("--debug-ui")
-    DesktopPlatform.install(dataDir, versionName = "1.4.5")
+    DesktopPlatform.install(dataDir, versionName = DesktopVersion.current)
     // Room 数据层根（懒建库；HistoryWriter 注入在 DesktopDatabase.get 内完成）
     DesktopGraph.dataDir = dataDir
+    // 下载引擎：复用同一张 download_task 表，启动时把未完成任务停到「已暂停」
+    com.github.avbox.desktop.data.DesktopDownloadManager.bootstrap(dataDir)
     // 与上游桌面版同构的 kv.properties：可直接读到它们写下的 api_url / desktop_* / cache_*
     KV.install(PropertiesFileStore(dataDir))
     // HttpClients 是 :core 里的共享 OkHttp 客户端（含 DoH / 代理选择器），业务请求都走它
     HttpClients.init()
+    // 手动代理配置在 HttpClients 初始化之后注入，未启用时保持系统代理行为
+    com.github.avbox.desktop.data.DesktopProxy.applyNow()
     AppLog.i("echo-desktop boot dataDir=" + dataDir.absolutePath)
+
+    // 云同步：开了「启动时自动上传」就在后台补一次上传，不阻塞窗口创建
+    if (com.github.avbox.desktop.data.DesktopSyncConfig.autoEnabled &&
+        com.github.avbox.desktop.data.DesktopSyncConfig.configured
+    ) {
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            com.github.avbox.desktop.data.DesktopSyncManager.autoSyncOnStart(dataDir, DesktopVersion.current)
+        }
+    }
 
     // 无 GUI 自检：AVBox --selftest [源key]（验证「配置 → 分类 → 列表 → 详情 → 搜索」整条链路）
     if (args.contains("--selftest")) {
@@ -195,7 +225,12 @@ fun main(args: Array<String>) {
         )
         val windowIcon = remember { loadWindowIcon() }
         val playerSession by DesktopPlayerLauncher.session.collectAsState()
-        val closeApp = {
+        // 托盘/最小化到托盘：托盘可用且设置开启时，关闭或最小化只隐藏窗口
+        var mainWindow by remember { mutableStateOf<java.awt.Window?>(null) }
+        var trayIcon by remember { mutableStateOf<java.awt.TrayIcon?>(null) }
+        fun closeToTrayEnabled(): Boolean =
+            runCatching { KV.get("desktop_close_to_tray", true) }.getOrDefault(true)
+        fun saveGeometry() {
             DesktopWindowStateStore.save(
                 WindowGeometry(
                     x = windowState.position.x.value.toInt(),
@@ -205,7 +240,19 @@ fun main(args: Array<String>) {
                     maximized = windowState.placement == WindowPlacement.Maximized,
                 ),
             )
+        }
+        val quit: () -> Unit = {
+            saveGeometry()
             exitApplication()
+        }
+        val closeApp: () -> Unit = {
+            saveGeometry()
+            val win = mainWindow
+            if (win != null && trayIcon != null && closeToTrayEnabled()) {
+                win.isVisible = false
+            } else {
+                exitApplication()
+            }
         }
         Window(
             icon = windowIcon,
@@ -259,6 +306,46 @@ fun main(args: Array<String>) {
                 }
                 DesktopWindowHost.isFullscreen = { DesktopWindowHost.fullscreenActive }
             }
+
+            // 记录主窗口引用，供托盘菜单「显示主窗口」与关闭到托盘使用
+            LaunchedEffect(window) { mainWindow = window }
+
+            // 系统托盘：左键/双击恢复窗口，右键菜单可退出
+            DisposableEffect(window) {
+                val image = if (java.awt.SystemTray.isSupported()) loadTrayImage() else null
+                if (image == null) {
+                    onDispose { }
+                } else {
+                    val popup = java.awt.PopupMenu()
+                    val showItem = java.awt.MenuItem("显示主窗口")
+                    showItem.addActionListener { showMainWindow(window) }
+                    popup.add(showItem)
+                    popup.addSeparator()
+                    val quitItem = java.awt.MenuItem("退出 AVBox")
+                    quitItem.addActionListener { quit() }
+                    popup.add(quitItem)
+                    val icon = java.awt.TrayIcon(image, "AVBox", popup).apply {
+                        isImageAutoSize = true
+                        addActionListener { showMainWindow(window) }
+                    }
+                    val added = runCatching { java.awt.SystemTray.getSystemTray().add(icon) }.isSuccess
+                    if (added) trayIcon = icon
+                    com.github.avbox.desktop.data.DesktopNotifier.attach(if (added) icon else null)
+                    onDispose {
+                        runCatching { java.awt.SystemTray.getSystemTray().remove(icon) }
+                        trayIcon = null
+                        com.github.avbox.desktop.data.DesktopNotifier.attach(null)
+                    }
+                }
+            }
+
+            // 最小化到托盘：托盘可用且设置开启时，隐藏窗口并从任务栏移除
+            LaunchedEffect(windowState.isMinimized) {
+                if (windowState.isMinimized && trayIcon != null && closeToTrayEnabled()) {
+                    window.isVisible = false
+                    windowState.isMinimized = false
+                }
+            }
             // Coil3 单例：JVM 上走 OkHttp 网络抓取 + 内存缓存（AsyncImage 直接可用）
             setSingletonImageLoaderFactory { context ->
                 ImageLoader.Builder(context)
@@ -307,6 +394,12 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
     var positionBefore by remember {
         mutableStateOf<WindowPosition>(WindowPosition(Alignment.Center))
     }
+    // 画中画：同一个窗口缩成小窗置顶，mpv 实例与播放进度不重建
+    var pipMode by remember { mutableStateOf(false) }
+    var pipSizeBefore by remember { mutableStateOf(DpSize(1280.dp, 800.dp)) }
+    var pipPositionBefore by remember {
+        mutableStateOf<WindowPosition>(WindowPosition(Alignment.Center))
+    }
     val windowIcon = remember { loadWindowIcon() }
     val windowTitle = remember(launch.title) { launch.title.ifBlank { "AVBox 播放器" } }
     Window(
@@ -315,8 +408,8 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
         title = windowTitle,
         state = windowState,
         decoration = WindowDecoration.SystemDefault,
-        // 全屏时置顶，保证盖住任务栏；普通窗口不受影响
-        alwaysOnTop = fullscreen,
+        // 全屏 / 画中画都置顶：全屏盖住任务栏，画中画悬浮在其它窗口之上
+        alwaysOnTop = fullscreen || pipMode,
     ) {
         val toggleFullscreen: () -> Boolean = {
             if (fullscreen) {
@@ -347,6 +440,23 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
             }
             fullscreen
         }
+        // 画中画开关：进入时存下当前大小/位置再缩到右下角；退出时原样还原
+        val togglePip: () -> Unit = {
+            if (pipMode) {
+                pipMode = false
+                windowState.size = pipSizeBefore
+                windowState.position = pipPositionBefore
+                windowState.placement = WindowPlacement.Floating
+            } else {
+                if (fullscreen) toggleFullscreen()
+                pipSizeBefore = windowState.size
+                pipPositionBefore = windowState.position
+                windowState.placement = WindowPlacement.Floating
+                windowState.size = DpSize(426.dp, 240.dp)
+                windowState.position = WindowPosition(Alignment.BottomEnd)
+                pipMode = true
+            }
+        }
         DisposableEffect(Unit) {
             onDispose {
                 if (fullscreen) DesktopFullscreenWin.exit(window)
@@ -364,9 +474,15 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
                     episodes = launch.episodes,
                     initialIndex = launch.index,
                     vodInfo = launch.vodInfo,
+                    localFile = launch.localFile,
+                    live = launch.live,
+                    liveHeaders = launch.liveHeaders,
+                    musicMode = launch.music,
                     onClose = onClose,
                     fullscreen = fullscreen,
                     onToggleFullscreen = toggleFullscreen,
+                    pipMode = pipMode,
+                    onTogglePip = togglePip,
                 )
             }
         }
@@ -378,6 +494,15 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
     // 数据层单例：配置仓库（KV api_url + 磁盘缓存）+ 源访问客户端（type=1/4 纯 HTTP）
     val repo = remember { DesktopConfigRepository(dataDir) }
     val client = remember { DesktopSourceClient(globalJar = { repo.spiderJar }) }
+    // 追剧更新提醒：启动后后台核对一次；是否提醒由条目的更新日/更新时刻/开关决定
+    LaunchedEffect(repo, client) {
+        val updates = com.github.avbox.desktop.data.DesktopFollowReminder.checkOnLaunch(client, repo)
+        if (updates.isNotEmpty()) {
+            val text = updates.take(3).joinToString("；") { "${it.title} 更新至第${it.to}集" } +
+                if (updates.size > 3) " 等 ${updates.size} 部" else ""
+            com.github.avbox.desktop.data.DesktopNotifier.notify("追剧更新", text)
+        }
+    }
     if (debugUi) {
         DebugShell(repo, client, dataDir)
     } else {
@@ -394,6 +519,7 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
         MainShell(
             tabs = listOf(
                 MainShellTab(Res.string.tab_home, Res.drawable.ic_tab_home),
+                MainShellTab(Res.string.common_live, Res.drawable.ic_config_live),
                 MainShellTab(Res.string.tab_following, Res.drawable.ic_tab_following),
                 MainShellTab(Res.string.tab_records, Res.drawable.ic_tab_records),
                 MainShellTab(Res.string.tab_mine, Res.drawable.ic_tab_mine),
@@ -407,14 +533,19 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                     )
-                    1 -> DesktopFollowingPage(
+                    1 -> DesktopLivePage(
+                        repo = repo,
+                        client = client,
+                        contentPadding = contentPadding,
+                    )
+                    2 -> DesktopFollowingPage(
                         repo = repo,
                         client = client,
                         contentPadding = contentPadding,
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                     )
-                    2 -> DesktopRecordsPage(
+                    3 -> DesktopRecordsPage(
                         repo = repo,
                         client = client,
                         contentPadding = contentPadding,
@@ -423,7 +554,8 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                     )
                     else -> DesktopSettingsPage(
                         repo = repo,
-                        versionName = "1.4.5",
+                        client = client,
+                        versionName = DesktopVersion.current,
                         contentPadding = contentPadding,
                         onSecondaryOpenChange = { secondaryOpen = it },
                     )

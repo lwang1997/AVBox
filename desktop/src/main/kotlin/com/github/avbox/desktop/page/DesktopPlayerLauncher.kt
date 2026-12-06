@@ -18,6 +18,13 @@ internal data class PlayerLaunch(
     val playFlag: String?,
     /** 剧集快照：播放器用它写观看进度 / 换集时刷新观看记录。 */
     val vodInfo: VodInfo? = null,
+    /** 本地文件播放：url 即文件路径，跳过站点解析与弹幕。 */
+    val localFile: Boolean = false,
+    /** 直播直链：url 已是可播放流，headers 由频道携带，跳过站点解析与弹幕。 */
+    val live: Boolean = false,
+    val liveHeaders: Map<String, String> = emptyMap(),
+    /** 音乐模式：启动即进入音频/歌词界面。 */
+    val music: Boolean = false,
 )
 
 /**

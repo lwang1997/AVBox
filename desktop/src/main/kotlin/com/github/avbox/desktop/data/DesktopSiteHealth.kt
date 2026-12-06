@@ -43,6 +43,10 @@ object DesktopSiteHealth {
     private val failCounts = ConcurrentHashMap<String, Int>()
     private val probing = AtomicBoolean(false)
 
+    private val _isProbing = MutableStateFlow(false)
+    /** 是否有补查/体检在跑（源工具页用）。 */
+    val isProbing: StateFlow<Boolean> = _isProbing.asStateFlow()
+
     /** 记录一次真实请求结果。 */
     fun record(source: SourceBean, ok: Boolean, elapsedMs: Long, via: String = SiteHealth.VIA_USE) {
         val key = source.key ?: return
@@ -73,17 +77,20 @@ object DesktopSiteHealth {
         scope: CoroutineScope,
         sources: List<SourceBean>,
         supports: (SourceBean) -> Boolean,
+        force: Boolean = false,
         probe: suspend (SourceBean) -> Unit,
     ) {
         if (!probing.compareAndSet(false, true)) return
+        _isProbing.value = true
         val now = System.currentTimeMillis()
         val targets = sources.filter { bean ->
             val key = bean.key
             key != null && supports(bean) &&
-                _results.value[key]?.let { now - it.checkedAt > FRESH_MS } != false
+                (force || _results.value[key]?.let { now - it.checkedAt > FRESH_MS } != false)
         }
         if (targets.isEmpty()) {
             probing.set(false)
+            _isProbing.value = false
             return
         }
         scope.launch(Dispatchers.IO) {
@@ -105,6 +112,7 @@ object DesktopSiteHealth {
                 }
             } finally {
                 probing.set(false)
+                _isProbing.value = false
             }
         }
     }

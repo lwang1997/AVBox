@@ -79,6 +79,16 @@ object HttpClients {
         return authenticator
     }
 
+    /**
+     * 桌面端手动上游代理：传 null 表示关闭（回落到系统代理）。
+     * 规则列表（setProxyList）仍然优先，未命中时才走这里的上游代理。
+     */
+    @JvmStatic
+    fun setUpstreamProxy(proxy: java.net.Proxy?, userInfo: String?) {
+        proxySelector().setUpstream(proxy, userInfo)
+        onProxyChanged()
+    }
+
     @JvmStatic
     @Synchronized
     fun setProxyList(proxyRules: List<ProxyRule>?) {

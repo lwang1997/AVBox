@@ -24,6 +24,10 @@ dependencies {
     implementation(libs.dex2jar.translator)
     // 动态 jar 的公共序列化依赖（:source 里是 implementation，桌面端要显式声明）
     implementation(libs.json)
+    // 在线字幕搜索：assrt 页面解析（与手机端 SubtitleViewModel 同一套选择器）
+    implementation(libs.jsoup)
+    // 代理订阅：解析 Clash / Mihomo YAML 的 proxies 列表
+    implementation(libs.snakeyaml)
     // T8：JavaFX WebView（JFXPanel 嵌入 SwingPanel），与上游 DesktopWebHost 同实现路线
     val javafxVersion = "21.0.4"
     val javafxClassifier = when {
@@ -103,12 +107,18 @@ fun copyMpvDllIfPresent() {
         )
         val missing = need.filter { !text.contains(it) }
         if (missing.isNotEmpty() && text.contains("[JavaOptions]")) {
-            cfg.writeText(text + missing.joinToString("") { "java-options=$it\n" })
+            cfg.writeText(
+                text + missing.joinToString("") { "java-options=$it" + System.lineSeparator() },
+            )
             println("[AVBox] AVBox.cfg 已追加 JVM 参数: " + missing.joinToString(" "))
         }
     }
 }
 
-tasks.matching { it.name in setOf("packageAppImage", "packageReleaseAppImage") }.configureEach {
+// createDistributable 是本地迭代最常用的打包任务，同样需要带上 mpv 与 JVM 参数，
+// 否则产物「能编译、双击打不开/无播放内核」。
+tasks.matching {
+    it.name in setOf("createDistributable", "packageAppImage", "packageReleaseAppImage")
+}.configureEach {
     doLast { copyMpvDllIfPresent() }
 }

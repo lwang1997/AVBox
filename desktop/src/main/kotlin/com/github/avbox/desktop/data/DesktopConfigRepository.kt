@@ -2,12 +2,14 @@ package com.github.avbox.desktop.data
 
 import com.github.avbox.osc.api.ConfigFetcher
 import com.github.avbox.osc.api.ConfigParser
+import com.github.avbox.osc.bean.LiveChannelGroup
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.DefaultConfig
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.UriUtils
+import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -30,6 +32,22 @@ class DesktopConfigRepository(val dataDir: File) {
     private val cacheStampFile: File = File(dataDir, "config_cache.url")
 
     private var sites: List<SourceBean> = emptyList()
+
+    /** 当前生效的直播频道分组（来自 `lives` 内联或独立直播源）。 */
+    private var liveGroups: List<LiveChannelGroup> = emptyList()
+
+    /** `lives.epg`：频道未单独配置 EPG 时使用的默认地址。 */
+    private var defaultEpg: String = ""
+
+    /** 点播配置内联的 `lives`，独立直播源为空/失败时回退。 */
+    private var inlineLiveGroups: List<LiveChannelGroup> = emptyList()
+    private var inlineLiveEpg: String = ""
+
+    /** 点播配置里 `lives.url`（远程 live.txt/m3u），独立直播源为空时生效。 */
+    private var inlineLiveUrl: String = ""
+
+    private val liveCacheFile: File = File(dataDir, "live_cache.txt")
+    private val liveCacheStampFile: File = File(dataDir, "live_cache.url")
 
     /** 最近一次成功解析用的真实 url（归一化后的）。 */
     var resolvedUrl: String = ""
@@ -55,6 +73,35 @@ class DesktopConfigRepository(val dataDir: File) {
 
     fun sites(): List<SourceBean> = sites
 
+    fun liveGroups(): List<LiveChannelGroup> = liveGroups
+
+    fun defaultEpg(): String = defaultEpg
+
+    /** 当前独立直播源地址（`live_api_url`），未配置时为空。 */
+    val liveApiUrl: String
+        get() = KV.get(KVKeys.LIVE_API_URL, "").trim()
+
+    /** 实际生效的远程直播列表地址：独立直播源优先，其次点播配置里的 `lives.url`。 */
+    fun liveSourceUrl(): String = liveApiUrl.ifEmpty { inlineLiveUrl }
+
+    /** 切换独立直播源；传空串表示回到点播配置内联的 `lives`。 */
+    fun switchLiveTo(url: String) {
+        KV.put(KVKeys.LIVE_API_URL, url.trim())
+        runCatching { liveCacheFile.delete() }
+        runCatching { liveCacheStampFile.delete() }
+        if (url.isBlank()) {
+            liveGroups = inlineLiveGroups
+            defaultEpg = inlineLiveEpg
+        }
+    }
+
+    /** 重新拉取/解析直播源（配置页切换后调用；也供直播页刷新复用）。 */
+    suspend fun loadLive(useCache: Boolean = true): Result<List<LiveChannelGroup>> =
+        withContext(Dispatchers.IO) {
+            refreshLive(useCache)
+            Result.success(liveGroups)
+        }
+
     fun find(key: String?): SourceBean? =
         if (key.isNullOrEmpty()) null else sites.firstOrNull { it.key == key }
 
@@ -75,7 +122,13 @@ class DesktopConfigRepository(val dataDir: File) {
     fun switchTo(url: String) {
         KV.put(KVKeys.API_URL, url)
         sites = emptyList()
+        liveGroups = emptyList()
+        defaultEpg = ""
+        inlineLiveGroups = emptyList()
+        inlineLiveEpg = ""
+        inlineLiveUrl = ""
         resolvedUrl = ""
+        DesktopParseConfig.beans = emptyList()
         runCatching { cacheFile.delete() }
         runCatching { cacheStampFile.delete() }
     }
@@ -100,12 +153,14 @@ class DesktopConfigRepository(val dataDir: File) {
                     readUpstreamCache(apiUrl)?.let { cached ->
                         sites = cached
                         lastLoadMillis = System.currentTimeMillis() - startedAt
+                        refreshLive(useCache = true)
                         AppLog.i("echo-desktop config upstream cache hit: " + cached.size + " sites")
                         return@withContext Result.success(cached)
                     }
                     readCache(apiUrl)?.let { cached ->
                         sites = cached
                         lastLoadMillis = System.currentTimeMillis() - startedAt
+                        refreshLive(useCache = true)
                         AppLog.i("echo-desktop config cache hit: " + cached.size + " sites")
                         return@withContext Result.success(cached)
                     }
@@ -118,6 +173,8 @@ class DesktopConfigRepository(val dataDir: File) {
                 val parsed = parse(apiUrl, text)
                 lastLoadMillis = System.currentTimeMillis() - startedAt
                 writeCache(apiUrl, text)
+                // 拿到新配置后同步刷新直播源（远程列表或内联 lives）
+                refreshLive(useCache = false)
                 AppLog.i("echo-desktop config ok: " + parsed.size + " sites, " + lastLoadMillis + " ms")
                 Result.success(parsed)
             } catch (t: Throwable) {
@@ -125,6 +182,7 @@ class DesktopConfigRepository(val dataDir: File) {
                 // 网络不通时退到上游桌面版写在同一份 kv.properties 里的配置快照
                 readUpstreamCache(apiUrl)?.let { cached ->
                     sites = cached
+                    refreshLive(useCache = true)
                     AppLog.i("echo-desktop config fallback to upstream cache: " + cached.size + " sites")
                     return@withContext Result.success(cached)
                 }
@@ -152,6 +210,13 @@ class DesktopConfigRepository(val dataDir: File) {
         lastLoadBytes = text.toByteArray(Charsets.UTF_8).size
         val root = JsonParser.parseString(ConfigParser.trimJsonObject(text)).asJsonObject
         spiderJar = resolveSpider(DefaultConfig.safeJsonString(root, "spider", ""))
+        DesktopParseConfig.beans = parseParseBeans(root)
+        val live = DesktopLiveParser.parse(root)
+        inlineLiveGroups = live.groups
+        inlineLiveEpg = live.defaultEpg
+        inlineLiveUrl = resolveLiveUrl(live.url)
+        liveGroups = inlineLiveGroups
+        defaultEpg = inlineLiveEpg
         val parsed = ConfigParser.parseSites(root)
         sites = parsed
         return parsed
@@ -169,6 +234,105 @@ class DesktopConfigRepository(val dataDir: File) {
             else -> File(File(resolvedUrl).parentFile, path.removePrefix("./")).absolutePath
         }
         return resolved + suffix
+    }
+
+    /** 配置顶层 `parses`：网页解析线路（type 0/1/2/3/4）。 */
+    private fun parseParseBeans(root: JsonObject?): List<DesktopParseBean> {
+        val array = root?.get("parses")?.takeIf { it.isJsonArray }?.asJsonArray
+            ?: return emptyList()
+        val beans = ArrayList<DesktopParseBean>()
+        for (element in array) {
+            if (!element.isJsonObject) continue
+            val obj = element.asJsonObject
+            val url = DefaultConfig.safeJsonString(obj, "url", "").trim()
+            if (url.isEmpty()) continue
+            beans.add(
+                DesktopParseBean(
+                    name = DefaultConfig.safeJsonString(obj, "name", "").trim(),
+                    url = url,
+                    ext = obj.get("ext")?.takeIf { it.isJsonObject }?.asJsonObject?.toString().orEmpty(),
+                    type = DefaultConfig.safeJsonInt(obj, "type", 0),
+                ),
+            )
+        }
+        return beans
+    }
+
+    /** `lives.url` 同样支持相对地址（相对当前配置地址）。 */
+    private fun resolveLiveUrl(raw: String): String {
+        val path = raw.trim()
+        if (path.isEmpty()) return ""
+        return when {
+            path.startsWith("http", true) || path.startsWith("file:", true) -> path
+            resolvedUrl.startsWith("http", true) -> UriUtils.resolve(resolvedUrl, path)
+            resolvedUrl.isNotEmpty() -> File(File(resolvedUrl).parentFile, path.removePrefix("./")).absolutePath
+            else -> path
+        }
+    }
+
+    /**
+     * 解析并刷新直播源：
+     * 1. 独立直播源（`live_api_url`）优先；没有则用点播配置的 `lives.url`；
+     * 2. 都没有时直接用点播配置内联的 `lives`；
+     * 3. 远程源支持磁盘缓存，失败时退回缓存/内联数据，不阻断点播。
+     */
+    private suspend fun refreshLive(useCache: Boolean) {
+        val source = liveSourceUrl()
+        if (source.isBlank()) {
+            liveGroups = inlineLiveGroups
+            defaultEpg = inlineLiveEpg
+            return
+        }
+        if (useCache) {
+            readLiveCache(source)?.let { parsed ->
+                liveGroups = parsed.groups
+                defaultEpg = parsed.defaultEpg.ifEmpty { inlineLiveEpg }
+                return
+            }
+        }
+        try {
+            val text = if (source.startsWith("http", true)) {
+                ConfigFetcher.fetchText(source)
+            } else {
+                File(source).readText()
+            }
+            val parsed = DesktopLiveListParser.parse(text)
+            if (parsed.groups.isEmpty() && inlineLiveGroups.isNotEmpty()) {
+                liveGroups = inlineLiveGroups
+                defaultEpg = inlineLiveEpg
+            } else {
+                liveGroups = parsed.groups
+                defaultEpg = parsed.defaultEpg.ifEmpty { inlineLiveEpg }
+                if (source.startsWith("http", true)) writeLiveCache(source, text)
+            }
+            AppLog.i("echo-desktop live ok: " + liveGroups.size + " groups from " + source)
+        } catch (t: Throwable) {
+            AppLog.e("echo-desktop live load failed: " + t.message)
+            readLiveCache(source)?.let { parsed ->
+                liveGroups = parsed.groups
+                defaultEpg = parsed.defaultEpg.ifEmpty { inlineLiveEpg }
+            } ?: run {
+                liveGroups = inlineLiveGroups
+                defaultEpg = inlineLiveEpg
+            }
+        }
+    }
+
+    private fun readLiveCache(source: String): DesktopLiveListParser.Parsed? {
+        if (!liveCacheFile.isFile || !liveCacheStampFile.isFile) return null
+        val stamp = runCatching { liveCacheStampFile.readText().trim() }.getOrNull() ?: return null
+        if (stamp != source) return null
+        val text = runCatching { liveCacheFile.readText() }.getOrNull() ?: return null
+        if (text.isBlank()) return null
+        return runCatching { DesktopLiveListParser.parse(text) }.getOrNull()
+    }
+
+    private fun writeLiveCache(source: String, text: String) {
+        runCatching {
+            dataDir.mkdirs()
+            liveCacheFile.writeText(text)
+            liveCacheStampFile.writeText(source)
+        }.onFailure { AppLog.e("echo-desktop live cache write failed: " + it.message) }
     }
 
     // ------------------------------------------------------------------

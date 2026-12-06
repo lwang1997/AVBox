@@ -40,8 +40,24 @@ internal class DesktopDetailHost(
     private val scope: CoroutineScope,
 ) : DetailContentHost {
 
-    /** 选集点击回调：url + 展示名 + 当前线路全集 + 下标 + 播放用的剧集快照。 */
-    var onPlayEpisode: ((url: String, label: String, episodes: List<VodInfo.VodSeries>, index: Int, playing: VodInfo) -> Unit)? = null
+    /** 选集点击回调：url + 展示名 + 当前线路全集 + 下标 + 播放用的剧集快照 + 是否音乐模式。 */
+    var onPlayEpisode: ((
+        url: String,
+        label: String,
+        episodes: List<VodInfo.VodSeries>,
+        index: Int,
+        playing: VodInfo,
+        music: Boolean,
+    ) -> Unit)? = null
+
+    /** 图片类内容（漫画/图片源）：交给详情页内置阅读器，不走视频播放器。 */
+    var onPictureEpisode: ((
+        url: String,
+        label: String,
+        episodes: List<VodInfo.VodSeries>,
+        index: Int,
+        playing: VodInfo,
+    ) -> Unit)? = null
 
     private val _vodUi = MutableStateFlow<VodUiSnapshot?>(null)
     override val vodUi: StateFlow<VodUiSnapshot?> = _vodUi.asStateFlow()
@@ -83,9 +99,12 @@ internal class DesktopDetailHost(
     private val _tmdbPosterPath = MutableStateFlow<TmdbPosterPathState?>(null)
     override val tmdbPosterPath: StateFlow<TmdbPosterPathState?> = _tmdbPosterPath.asStateFlow()
     override val tmdbPosterStyleCode: StateFlow<Int> = TmdbImages.configEpoch
-    override val episodeSheet: StateFlow<Boolean> = MutableStateFlow(false)
-    override val episodeSelectMode: StateFlow<Boolean> = MutableStateFlow(false)
-    override val selectedEpisodes: StateFlow<Set<Int>> = MutableStateFlow(emptySet())
+    private val _episodeSheet = MutableStateFlow(false)
+    override val episodeSheet: StateFlow<Boolean> = _episodeSheet.asStateFlow()
+    private val _episodeSelectMode = MutableStateFlow(false)
+    override val episodeSelectMode: StateFlow<Boolean> = _episodeSelectMode.asStateFlow()
+    private val _selectedEpisodes = MutableStateFlow<Set<Int>>(emptySet())
+    override val selectedEpisodes: StateFlow<Set<Int>> = _selectedEpisodes.asStateFlow()
     override val qualityOptions: StateFlow<List<String>> = MutableStateFlow(emptyList())
     override val qualitySelected: StateFlow<Int> = MutableStateFlow(0)
 
@@ -225,16 +244,59 @@ internal class DesktopDetailHost(
         playAt(list, position)
     }
 
-    private fun playAt(list: List<VodInfo.VodSeries>, index: Int) {
+    /**
+     * 音乐入口：按当前线路与当前集直接以音乐模式打开播放器。
+     * 与手机端 DetailScreen 的 onMusic 行为一致（不额外解析，交给播放器）。
+     */
+    fun playMusic() {
+        val current = info ?: return
+        val flag = current.playFlag ?: return
+        val list = current.seriesMap?.get(flag).orEmpty()
+        if (list.isEmpty()) return
+        playAt(list, current.playIndex.coerceIn(0, list.lastIndex), music = true)
+    }
+
+    private fun playAt(list: List<VodInfo.VodSeries>, index: Int, music: Boolean = false) {
         val current = info ?: return
         val episode = list.getOrNull(index) ?: return
         val label = episode.name?.takeIf { it.isNotBlank() } ?: "第${index + 1}集"
         // 与手机端一致：点开选集即写入观看记录（含当前集备注），记录页/继续观看据此展示
-        val playing = current.copy(playIndex = index, playNote = label)
+        // 同时补齐 TMDB 引用，播放页据此查询 TheIntroDB 片头/片尾时间轴
+        val playing = enrichTmdbRef(current.copy(playIndex = index, playNote = label))
         updateInfo { it.copy(playIndex = index, playNote = label) }
         EpisodeTotals.putFromVod(playing)
         HistoryWriter.write(firstsourceKey, playing)
-        onPlayEpisode?.invoke(episode.url.orEmpty(), label, list, index, playing)
+        if (isPictureVod(playing)) {
+            onPictureEpisode?.invoke(episode.url.orEmpty(), label, list, index, playing)
+        } else {
+            onPlayEpisode?.invoke(episode.url.orEmpty(), label, list, index, playing, music)
+        }
+    }
+
+    /** 与手机端 `DetailViewModel.isPictureVod` 同口径：`player` 标识 + 漫画站点兜底。 */
+    private fun isPictureVod(info: VodInfo): Boolean {
+        val player = info.player?.trim()?.lowercase()
+        if (player == "pics" || player == "pic" || player == "画" || player?.contains("picture") == true) {
+            return true
+        }
+        val source = sourceBean
+        if (source.genre.equals("comic", ignoreCase = true)) return true
+        return source.name.orEmpty().contains("漫画")
+    }
+
+    /** 播放时把已解析的 TMDB 详情/分集信息补进 [VodInfo]（对齐手机端 `DetailViewModel.enrichTmdbRef`）。 */
+    private fun enrichTmdbRef(info: VodInfo): VodInfo {
+        val detail = _tmdbDetail.value
+        if (detail == null || detail.id <= 0) {
+            return info.copy(tmdbId = 0, tmdbSeason = 0, tmdbEpisode = 0, tmdbMediaType = "")
+        }
+        val episode = _tmdbEpisodeMeta.value?.getOrNull(info.playIndex)
+        return info.copy(
+            tmdbId = detail.id,
+            tmdbMediaType = detail.mediaType.ifEmpty { TmdbApi.MEDIA_TV },
+            tmdbSeason = episode?.seasonNumber ?: 0,
+            tmdbEpisode = episode?.episodeNumber ?: 0,
+        )
     }
 
     // —— TMDB 区块（与手机端 DetailViewModel 同一套 TmdbPoster 缓存/解析链路）——
@@ -388,18 +450,46 @@ internal class DesktopDetailHost(
         }
     }
 
-    // —— 下载：桌面暂无下载引擎，空实现 ——
+    // —— 下载：选集弹层 + 批量选择状态（真正的入队在详情页完成）——
 
-    override fun beginEpisodeDownloadSelect() = Unit
+    override fun beginEpisodeDownloadSelect() {
+        val current = info ?: return
+        if (current.seriesMap.isNullOrEmpty()) return
+        showEpisodeSheet()
+        startEpisodeSelect(current.playIndex.coerceAtLeast(0))
+    }
+
     override fun requestFollowScheduleSuggestion() = Unit
     override fun clearFollowScheduleSuggestion() = Unit
     override fun seasonHintFor(name: String?, flag: String?): Int? = TmdbApi.parseSeasonHint(name)
-    override fun showEpisodeSheet() = Unit
-    override fun dismissEpisodeSheet() = Unit
-    override fun startEpisodeSelect(index: Int) = Unit
-    override fun toggleEpisodeSelect(index: Int) = Unit
-    override fun selectAllEpisodes() = Unit
-    override fun exitEpisodeSelect() = Unit
+    override fun showEpisodeSheet() {
+        _episodeSheet.value = true
+    }
+
+    override fun dismissEpisodeSheet() {
+        _episodeSheet.value = false
+    }
+
+    override fun startEpisodeSelect(index: Int) {
+        _episodeSelectMode.value = true
+        _selectedEpisodes.value = setOf(index)
+    }
+
+    override fun toggleEpisodeSelect(index: Int) {
+        val current = _selectedEpisodes.value
+        _selectedEpisodes.value = if (current.contains(index)) current - index else current + index
+    }
+
+    override fun selectAllEpisodes() {
+        val current = info ?: return
+        _selectedEpisodes.value = current.seriesMap?.get(current.playFlag).orEmpty().indices.toSet()
+    }
+
+    override fun exitEpisodeSelect() {
+        _episodeSelectMode.value = false
+        _selectedEpisodes.value = emptySet()
+    }
+
     override fun switchQuality(position: Int) = Unit
 
     private fun updateInfo(transform: (VodInfo) -> VodInfo) {

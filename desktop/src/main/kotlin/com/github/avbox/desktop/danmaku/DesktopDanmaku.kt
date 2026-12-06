@@ -30,6 +30,15 @@ object DesktopDanmaku {
 
     private const val BUILTIN_API = "https://danmuapi-lilac-tau.vercel.app/87654321"
 
+    private const val CACHE_MAX = 12
+
+    /** 最近解析过的弹幕：换集往返、重开同一集不再重复请求接口。 */
+    private val cache = object : LinkedHashMap<String, List<DanmuItem>>(16, 0.75f, true) {
+        override fun removeEldestEntry(
+            eldest: MutableMap.MutableEntry<String, List<DanmuItem>>?,
+        ): Boolean = size > CACHE_MAX
+    }
+
     /**
      * 解析一集的弹幕。阻塞 IO 已切到 [Dispatchers.IO]，调用方直接在 LaunchedEffect 里调用即可。
      *
@@ -41,16 +50,27 @@ object DesktopDanmaku {
         inline: String?,
         title: String,
         episode: String,
+        /** 站点 play 返回的请求头：部分源的弹幕地址需要同样的 UA / Referer。 */
+        headers: Map<String, String> = emptyMap(),
+        /** 手动「重新加载」时跳缓存，其余情况命中缓存直接返回。 */
+        forceRefresh: Boolean = false,
     ): List<DanmuItem> = withContext(Dispatchers.IO) {
         val config = DanmuSettingsState.config
+        val cacheKey = cacheKey(inline, title, episode)
+        if (!forceRefresh) {
+            synchronized(cache) { cache[cacheKey] }?.let { return@withContext it }
+        }
         val inlineItems = runCatching {
-            val raw = fetchInline(inline) ?: return@runCatching emptyList()
+            val raw = fetchInline(inline, headers) ?: return@runCatching emptyList()
             parse(raw)
         }.getOrElse {
             AppLog.e("desktop-danmaku inline error: " + it.message)
             emptyList()
         }
-        if (inlineItems.isNotEmpty()) return@withContext inlineItems
+        if (inlineItems.isNotEmpty()) {
+            synchronized(cache) { cache[cacheKey] = inlineItems }
+            return@withContext inlineItems
+        }
         if (!config.autoSearch) return@withContext emptyList()
 
         val base = config.api.trim().trimEnd('/').ifBlank { BUILTIN_API }
@@ -58,9 +78,20 @@ object DesktopDanmaku {
             AppLog.e("desktop-danmaku search error: " + it.message)
             null
         } ?: return@withContext emptyList()
-        runCatching { parse(comment) }.getOrElse {
+        val items = runCatching { parse(comment) }.getOrElse {
             AppLog.e("desktop-danmaku parse error: " + it.message)
             emptyList()
+        }
+        if (items.isNotEmpty()) synchronized(cache) { cache[cacheKey] = items }
+        items
+    }
+
+    private fun cacheKey(inline: String?, title: String, episode: String): String {
+        val value = inline?.trim().orEmpty()
+        return if (value.isNotEmpty()) {
+            "inline|" + value
+        } else {
+            "search|$title|$episode|" + DanmuSettingsState.config.api.trim()
         }
     }
 
@@ -99,15 +130,19 @@ object DesktopDanmaku {
     /** 拉取手动选择的候选弹幕并解析。 */
     suspend fun loadSearchResult(result: DanmuSearchResult): List<DanmuItem> =
         withContext(Dispatchers.IO) {
+            val key = "result|" + result.url
+            synchronized(cache) { cache[key] }?.let { return@withContext it }
             val raw = httpText(result.url) ?: return@withContext emptyList()
-            parse(raw)
+            val items = parse(raw)
+            if (items.isNotEmpty()) synchronized(cache) { cache[key] = items }
+            items
         }
 
-    private fun fetchInline(inline: String?): String? {
+    private fun fetchInline(inline: String?, headers: Map<String, String>): String? {
         val value = inline?.trim().orEmpty()
         if (value.isEmpty()) return null
         if (value.startsWith("<") || value.startsWith("{") || value.startsWith("[")) return value
-        if (value.startsWith("http", ignoreCase = true)) return httpText(value)
+        if (value.startsWith("http", ignoreCase = true)) return httpText(value, headers)
         return null
     }
 
@@ -254,13 +289,12 @@ object DesktopDanmaku {
         if (values.size < 4) return null
         val timeSec = values[0].toFloatOrNull() ?: return null
         val mode = values[1].toIntOrNull() ?: 1
-        var size = values[2].toFloatOrNull() ?: 25f
-        var color = parseColor(values[3])
-        // 部分弹幕 API 把颜色放在 size 位、size 放在 color 位
-        if (size > 0xFFFFFF) {
-            color = size.toLong()
-            size = 25f
-        }
+        // 内置弹幕 API 的 p 是「时间,模式,颜色,来源标签」（如 0.00,1,16777215,[youku]）：
+        // 颜色位解析失败时把 size 位当颜色，尺寸回落默认值（与手机端 normalizeDanmakuParam 一致）。
+        val sizeRaw = values[2].trim()
+        val colorRaw = values[3].trim()
+        val size = sizeRaw.toFloatOrNull()?.takeIf { it in 1f..100f } ?: 25f
+        val color = parseColorOrNull(colorRaw) ?: parseColorOrNull(sizeRaw) ?: 0xFFFFFFL
         val argb = (0xFF000000L or (color and 0xFFFFFFL)).toInt()
         return DanmuItem(
             timeMs = (timeSec * 1000f).toLong(),
@@ -271,7 +305,8 @@ object DesktopDanmaku {
         )
     }
 
-    private fun parseColor(raw: String): Long {
+    /** 解析颜色位；不是合法颜色（如来源标签 `[youku]`）时返回 null。 */
+    private fun parseColorOrNull(raw: String): Long? {
         val text = raw.trim()
         return runCatching {
             when {
@@ -279,7 +314,7 @@ object DesktopDanmaku {
                 text.startsWith("0x", true) -> text.substring(2).toLong(16)
                 else -> text.toLong()
             }
-        }.getOrDefault(0xFFFFFFL)
+        }.getOrNull()?.takeIf { it in 0..0xFFFFFF }
     }
 
     private fun decodeXml(text: String): String = text
@@ -292,9 +327,13 @@ object DesktopDanmaku {
 
     /* ---------------------------------------------------------- HTTP */
 
-    private fun httpText(url: String): String? {
+    private fun httpText(url: String, headers: Map<String, String> = emptyMap()): String? {
         val client = HttpClients.defaultClient ?: return null
-        val request = Request.Builder().url(url).get().build()
+        val builder = Request.Builder().url(url)
+        headers.forEach { (key, value) ->
+            if (key.isNotBlank() && value.isNotBlank()) builder.header(key, value)
+        }
+        val request = builder.get().build()
         return runCatching {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@use null

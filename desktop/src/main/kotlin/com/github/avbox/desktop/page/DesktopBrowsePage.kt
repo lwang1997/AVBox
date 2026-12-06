@@ -167,9 +167,19 @@ fun DesktopBrowsePage(
             fallbackPic = target.pic,
             contentPadding = contentPadding,
             onBack = { detailTarget = null },
-            onPlay = { url, label, episodes, index, playFlag, vodInfo ->
+            onPlay = { url, label, episodes, index, playFlag, vodInfo, music ->
                 DesktopPlayerLauncher.open(
-                    PlayerLaunch(url, label, episodes, index, client, target.source, playFlag, vodInfo),
+                    PlayerLaunch(
+                        url = url,
+                        title = label,
+                        episodes = episodes,
+                        index = index,
+                        client = client,
+                        source = target.source,
+                        playFlag = playFlag,
+                        vodInfo = vodInfo,
+                        music = music,
+                    ),
                 )
             },
         )

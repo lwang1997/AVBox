@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -27,6 +28,9 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
 import com.github.avbox.desktop.data.DesktopBackup
 import com.github.avbox.desktop.data.DesktopConfigRepository
+import com.github.avbox.desktop.data.DesktopSourceClient
+import com.github.avbox.desktop.data.DesktopUpdateChecker
+import com.github.avbox.desktop.data.DesktopUpdateInfo
 import com.github.avbox.osc.api.TmdbApi
 import com.github.avbox.osc.api.TmdbPoster
 import com.github.avbox.osc.io.FileUtils
@@ -39,6 +43,7 @@ import com.github.avbox.osc.ui.components.SettingsCardPosition
 import com.github.avbox.osc.ui.components.SettingsGroup
 import com.github.avbox.osc.ui.components.SettingsOptionMenuRow
 import com.github.avbox.osc.ui.components.SettingsRow
+import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.page.AppInfoHeaderCard
 import com.github.avbox.osc.ui.page.ConfigTmdbActions
@@ -66,7 +71,18 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
-private enum class SettingsRoute { Home, Theme, Play, Preference, Config, Log }
+private enum class SettingsRoute { Home, Theme, Play, Preference, Config, SourceTools, Log, Download, Local, CloudSync, Proxy }
+
+private fun formatUpdateSize(bytes: Long): String = when {
+    bytes <= 0 -> "0 B"
+    bytes >= 1024L * 1024 * 1024 ->
+        String.format(java.util.Locale.US, "%.2f GB", bytes / 1073741824.0)
+    bytes >= 1024L * 1024 ->
+        String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
+    bytes >= 1024 ->
+        String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
+    else -> "$bytes B"
+}
 
 /**
  * 桌面端「我的」：设置中心。
@@ -77,6 +93,7 @@ private enum class SettingsRoute { Home, Theme, Play, Preference, Config, Log }
 @Composable
 fun DesktopSettingsPage(
     repo: DesktopConfigRepository,
+    client: DesktopSourceClient,
     versionName: String,
     contentPadding: PaddingValues = PaddingValues(0.dp),
     /** 二级设置页开关：进入后隐藏左侧 tab 栏。 */
@@ -124,8 +141,35 @@ fun DesktopSettingsPage(
             DesktopConfigManagePage(repo = repo, onBack = back)
         }
 
+        SettingsRoute.SourceTools -> SettingsPageFrame(startPad, bottomPad) {
+            DesktopSourceToolsPage(repo = repo, client = client, onBack = back)
+        }
+
         SettingsRoute.Log -> SettingsPageFrame(startPad, bottomPad) {
             DesktopLogSettings(onBack = back)
+        }
+
+        SettingsRoute.Download -> SettingsPageFrame(startPad, bottomPad) {
+            DesktopDownloadsPage(
+                contentPadding = PaddingValues(0.dp),
+                onBack = back,
+            )
+        }
+
+        SettingsRoute.Local -> SettingsPageFrame(startPad, bottomPad) {
+            DesktopLocalPage(repo = repo, onBack = back)
+        }
+
+        SettingsRoute.CloudSync -> SettingsPageFrame(startPad, bottomPad) {
+            DesktopCloudSyncPage(
+                repo = repo,
+                versionName = versionName,
+                onBack = back,
+            )
+        }
+
+        SettingsRoute.Proxy -> SettingsPageFrame(startPad, bottomPad) {
+            DesktopProxyPage(onBack = back)
         }
     }
 }
@@ -160,6 +204,13 @@ private fun SettingsHome(
     var pendingRestore by remember { mutableStateOf<File?>(null) }
     var showRestoreConfirm by remember { mutableStateOf(false) }
     var showRestartPrompt by remember { mutableStateOf(false) }
+    var updateInfo by remember { mutableStateOf<DesktopUpdateInfo?>(null) }
+    var checkingUpdate by remember { mutableStateOf(false) }
+    var updateBusy by remember { mutableStateOf(false) }
+    var updateProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
+    var closeToTray by remember {
+        mutableStateOf(runCatching { KV.get("desktop_close_to_tray", true) }.getOrDefault(true))
+    }
 
     // 原版 SettingsPageUi：历史条数与 DOH 选项都在进入页面时格式化好，直接喂给下拉行。
     val historyOptions = (0..2).map { index ->
@@ -208,6 +259,14 @@ private fun SettingsHome(
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
+                        title = "源工具",
+                        subtitle = "单源调试与批量体检",
+                        iconRes = Res.drawable.ic_settings_source_debug,
+                        onClick = { onOpen(SettingsRoute.SourceTools) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
                         title = stringResource(Res.string.settings_theme),
                         subtitle = stringResource(Res.string.settings_theme_subtitle),
                         iconRes = Res.drawable.ic_settings_theme,
@@ -220,6 +279,38 @@ private fun SettingsHome(
                         subtitle = stringResource(Res.string.settings_play_subtitle),
                         iconRes = Res.drawable.ic_settings_play,
                         onClick = { onOpen(SettingsRoute.Play) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = stringResource(Res.string.tab_download),
+                        subtitle = "下载任务与本地文件",
+                        iconRes = Res.drawable.ic_download,
+                        onClick = { onOpen(SettingsRoute.Download) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "本地文件",
+                        subtitle = "选择文件夹，直接播放本地视频",
+                        iconRes = Res.drawable.ic_file_choose,
+                        onClick = { onOpen(SettingsRoute.Local) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "网络代理",
+                        subtitle = "HTTP / SOCKS5 上游代理",
+                        iconRes = Res.drawable.ic_settings_proxy,
+                        onClick = { onOpen(SettingsRoute.Proxy) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "云同步",
+                        subtitle = "WebDAV 备份上传与恢复",
+                        iconRes = Res.drawable.ic_settings_sync,
+                        onClick = { onOpen(SettingsRoute.CloudSync) },
                     )
                 }
                 SettingsCard(SettingsCardPosition.MIDDLE) {
@@ -271,6 +362,22 @@ private fun SettingsHome(
                         options = dohLabels,
                         selectedIndex = dohIndex,
                         onSelect = { UiSettingsState.dohIndex = it },
+                    )
+                }
+            }
+
+            // 桌面行为：关闭 / 最小化到系统托盘
+            SettingsGroup(title = null) {
+                SettingsCard(SettingsCardPosition.SINGLE) {
+                    SettingsSwitchRow(
+                        title = "关闭 / 最小化到托盘",
+                        subtitle = "窗口关闭或最小化时隐藏到系统托盘，可从托盘图标恢复",
+                        leadingIconRes = Res.drawable.ic_settings_preference,
+                        checked = closeToTray,
+                        onCheckedChange = {
+                            closeToTray = it
+                            KV.put("desktop_close_to_tray", it)
+                        },
                     )
                 }
             }
@@ -327,6 +434,27 @@ private fun SettingsHome(
                         subtitle = stringResource(Res.string.settings_about_subtitle),
                         iconRes = Res.drawable.ic_settings_about,
                         onClick = { showAbout = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = if (checkingUpdate) "检查更新中…" else "检查更新",
+                        subtitle = "当前版本 " + versionName,
+                        iconRes = Res.drawable.ic_download,
+                        onClick = {
+                            if (!checkingUpdate) {
+                                checkingUpdate = true
+                                scope.launch {
+                                    val info = runCatching { DesktopUpdateChecker.fetchLatest() }.getOrNull()
+                                    checkingUpdate = false
+                                    when {
+                                        info == null -> PlatformToast.show("检查更新失败，请稍后重试")
+                                        DesktopUpdateChecker.isNewer(info, versionName) -> updateInfo = info
+                                        else -> PlatformToast.show("已是最新版本")
+                                    }
+                                }
+                            }
+                        },
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {
@@ -418,6 +546,92 @@ private fun SettingsHome(
             confirmButton = {
                 TextButton(onClick = { showRestartPrompt = false }) {
                     Text(stringResource(Res.string.common_confirm))
+                }
+            },
+        )
+    }
+
+    updateInfo?.let { info ->
+        val installer = info.installerAsset()
+        AVBoxAlertDialog(
+            onDismissRequest = { if (!updateBusy) updateInfo = null },
+            title = { Text("发现新版本 " + info.tag) },
+            text = {
+                Column(
+                    Modifier
+                        .heightIn(max = 320.dp)
+                        .verticalScroll(rememberScrollState()),
+                ) {
+                    Text(
+                        text = info.notes.ifBlank { "本次更新暂无说明" },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    updateProgress?.let { (done, total) ->
+                        val percent = if (total > 0) (done * 100 / total) else 0
+                        Text(
+                            text = "正在下载安装包：$percent%  " +
+                                formatUpdateSize(done) + " / " + formatUpdateSize(total),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.padding(top = 12.dp),
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            runCatching {
+                                java.awt.Desktop.getDesktop().browse(java.net.URI(info.pageUrl))
+                            }
+                        },
+                        modifier = Modifier.padding(top = 4.dp),
+                    ) { Text("打开发布页") }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    enabled = !updateBusy,
+                    onClick = {
+                        if (updateBusy) return@TextButton
+                        if (installer == null) {
+                            updateInfo = null
+                            runCatching {
+                                java.awt.Desktop.getDesktop().browse(java.net.URI(info.pageUrl))
+                            }
+                            return@TextButton
+                        }
+                        updateBusy = true
+                        updateProgress = 0L to installer.size
+                        scope.launch {
+                            val file = DesktopUpdateChecker.downloadInstaller(
+                                asset = installer,
+                                dir = File(repo.dataDir, "updates"),
+                            ) { done, total -> updateProgress = done to total }
+                            updateBusy = false
+                            updateProgress = null
+                            if (file == null) {
+                                PlatformToast.show("下载失败，请打开发布页手动下载")
+                            } else {
+                                val launched = DesktopUpdateChecker.launchInstaller(file)
+                                updateInfo = null
+                                PlatformToast.show(
+                                    if (launched) "安装程序已启动" else "安装包已保存：" + file.absolutePath,
+                                )
+                            }
+                        }
+                    },
+                ) {
+                    Text(
+                        when {
+                            updateBusy -> "下载中…"
+                            installer != null -> "下载并安装"
+                            else -> "打开发布页"
+                        },
+                    )
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { if (!updateBusy) updateInfo = null }) {
+                    Text(stringResource(Res.string.common_cancel))
                 }
             },
         )
