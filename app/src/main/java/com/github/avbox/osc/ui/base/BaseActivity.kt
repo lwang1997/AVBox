@@ -24,7 +24,9 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 
 import com.github.avbox.osc.R
+import com.github.avbox.osc.api.DanmakuApi
 import com.github.avbox.osc.ui.WindowSize
+import com.github.avbox.osc.ui.platform.DanmuSource
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import com.github.avbox.osc.util.ActivityStack
 import com.github.avbox.osc.util.LanguageManager
@@ -91,6 +93,9 @@ abstract class BaseActivity : AppCompatActivity(), CustomAdapt {
             )
         })
         hostContext = this
+        // 线路自带弹幕接口需要 :api 的配置与本地代理端口；放在 Activity 而不是 :base.App，
+        // 避免 base → api 的包级反向依赖（会与 api → base 形成环）。
+        DanmuSource.lineApiUrl = { DanmakuApi.lineApiUrl() }
         initSystemUiListener()
         observeHideStatusBar()
         CutoutUtil.adaptCutoutAboveAndroidP(this, true)

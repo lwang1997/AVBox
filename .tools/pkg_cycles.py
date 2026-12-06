@@ -118,6 +118,12 @@ def load_baseline():
         return json.load(handle)
 
 
+def covered(cycle, known):
+    """当前环被基线中某个环包含即视为已知：拆小后的子集属于「只减不增」。"""
+    current = set(cycle)
+    return any(current <= set(old) for old in known)
+
+
 def save_baseline(cycles, package_count, edge_count):
     with open(BASELINE, "w", encoding="utf-8") as handle:
         json.dump(
@@ -152,7 +158,7 @@ def main():
         base = load_baseline()
         if base and not args.force:
             known = {tuple(item) for item in base.get("cycles", [])}
-            added = [c for c in cycles if tuple(c) not in known]
+            added = [c for c in cycles if not covered(c, known)]
             if added:
                 print(f"拒绝冻结：出现基线外的新环 {len(added)} 个（确需接受加 --force）")
                 return 1
@@ -165,7 +171,7 @@ def main():
         print("FAIL：基线缺失，先执行 --update 冻结当前状态")
         return 1
     known = {tuple(item) for item in base.get("cycles", [])}
-    added = [c for c in cycles if tuple(c) not in known]
+    added = [c for c in cycles if not covered(c, known)]
     if added:
         print(f"FAIL：新增 {len(added)} 个包环")
         for cycle in added:

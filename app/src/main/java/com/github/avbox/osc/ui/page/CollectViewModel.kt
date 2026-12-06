@@ -78,6 +78,9 @@ class CollectViewModel(
         }.mapNotNull { it.sourceKey }.toSet()
     }
 
+    /** 当前订阅源是否为该收藏所属源（用于 decide 打开策略）。 */
+    fun isCurrentSource(cid: String): Boolean = cid == collect.currentCid()
+
     fun enterEdit() {
         _editMode.value = true
     }

@@ -13,7 +13,6 @@ import androidx.lifecycle.ProcessLifecycleOwner
 
 import com.github.catvod.crawler.JsLoader
 import com.github.avbox.osc.BuildConfig
-import com.github.avbox.osc.api.DanmakuApi
 import com.github.avbox.osc.boot.BootGuard
 import com.github.avbox.osc.data.AppDataManager
 import com.github.avbox.osc.data.AppGraph
@@ -30,7 +29,6 @@ import com.github.avbox.osc.sync.AutoSync
 import com.github.avbox.osc.util.AndroidLogSink
 import com.github.avbox.osc.util.AndroidPlatformEnv
 import com.github.avbox.osc.ui.platform.AndroidUiContext
-import com.github.avbox.osc.ui.platform.DanmuSource
 import com.github.avbox.osc.ui.platform.PlatformApp
 import com.github.avbox.osc.ui.platform.PlatformBuildInfo
 import com.github.avbox.osc.util.AppContextHolder
@@ -149,7 +147,6 @@ class App : Application() {
      */
     private fun installUiPorts() {
         PlatformApp.restart = { restartApp(this) }
-        DanmuSource.lineApiUrl = { DanmakuApi.lineApiUrl() }
         // 关掉「仅 Wi-Fi」后立刻放行队列里等网络的任务（下载队列是 Android 侧实现）。
         DownloadSettings.onWifiOnlyDisabled = { DownloadManager.retryPending() }
     }

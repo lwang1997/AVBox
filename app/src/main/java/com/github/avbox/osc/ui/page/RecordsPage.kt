@@ -39,7 +39,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.VodInfo
-import com.github.avbox.osc.data.VodCollect
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.CapsuleSegmentedButton
 import com.github.avbox.osc.ui.components.ProvideTmdbPosterLookup
@@ -62,7 +61,7 @@ private sealed interface RecordsDialog {
     data object DeleteSelectedHistory : RecordsDialog
     data object DeleteSelectedCollect : RecordsDialog
     data class DeleteHistoryItem(val item: VodInfo) : RecordsDialog
-    data class DeleteCollectItem(val item: VodCollect) : RecordsDialog
+    data class DeleteCollectItem(val id: Int, val name: String) : RecordsDialog
 }
 
 @Composable
@@ -287,7 +286,9 @@ fun RecordsPage(
                             editMode = collectEdit,
                             selected = collectSelected,
                             onToggleSelected = { collectVm.toggleSelected(it) },
-                            onRequestDelete = { dialog = RecordsDialog.DeleteCollectItem(it) },
+                            onRequestDelete = { row ->
+                                dialog = RecordsDialog.DeleteCollectItem(row.id, row.name.orEmpty())
+                            },
                             navStart = navStart,
                             navBottom = navBottom,
                         )
@@ -350,9 +351,11 @@ fun RecordsPage(
             title = stringResource(Res.string.detail_uncollect),
             text = stringResource(
                 R.string.collect_uncollect_message,
-                current.item.name ?: stringResource(Res.string.common_unnamed),
+                current.name.ifEmpty { stringResource(Res.string.common_unnamed) },
             ),
-            onConfirm = { collectVm.deleteSelected(listOf(current.item)) },
+            onConfirm = {
+                collectItems.firstOrNull { it.id == current.id }?.let { collectVm.deleteSelected(listOf(it)) }
+            },
             onDismiss = { dialog = null },
         )
     }

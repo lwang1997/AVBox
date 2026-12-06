@@ -7,8 +7,6 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.github.avbox.osc.data.AppGraph
-import com.github.avbox.osc.data.VodCollect
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import com.github.avbox.osc.util.SubscribeList
 import kotlinx.coroutines.launch
@@ -26,7 +24,7 @@ internal fun CollectTab(
     editMode: Boolean,
     selected: Set<Int>,
     onToggleSelected: (Int) -> Unit,
-    onRequestDelete: (VodCollect) -> Unit,
+    onRequestDelete: (CollectRowModel) -> Unit,
     navStart: Dp,
     navBottom: Dp,
 ) {
@@ -60,12 +58,12 @@ internal fun CollectTab(
         editMode = editMode,
         selected = selected,
         onToggleSelected = onToggleSelected,
-        onRequestDelete = { row -> byId[row.id]?.let(onRequestDelete) },
+        onRequestDelete = onRequestDelete,
         onOpenItem = { row ->
             val item = byId[row.id] ?: return@CollectTab
             val cid = item.cid.orEmpty()
             when {
-                cid.isEmpty() || cid == AppGraph.collectRepository.currentCid() ->
+                cid.isEmpty() || vm.isCurrentSource(cid) ->
                     context.jumpToDetail(
                         item.vodId, item.sourceKey, item.name, item.pic, collect = true,
                     )

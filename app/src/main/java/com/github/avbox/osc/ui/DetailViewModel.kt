@@ -369,7 +369,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     var vodInfo: VodInfo? = null; private set
     var vodId = ""; private set
     var sourceKey = ""; private set
-    override var firstsourceKey = ""; private set
+    private var firstsourceKeyValue = ""
+    override val firstsourceKey: String get() = firstsourceKeyValue
 
     private var manualLineSwitchPending = false
 
@@ -528,7 +529,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     private fun resetContentState() {
         publishVodInfo(null)
         switchSnapshot = null
-        firstsourceKey = ""
+        firstsourceKeyValue = ""
         manualLineSwitchPending = false
         _collected.value = false
         _follow.value = null
@@ -785,7 +786,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         val requestToken = nextDetailRequestToken()
         vodId = vid.orEmpty()
         sourceKey = key.orEmpty()
-        firstsourceKey = sourceKey
+        firstsourceKeyValue = sourceKey
         usedSourceKeys.add(firstsourceKey)
         refreshCollectState(sourceKey, vodId)
         if (DetailResponseGuard.isUnloadableTarget(vodId, ApiConfig.get().getSource(sourceKey) == null)) {
@@ -984,7 +985,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         publishVodInfo(snapshot.vodInfo)
         vodId = snapshot.vodId
         sourceKey = snapshot.sourceKey
-        firstsourceKey = snapshot.firstsourceKey
+        firstsourceKeyValue = snapshot.firstsourceKey
         vodName = snapshot.vodName
         vodPicture = snapshot.vodPicture
         resetEngineState(keepChips = true)
@@ -1055,7 +1056,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     private fun loadDetailInternal(vid: String, key: String, requestToken: Int) {
         vodId = vid
         sourceKey = key
-        firstsourceKey = key
+        firstsourceKeyValue = key
         refreshCollectState(sourceKey, vodId)
         sourceViewModel.getDetail(sourceKey, vodId, true, requestToken)
     }
