@@ -816,6 +816,10 @@
     <string name="settings_sync_now_subtitle">双向合并历史、收藏、追剧与进度</string>
     <string name="settings_sync_upload_settings">上传设置到服务器</string>
     <string name="settings_sync_download_settings">从服务器下载设置</string>
+    <string name="settings_sync_backup_cookies">备份 Cookie 到服务器</string>
+    <string name="settings_sync_backup_cookies_subtitle">打包 TVBox 目录（不含 spider.jar）上传</string>
+    <string name="settings_sync_restore_cookies">从服务器恢复 Cookie</string>
+    <string name="settings_sync_restore_cookies_subtitle">下载备份并写回 TVBox 目录（覆盖同名）</string>
     <string name="settings_sync_settings_subtitle">偏好与代理配置需手动同步，不会自动覆盖</string>
     <string name="settings_group_status">状态</string>
     <string name="settings_sync_last">上次同步</string>
@@ -850,6 +854,9 @@
     <string name="toast_sync_test_ok">连接成功</string>
     <string name="toast_sync_test_fail">连接失败</string>
     <string name="toast_settings_uploaded">设置已上传</string>
+    <string name="toast_cookies_uploaded">Cookie 已上传</string>
+    <string name="toast_cookies_restored">Cookie 已恢复</string>
+    <string name="toast_cookies_none_remote">服务器上没有 Cookie 备份</string>
     <string name="toast_settings_downloaded">设置已下载</string>
     <string name="toast_settings_none_remote">服务器暂无设置</string>
     <string name="site_health_ok">良好</string>

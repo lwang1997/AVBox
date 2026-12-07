@@ -35,6 +35,8 @@ fun SyncSettingsScreen(
             syncNow = { vm.syncNow(context) },
             uploadSettings = { vm.uploadSettings(context) },
             downloadSettings = { onApplied -> vm.downloadSettings(context, onApplied) },
+            uploadCookies = { vm.uploadCookies(context) },
+            downloadCookies = { vm.downloadCookies(context) },
         )
     }
     SyncSettingsScreen(

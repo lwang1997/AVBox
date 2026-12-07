@@ -163,6 +163,52 @@ class SyncSettingsViewModel : ViewModel() {
         }
     }
 
+    fun uploadCookies(context: Context) {
+        if (!SyncConfig.configured) {
+            toast(context, R.string.toast_sync_no_config)
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true)
+            when (val result = SyncManager.uploadCookies()) {
+                is SyncResult.Success -> {
+                    _state.value = _state.value.copy(busy = false)
+                    toast(context, R.string.toast_cookies_uploaded)
+                }
+                is SyncResult.Failure -> {
+                    _state.value = _state.value.copy(busy = false)
+                    toast(context, context.getString(R.string.toast_sync_failed, result.message), long = false)
+                }
+                else -> _state.value = _state.value.copy(busy = false)
+            }
+        }
+    }
+
+    fun downloadCookies(context: Context) {
+        if (!SyncConfig.configured) {
+            toast(context, R.string.toast_sync_no_config)
+            return
+        }
+        viewModelScope.launch {
+            _state.value = _state.value.copy(busy = true)
+            when (val result = SyncManager.downloadCookies()) {
+                is SyncResult.Success -> {
+                    _state.value = _state.value.copy(busy = false)
+                    toast(context, R.string.toast_cookies_restored)
+                }
+                is SyncResult.Failure -> {
+                    _state.value = _state.value.copy(busy = false)
+                    if (result.message == "No remote cookie backup") {
+                        toast(context, R.string.toast_cookies_none_remote)
+                    } else {
+                        toast(context, context.getString(R.string.toast_sync_failed, result.message), long = false)
+                    }
+                }
+                else -> _state.value = _state.value.copy(busy = false)
+            }
+        }
+    }
+
     private fun toast(context: Context, res: Int, long: Boolean = true) {
         Toast.makeText(context, context.getString(res), if (long) Toast.LENGTH_LONG else Toast.LENGTH_SHORT).show()
     }

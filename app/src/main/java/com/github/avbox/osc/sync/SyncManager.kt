@@ -193,6 +193,45 @@ object SyncManager {
         }
     }
 
+    /**
+     * 手动上传 TVBox Cookie 备份：`TVBox/` 目录（排除 spider.jar）→ zip → base64 →
+     * （设了密码则加密）→ 独立文件，不带动设置与数据。
+     */
+    suspend fun uploadCookies(): SyncResult {
+        if (!SyncConfig.configured) return SyncResult.Failure("WebDAV not configured")
+        return mutex.withLock {
+            try {
+                val zip = TvBoxCookieArchive.exportZip()
+                    ?: return@withLock SyncResult.Failure("TVBox directory empty")
+                val payload = android.util.Base64.encodeToString(zip, android.util.Base64.NO_WRAP)
+                SyncConfig.client().put(SyncConfig.cookieFile, seal(payload))
+                SyncResult.Success(System.currentTimeMillis(), false)
+            } catch (e: Throwable) {
+                AppLog.e("SyncManager uploadCookies failed: ${e.message}")
+                SyncResult.Failure(e.message ?: "unknown error")
+            }
+        }
+    }
+
+    /** 手动恢复 TVBox Cookie 备份：远端文件写回 TVBox 目录（覆盖同名，不动 spider.jar）。 */
+    suspend fun downloadCookies(): SyncResult {
+        if (!SyncConfig.configured) return SyncResult.Failure("WebDAV not configured")
+        return mutex.withLock {
+            try {
+                val raw = SyncConfig.client().get(SyncConfig.cookieFile)
+                    ?: return@withLock SyncResult.Failure("No remote cookie backup")
+                val zip = android.util.Base64.decode(open(raw), android.util.Base64.DEFAULT)
+                val written = TvBoxCookieArchive.importZip(zip)
+                AppLog.d("SyncManager", "cookie backup restored files=$written")
+                if (written == 0) SyncResult.Failure("cookie backup empty")
+                else SyncResult.Success(System.currentTimeMillis(), false)
+            } catch (e: Throwable) {
+                AppLog.e("SyncManager downloadCookies failed: ${e.message}")
+                SyncResult.Failure(e.message ?: "unknown error")
+            }
+        }
+    }
+
     fun parseEnvelope(json: String): SyncEnvelope? = try {
         val obj = JsonParser.parseString(json).asJsonObject
         val schema = obj.get("schema")?.asInt ?: 1

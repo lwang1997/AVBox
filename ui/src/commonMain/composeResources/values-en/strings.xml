@@ -817,6 +817,10 @@
     <string name="settings_sync_now_subtitle">Two-way merge of history, favorites, following and progress</string>
     <string name="settings_sync_upload_settings">Upload settings to server</string>
     <string name="settings_sync_download_settings">Download settings from server</string>
+    <string name="settings_sync_backup_cookies">Upload cookie backup to server</string>
+    <string name="settings_sync_backup_cookies_subtitle">Pack TVBox folder (excl. spider.jar) and upload</string>
+    <string name="settings_sync_restore_cookies">Restore cookies from server</string>
+    <string name="settings_sync_restore_cookies_subtitle">Download backup and write back to TVBox folder (overwrite)</string>
     <string name="settings_sync_settings_subtitle">Settings and proxy config sync manually, never auto-overwritten</string>
     <string name="settings_group_status">Status</string>
     <string name="settings_sync_last">Last sync</string>
@@ -851,6 +855,9 @@
     <string name="toast_sync_test_ok">Connection successful</string>
     <string name="toast_sync_test_fail">Connection failed</string>
     <string name="toast_settings_uploaded">Settings uploaded</string>
+    <string name="toast_cookies_uploaded">Cookies uploaded</string>
+    <string name="toast_cookies_restored">Cookies restored</string>
+    <string name="toast_cookies_none_remote">No cookie backup on server</string>
     <string name="toast_settings_downloaded">Settings downloaded</string>
     <string name="toast_settings_none_remote">No settings on server</string>
     <string name="site_health_ok">Good</string>

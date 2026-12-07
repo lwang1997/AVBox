@@ -38,6 +38,8 @@ data class SyncSettingsActions(
     val syncNow: () -> Unit,
     val uploadSettings: () -> Unit,
     val downloadSettings: (onApplied: () -> Unit) -> Unit,
+    val uploadCookies: () -> Unit,
+    val downloadCookies: () -> Unit,
 )
 
 /** 展示用：上次同步时间。无记录时页面侧显示 "从未"。 */

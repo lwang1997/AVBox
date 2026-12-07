@@ -8,6 +8,8 @@ object SyncConfig {
 
     private const val FILE_DATA = "avbox-sync-data.json"
     private const val FILE_SETTINGS = "avbox-sync-settings.json"
+    /** TVBox Cookie 备份（zip 的 base64，可选加密）：与设置分文件，手动按钮单独上传、随下载设置恢复。 */
+    private const val FILE_COOKIE = "avbox-cookie-backup.txt"
     /** 应用专用子目录名：URL 里不用手填，由 normalize 自动补、WebDavClient 自动创建。 */
     private const val SUB_DIR = "AVBox"
     /**
@@ -101,6 +103,7 @@ object SyncConfig {
 
     val dataFile: String get() = FILE_DATA
     val settingsFile: String get() = FILE_SETTINGS
+    val cookieFile: String get() = FILE_COOKIE
 
     /** URL 有默认值，故以是否填了用户名作为「已配置」判据，避免空凭证触发同步 */
     val configured: Boolean get() = url.isNotBlank() && user.isNotBlank() && password.isNotBlank()

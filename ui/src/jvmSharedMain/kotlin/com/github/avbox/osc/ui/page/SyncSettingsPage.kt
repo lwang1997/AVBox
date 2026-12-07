@@ -189,12 +189,28 @@ fun SyncSettingsScreen(
                         onClick = actions.uploadSettings,
                     )
                 }
-                SettingsCard(SettingsCardPosition.LAST) {
+                SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsRow(
                         title = stringResource(Res.string.settings_sync_download_settings),
                         subtitle = stringResource(Res.string.settings_sync_settings_subtitle),
                         enabled = !state.busy,
                         onClick = { actions.downloadSettings { showRestartPrompt.value = true } },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_sync_backup_cookies),
+                        subtitle = stringResource(Res.string.settings_sync_backup_cookies_subtitle),
+                        enabled = !state.busy,
+                        onClick = actions.uploadCookies,
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.settings_sync_restore_cookies),
+                        subtitle = stringResource(Res.string.settings_sync_restore_cookies_subtitle),
+                        enabled = !state.busy,
+                        onClick = actions.downloadCookies,
                     )
                 }
             }
