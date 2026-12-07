@@ -119,7 +119,7 @@ fun PlayerBottomBar(
     val configuration = LocalConfiguration.current
     val portraitActions = configuration.orientation == Configuration.ORIENTATION_PORTRAIT
     val bottomPad = if (state.previewMode) {
-        (16.dp + playerDim(30f) / 2 - PreviewButtonBox / 2).coerceAtLeast(0.dp)
+        (16.dp + playerDim(42f) / 2 - PreviewButtonBox / 2).coerceAtLeast(0.dp)
     } else {
         6.dp
     }
@@ -479,8 +479,10 @@ private fun PlayerSeekRow(
     ).value
     val thumbRadiusPx = with(density) { thumbRadiusDp.dp.toPx() }
 
+    // 触摸高度按 42dp 给（轨道本身仍只有几 dp 高）：30dp 时拖动/点击的命中区偏小，
+    // 拇指落点常落在轨道外 ±2dp 就失败。
     var seekModifier = modifier
-        .height(playerDim(30f))
+        .height(playerDim(42f))
         .pointerInput(Unit) {
             awaitPointerEventScope {
                 while (true) {
