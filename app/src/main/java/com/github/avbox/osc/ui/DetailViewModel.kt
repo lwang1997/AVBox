@@ -659,6 +659,9 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
             }
             if (token != pictureRequestToken) return@launch
             val data = result ?: return@launch
+            // 漫画不走视频播放器，没有 PlaybackStarted 事件可借 —— 阅读器真正打开时补写历史，
+            // 与视频「开始播放即记历史」对齐（拉取失败不记）。
+            insertVod()
             val raw = data.opt("url")
             val resolved = if (raw is org.json.JSONArray) raw.optString(0, "") else raw?.toString().orEmpty()
             val full = data.optString("playUrl", "") + resolved
@@ -1336,6 +1339,37 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         if (playing.id != info.id) return
         if (playing.playFlag == info.playFlag && playing.playIndex == info.playIndex) return
         syncPlayingVodInfo(playing)
+    }
+
+    /**
+     * 从内置漫画阅读器返回：详情页的章节选择要跟阅读器里读到的对齐。
+     * 阅读器切章时已把最新章节写进历史记录（见 PictureViewModel.syncHistoryChapter），
+     * 这里读回来提交，否则详情页停留旧章节，下次播放会把旧章节写回历史。
+     */
+    fun syncPictureChapterAfterReturn() {
+        val info = vodInfo ?: return
+        if (!isPictureVod()) return
+        val recordKey = info.sourceKey ?: sourceKey
+        val recordId = info.id ?: vodId
+        viewModelScope.launch {
+            val record = withContext(Dispatchers.IO) {
+                if (HistoryHelper.isIncognito()) null
+                else AppGraph.historyRepository.getVodInfo(recordKey, recordId)
+            } ?: return@launch
+            val flag = record.playFlag ?: return@launch
+            val list = info.seriesMap?.get(flag).orEmpty()
+            if (list.isEmpty()) return@launch
+            val index = record.playIndex.coerceIn(0, list.lastIndex)
+            if (flag == info.playFlag && index == info.playIndex) return@launch
+            commitVodInfo(
+                info.copy(
+                    playFlag = flag,
+                    playIndex = index,
+                    playNote = playNoteOf(info, flag, index),
+                ),
+            )
+            AppLog.i("echo-pic sync -> $flag/$index")
+        }
     }
 
     suspend fun isVideoCollected(video: Movie.Video): Boolean = withContext(Dispatchers.IO) {

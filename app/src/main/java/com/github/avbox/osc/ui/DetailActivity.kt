@@ -84,6 +84,7 @@ class DetailActivity : BaseActivity(), PageHost {
         private set
     private var appliedFullscreen = false
     private var pendingEpisodeSync = false
+    private var pendingPictureSync = false
     private var videoSizeWatchArmed = false
 
     /** 详情页批量下载只借用播放内核解析地址，解析期间隐藏小窗播放器。 */
@@ -184,7 +185,10 @@ class DetailActivity : BaseActivity(), PageHost {
         }
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                vm.pictureOpen.collect { session -> PictureActivity.start(this@DetailActivity, session) }
+                vm.pictureOpen.collect { session ->
+                    pendingPictureSync = true
+                    PictureActivity.start(this@DetailActivity, session)
+                }
             }
         }
     }
@@ -193,6 +197,7 @@ class DetailActivity : BaseActivity(), PageHost {
         super.onNewIntent(intent)
         setIntent(intent)
         pendingEpisodeSync = false
+        pendingPictureSync = false
         vm.onFullScreenToggleRequested(false, playbackFacts())
         vm.dismissEpisodeSheet()
         playContainer?.cancelCastWait()
@@ -882,6 +887,11 @@ class DetailActivity : BaseActivity(), PageHost {
         applyStatusBarAppearance()
         playContainer?.hostResume()
         syncEpisodeAfterMusicPage()
+        // 从内置漫画阅读器返回：详情页章节选择与阅读器里读到的对齐（避免下次播放写回旧章节）
+        if (pendingPictureSync) {
+            pendingPictureSync = false
+            vm.syncPictureChapterAfterReturn()
+        }
         restoreAfterPipState()
         val container = playContainer ?: return
         vm.applyPlaybackEntry(

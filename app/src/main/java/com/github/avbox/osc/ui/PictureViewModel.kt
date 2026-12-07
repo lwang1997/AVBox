@@ -2,9 +2,13 @@ package com.github.avbox.osc.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.avbox.osc.data.AppGraph
+import com.github.avbox.osc.data.HistoryWriter
 import com.github.avbox.osc.sourcedata.SourceViewModel
+import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -91,6 +95,7 @@ class PictureViewModel : ViewModel() {
         _state.update {
             it.copy(chapterIndex = index, images = emptyList(), page = 0, loading = true, failed = false)
         }
+        syncHistoryChapter(index)
         reload(index, 0)
     }
 
@@ -190,4 +195,31 @@ class PictureViewModel : ViewModel() {
 
     private fun progressKey(session: PictureSession): String =
         PROGRESS_PREFIX + (session.sourceKey ?: "") + "_" + (session.vodId ?: "") + "_" + (session.flag ?: "")
+
+    /**
+     * 切章后把最新章节写回历史记录：漫画不走播放器，没有 PlaybackStarted 补写，
+     * 历史里的 playIndex/playNote 只能在这里跟阅读进度对齐（打开时由 DetailViewModel 写过一次）。
+     */
+    private fun syncHistoryChapter(index: Int) {
+        val session = session ?: return
+        val sourceKey = session.sourceKey?.takeIf { it.isNotEmpty() } ?: return
+        val vodId = session.vodId?.takeIf { it.isNotEmpty() } ?: return
+        val chapterName = session.chapters.getOrNull(index)?.name.orEmpty()
+        viewModelScope.launch(Dispatchers.IO) {
+            try {
+                val record = AppGraph.historyRepository.getVodInfo(sourceKey, vodId) ?: return@launch
+                if (record.playFlag == session.flag && record.playIndex == index) return@launch
+                HistoryWriter.write(
+                    sourceKey,
+                    record.copy(
+                        playFlag = session.flag ?: record.playFlag,
+                        playIndex = index,
+                        playNote = chapterName,
+                    ),
+                )
+            } catch (t: Throwable) {
+                AppLog.e("PictureViewModel", "sync history failed: " + t.message)
+            }
+        }
+    }
 }
