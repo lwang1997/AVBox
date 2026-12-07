@@ -1,5 +1,6 @@
 package com.github.avbox.osc.player
 
+import com.github.avbox.osc.player.core.KernelPlayer
 import android.os.Looper
 import android.os.SystemClock
 import android.text.TextUtils
@@ -526,10 +527,10 @@ class PlaybackController {
         music.onNewPlayStarted()
     }
 
-    private fun <T> probeKernelError(fallback: T, label: String, read: (ExoPlayer) -> T): T {
+    private fun <T> probeKernelError(fallback: T, label: String, read: (KernelPlayer) -> T): T {
         try {
             val live = view?.mediaPlayer()
-            if (live is ExoPlayer) return read(live)
+            if (live != null) return read(live)
         } catch (ignored: Throwable) {
             AppLog.d("PlaybackController", label + " probe failed")
         }

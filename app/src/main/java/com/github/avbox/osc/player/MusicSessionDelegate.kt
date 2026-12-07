@@ -177,7 +177,7 @@ class MusicSessionDelegate(private val host: Host) {
         val view = host.view() ?: return null
         try {
             val mediaPlayer = view.mediaPlayer()
-            if (mediaPlayer is ExoPlayer) {
+            if (mediaPlayer != null) {
                 return mediaPlayer.getTrackInfo()
             }
         } catch (ignored: Throwable) {

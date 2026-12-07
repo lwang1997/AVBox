@@ -35,6 +35,7 @@ import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.ActivityStack
 import com.github.avbox.osc.util.EpgUtil
 import com.github.avbox.osc.util.KVKeys
+import com.github.avbox.osc.player.mpv.MpvKernel
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.LocalePort
@@ -200,7 +201,11 @@ class App : Application() {
             KV.put(KVKeys.PLAY_TYPE, 2)
         } else {
             val playType = KV.get(KVKeys.PLAY_TYPE, 2)
-            if (playType == 0 || playType == 1 || (playType > 2 && playType != 13)) {
+            // MpvKernel.PLAY_TYPE = libmpv 内置内核：它也是内置实现，
+            // 不能被当成「未知外置播放器」重置回 2。
+            if (playType == 0 || playType == 1 ||
+                (playType > 2 && playType != 13 && playType != MpvKernel.PLAY_TYPE)
+            ) {
                 KV.put(KVKeys.PLAY_TYPE, 2)
             }
         }

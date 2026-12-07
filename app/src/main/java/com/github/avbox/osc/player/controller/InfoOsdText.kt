@@ -10,21 +10,17 @@ import android.os.Build
 import android.os.Process
 import android.os.SystemClock
 import android.webkit.WebView
-import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import com.github.avbox.osc.R
 import com.github.avbox.osc.player.BasePlayerView
-import com.github.avbox.osc.player.ExoPlayer
-import com.github.avbox.osc.player.core.DecodeKindRule
+import com.github.avbox.osc.player.core.KernelMediaInfo
 import com.github.avbox.osc.player.core.PlayerDecodeKind
 import com.github.avbox.osc.player.effect.PictureEffects
 import com.github.avbox.osc.player.effect.anime4k.Anime4kAutoPolicy
 import com.github.avbox.osc.player.effect.anime4k.Anime4kSettings
 import com.github.avbox.osc.player.effect.anime4k.Anime4kStatus
 import com.github.avbox.osc.player.effect.anime4k.Anime4kTier
-import com.github.avbox.osc.player.engine.AudioCodecChoice
-import com.github.avbox.osc.player.engine.AudioDecoderLookup
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.player.state.PlayerUiState
 import com.github.avbox.osc.util.KVKeys
@@ -49,28 +45,29 @@ internal object InfoOsdText {
         speed: Long,
     ) {
         val view = videoView
-        val exo = view?.mediaPlayer as? ExoPlayer
-        val video = exo?.selectedVideoFormat
+        // 只认中性快照：换成 libmpv 内核时同一套面板代码照常工作
+        val kernel = view?.mediaPlayer
+        val info = kernel?.mediaInfo()
         val left = ArrayList<Pair<String, String>>()
         val right = ArrayList<Pair<String, String>>()
 
-        left.add(context.getString(R.string.osd_video) to videoText(video, exo))
-        left.add(context.getString(R.string.osd_enhancement) to enhancementText(context, video))
-        left.add(context.getString(R.string.osd_decoder) to (exo?.videoDecoderName()?.takeIf { it.isNotEmpty() } ?: "-"))
-        left.add(context.getString(R.string.osd_audio) to audioText(context, exo))
+        left.add(context.getString(R.string.osd_video) to videoText(info))
+        left.add(context.getString(R.string.osd_enhancement) to enhancementText(context, info))
+        left.add(context.getString(R.string.osd_decoder) to (info?.decoderName?.takeIf { it.isNotEmpty() } ?: "-"))
+        left.add(context.getString(R.string.osd_audio) to audioText(context, info))
 
-        exo?.sampleFrameRate()
+        kernel?.sampleFrameRate()
         val throughput = runCatching {
             DefaultBandwidthMeter.getSingletonInstance(context).bitrateEstimate
         }.getOrDefault(0L)
         left.add(
             context.getString(R.string.osd_network) to
-                (PlayerTextFormat.displaySpeed(speed, true) + " · " + bitrateText(throughput) + marginText(throughput, video))
+                (PlayerTextFormat.displaySpeed(speed, true) + " · " + bitrateText(throughput) + marginText(throughput, info))
         )
         left.add(context.getString(R.string.osd_memory) to memoryText(context))
         left.add(context.getString(R.string.osd_heap) to heapText())
-        left.add(context.getString(R.string.osd_playback) to playbackText(context, state, exo))
-        val footer = context.getString(R.string.osd_config) to configText(context, view, exo)
+        left.add(context.getString(R.string.osd_playback) to playbackText(context, state, info))
+        val footer = context.getString(R.string.osd_config) to configText(context, view, info)
         left.add(
             context.getString(R.string.osd_conclusion) to
                 context.getString(if (state.playState == PlayState.ERROR) R.string.osd_abnormal else R.string.osd_normal)
@@ -101,29 +98,31 @@ internal object InfoOsdText {
         state.updateInfoOsdFooter(footer)
     }
 
-    private fun videoText(format: Format?, exo: ExoPlayer?): String {
-        if (format == null) return "-"
+    private fun videoText(info: KernelMediaInfo?): String {
+        if (info == null) return "-"
         val parts = ArrayList<String>()
-        parts.add(videoCodecName(format))
-        if (format.width > 0 && format.height > 0) parts.add(format.width.toString() + "x" + format.height)
-        val fps = frameRateText(format, exo)
+        parts.add(info.videoCodec.takeIf { it.isNotEmpty() } ?: videoCodecName(info.videoMimeType))
+        if (info.hasVideoSize) parts.add(info.width.toString() + "x" + info.height)
+        val fps = frameRateText(info)
         if (fps.isNotEmpty()) parts.add(fps)
-        val bitrate = bitrateText(format.bitrate.toLong())
+        val bitrate = bitrateText(info.videoBitrate)
         if (bitrate.isNotEmpty()) parts.add(bitrate)
-        val codecs = format.codecs
-        if (!codecs.isNullOrEmpty()) parts.add(codecs)
+        val extra = info.videoCodecs?.takeIf { it.isNotEmpty() } ?: info.videoExtra
+        if (extra.isNotEmpty()) parts.add(extra)
         return parts.joinToString(" · ")
     }
 
     /** 播放信息里的「增强」行：状态 · 档位 · 模式 · 输出倍率。 */
-    private fun enhancementText(context: Context, video: Format?): String {
+    private fun enhancementText(context: Context, info: KernelMediaInfo?): String {
         val manual = Anime4kSettings.manualActive()
         val auto = Anime4kSettings.autoEnabled()
         val wanted = manual || auto
-        val scale = if (video != null && video.width > 0 && video.height > 0) {
+        val width = info?.width ?: 0
+        val height = info?.height ?: 0
+        val scale = if (width > 0 && height > 0) {
             Anime4kAutoPolicy.outputScale(
-                video.width,
-                video.height,
+                width,
+                height,
                 manual,
                 auto,
                 Anime4kSettings.autoMaxWidth(),
@@ -140,15 +139,15 @@ internal object InfoOsdText {
             Anime4kStatus.sessionDisabled -> R.string.osd_enhancement_session_off
             Anime4kStatus.unavailable() -> R.string.osd_enhancement_unavailable
             Anime4kAutoPolicy.isHit(
-                video?.width ?: 0,
-                video?.height ?: 0,
+                width,
+                height,
                 manual,
                 auto,
                 Anime4kSettings.autoMaxWidth(),
             ) -> if (manual) R.string.osd_enhancement_on else R.string.osd_enhancement_auto
             else -> R.string.osd_enhancement_inactive
         }
-        if (statusRes == null || video == null || video.width <= 0 || video.height <= 0) {
+        if (statusRes == null || width <= 0 || height <= 0) {
             return statusRes?.let { context.getString(it) } ?: "-"
         }
         val parts = ArrayList<String>()
@@ -159,39 +158,39 @@ internal object InfoOsdText {
         return parts.joinToString(" · ")
     }
 
-    private fun frameRateText(format: Format, exo: ExoPlayer?): String {
-        if (format.frameRate > 0f) return format.frameRate.toInt().toString() + "fps"
-        val measured = exo?.measuredFrameRate() ?: 0f
+    private fun frameRateText(info: KernelMediaInfo): String {
+        if (info.frameRate > 0f) return info.frameRate.toInt().toString() + "fps"
+        val measured = info.measuredFrameRate
         if (measured <= 0f) return ""
         return String.format(Locale.US, "%.1ffps", measured)
     }
 
-    private fun videoCodecName(format: Format): String = when (format.sampleMimeType) {
+    private fun videoCodecName(mime: String?): String = when (mime) {
         MimeTypes.VIDEO_H264 -> "H.264"
         MimeTypes.VIDEO_H265 -> "H.265"
         MimeTypes.VIDEO_AV1 -> "AV1"
         MimeTypes.VIDEO_VP9 -> "VP9"
         MimeTypes.VIDEO_MP4V -> "MPEG-4"
-        else -> format.sampleMimeType?.substringAfter('/')?.uppercase(Locale.US) ?: "-"
+        else -> mime?.substringAfter('/')?.uppercase(Locale.US) ?: "-"
     }
 
-    private fun audioText(context: Context, exo: ExoPlayer?): String {
-        val format = exo?.selectedAudioFormat
-        if (format == null) return "-"
+    private fun audioText(context: Context, info: KernelMediaInfo?): String {
+        if (info == null) return "-"
         val parts = ArrayList<String>()
-        val codecs = format.codecs
-        parts.add(if (!codecs.isNullOrEmpty()) codecs else format.sampleMimeType?.substringAfter('/')?.uppercase(Locale.US) ?: "-")
-        val probe = probeAudioCodec(format, exo)
-        if (probe != null) {
-            parts.add(decodeKindText(context, DecodeKindRule.kindOf(probe.choice.name, probe.choice.hardwareAccelerated, probe.choice.softwareOnly)))
-            parts.add(probe.choice.name)
+        val codec = info.audioCodec.takeIf { it.isNotEmpty() }
+            ?: info.audioCodecs?.takeIf { it.isNotEmpty() }
+            ?: info.audioMimeType?.substringAfter('/')?.uppercase(Locale.US)
+            ?: "-"
+        parts.add(codec)
+        if (info.audioDecoderName.isNotEmpty()) {
+            parts.add(decodeKindText(context, info.audioDecodeKind))
+            parts.add(info.audioDecoderName)
         }
-        if (format.channelCount > 0) parts.add(format.channelCount.toString() + ".0")
-        if (format.sampleRate > 0) {
-            val khz = format.sampleRate / 1000f
+        if (info.audioChannels > 0) parts.add(info.audioChannels.toString() + ".0")
+        if (info.sampleRate > 0) {
+            val khz = info.sampleRate / 1000f
             parts.add((if (khz % 1f == 0f) khz.toInt().toString() else String.format(Locale.US, "%.1f", khz)) + "kHz")
         }
-        logAudioCodec(format, exo)
         return parts.joinToString(" · ")
     }
 
@@ -201,48 +200,23 @@ internal object InfoOsdText {
         PlayerDecodeKind.UNKNOWN -> "-"
     }
 
-    private class AudioProbe(val choice: AudioCodecChoice, val source: String)
-
-    private var lastLoggedAudioKey: String? = null
-
-    private fun probeAudioCodec(format: Format, exo: ExoPlayer?): AudioProbe? {
-        val live = exo?.audioCodecChoice()
-        if (live != null) return AudioProbe(live, "live")
-        val guess = AudioDecoderLookup.guessChoice(format) ?: return null
-        return AudioProbe(guess.first, if (guess.second) "extension" else "predicted")
-    }
-
-    private fun logAudioCodec(format: Format, exo: ExoPlayer?) {
-        val probe = probeAudioCodec(format, exo) ?: return
-        val choice = probe.choice
-        val key = probe.source + "|" + choice.name + "|" + choice.hardwareAccelerated + "|" + choice.softwareOnly
-        if (key == lastLoggedAudioKey) return
-        lastLoggedAudioKey = key
-        AppLog.i(
-            "echo-player-audio-codec: source=${probe.source} mime=${format.sampleMimeType} name=${choice.name}" +
-                " hw=${choice.hardwareAccelerated} swOnly=${choice.softwareOnly}" +
-                " kind=${DecodeKindRule.kindOf(choice.name, choice.hardwareAccelerated, choice.softwareOnly)}" +
-                " renderer=${exo?.audioRendererName() ?: "-"}",
-        )
-    }
-
     private fun bitrateText(bps: Long): String {
         if (bps <= 0) return ""
         return String.format(Locale.US, "%.1fMbps", bps / 1000000f)
     }
 
-    private fun marginText(throughput: Long, format: Format?): String {
-        val bitrate = format?.bitrate ?: 0
+    private fun marginText(throughput: Long, info: KernelMediaInfo?): String {
+        val bitrate = info?.videoBitrate ?: 0L
         if (throughput <= 0 || bitrate <= 0) return ""
         return " · x" + String.format(Locale.US, "%.2f", throughput.toFloat() / bitrate)
     }
 
-    private fun playbackText(context: Context, state: PlayerUiState, exo: ExoPlayer?): String {
+    private fun playbackText(context: Context, state: PlayerUiState, info: KernelMediaInfo?): String {
         val parts = ArrayList<String>()
         parts.add(context.getString(playStateRes(state)))
         parts.add(timeText(state.position) + " / " + timeText(state.duration))
-        parts.add(context.getString(R.string.osd_dropped_frames, exo?.droppedFrames() ?: 0L))
-        parts.add(context.getString(R.string.osd_rebuffer, exo?.rebufferCount() ?: 0))
+        parts.add(context.getString(R.string.osd_dropped_frames, info?.droppedFrames ?: 0L))
+        parts.add(context.getString(R.string.osd_rebuffer, info?.rebufferCount ?: 0))
         return parts.joinToString(" · ")
     }
 
@@ -261,12 +235,12 @@ internal object InfoOsdText {
         return String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60)
     }
 
-    private fun configText(context: Context, videoView: BasePlayerView?, exo: ExoPlayer?): String {
+    private fun configText(context: Context, videoView: BasePlayerView?, info: KernelMediaInfo?): String {
         val parts = ArrayList<String>()
-        parts.add(context.getString(R.string.player_exo))
-        parts.add(decodeKindText(context, exo?.videoDecodeKind() ?: PlayerDecodeKind.UNKNOWN))
+        parts.add(info?.kernelName?.takeIf { it.isNotEmpty() } ?: context.getString(R.string.player_exo))
+        parts.add(decodeKindText(context, info?.decodeKind ?: PlayerDecodeKind.UNKNOWN))
         parts.add(if (videoView?.renderIsSurface == true) "Surface" else "Texture")
-        parts.add(context.getString(R.string.osd_tunnel) + " " + onOffText(context, exo?.isTunnelingEnabled == true))
+        parts.add(context.getString(R.string.osd_tunnel) + " " + onOffText(context, info?.tunneling == true))
         parts.add(context.getString(R.string.osd_frame_rate_match) + " " + onOffText(context, false))
         parts.add(context.getString(R.string.osd_preload) + " " + onOffText(context, KV.get(KVKeys.PRELOAD_NEXT_EPISODE, false) == true))
         parts.add(context.getString(R.string.osd_cache) + " " + onOffText(context, KV.get(KVKeys.PLAY_CACHE, false) == true))

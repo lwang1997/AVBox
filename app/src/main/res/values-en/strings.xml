@@ -372,6 +372,7 @@
     <string name="toast_source_in_use">The source in use cannot be deleted</string>
 
     <string name="player_exo">Media3</string>
+    <string name="player_mpv">libmpv</string>
     <string name="player_nearby_tvbox">Nearby TVBox</string>
     <string name="player_decode_hard">Hardware Decoding</string>
     <string name="player_decode_soft">Software Decoding</string>

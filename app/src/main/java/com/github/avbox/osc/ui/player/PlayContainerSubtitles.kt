@@ -64,7 +64,8 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
             val uiState = host.playerController.getUiState()
             val mediaPlayer = view.mediaPlayer
             val hasInternal = host.playerController.getSubtitleView().hasInternal || hasExoInternalSubtitle(mediaPlayer)
-            val exoInternal = mediaPlayer is ExoPlayer && exoInternalSubtitle
+            // 只有自己渲染 cue 的内核才需要播放页叠一层「内嵌字幕」视图
+            val exoInternal = mediaPlayer?.cueRenderSupported == true && exoInternalSubtitle
             uiState.openSubtitleSheet(SubtitleSheetState(
                 exoInternal,
                 hasInternal,
@@ -188,7 +189,7 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
         val view = host.kernelView ?: return
         val mediaPlayer = view.mediaPlayer
         var trackInfo: TrackInfo? = null
-        if (mediaPlayer is ExoPlayer) {
+        if (mediaPlayer != null) {
             trackInfo = mediaPlayer.getTrackInfo()
         }
         if (trackInfo == null) {
@@ -215,7 +216,7 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
                     for (subtitle in bean) {
                         subtitle.selected = TrackSelectorDelegate.isSameTrack(subtitle, value)
                     }
-                    if (mediaPlayer is ExoPlayer) {
+                    if (mediaPlayer != null && mediaPlayer.cueRenderSupported) {
                         host.playerController.getSubtitleView().setVisibility(View.GONE)
                         host.playerController.getSubtitleView().destroy()
                         host.playerController.getSubtitleView().clearSubtitleCache()
@@ -234,7 +235,7 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
     }
 
     private fun hasExoInternalSubtitle(mediaPlayer: KernelPlayer?): Boolean {
-        if (mediaPlayer !is ExoPlayer) return false
+        if (mediaPlayer == null || !mediaPlayer.cueRenderSupported) return false
         val trackInfo = mediaPlayer.getTrackInfo()
         return !trackInfo.subtitle.isEmpty()
     }
@@ -331,10 +332,11 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
             host.playerController.getSubtitleView().isInternal = false
             hideExoInternalSubtitle()
             val memoryKey = trackMemoryKey()
-            if (mediaPlayer is ExoPlayer) {
+            if (mediaPlayer != null) {
                 mediaPlayer.setContentKey(memoryKey)
                 trackInfo = mediaPlayer.getTrackInfo()
-                if (trackInfo != null && !trackInfo.subtitle.isEmpty()) {
+                // libmpv 自己用 libass 画字幕，不走这层 cue 视图
+                if (mediaPlayer.cueRenderSupported && trackInfo != null && !trackInfo.subtitle.isEmpty()) {
                     host.playerController.getSubtitleView().hasInternal = true
                     exoInternalSubtitle = true
                     host.playerController.getExoSubtitleView().setVisibility(View.VISIBLE)
@@ -407,7 +409,7 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
     }
 
     private fun showInternalSubtitle(mediaPlayer: KernelPlayer?) {
-        if (mediaPlayer is ExoPlayer) {
+        if (mediaPlayer != null && mediaPlayer.cueRenderSupported) {
             mediaPlayer.setInternalSubtitleDelay(SubtitleHelper.timeDelay)
             exoInternalSubtitle = true
             host.playerController.getExoSubtitleView().setVisibility(View.VISIBLE)
@@ -416,7 +418,7 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
     }
 
     private fun ensureInternalSubtitleTrackSelected(mediaPlayer: KernelPlayer?, trackInfo: TrackInfo?) {
-        if (mediaPlayer is ExoPlayer) {
+        if (mediaPlayer != null) {
             mediaPlayer.ensureSubtitleTrackSelected()
         }
     }

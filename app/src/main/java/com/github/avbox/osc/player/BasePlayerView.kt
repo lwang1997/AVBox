@@ -57,18 +57,58 @@ open class BasePlayerView @JvmOverloads constructor(
 
     protected var activeRenderView: PlayerRenderView? = null
 
-    protected var renderFactory: PlayerRenderViewFactory =
-        if (com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_RENDER, 1) == 1) {
+    /** 当前播放地址。声明在 [renderFactory] 之前：工厂初始化时要按内核判据分支。 */
+    protected var playUrl: String? = null
+
+    /**
+     * 本次播放实际生效的播放器实现 id（`playerCfg.pl`，由 [KernelConfigApplier] 在每次起播前注入）。
+     *
+     * 负数 = 尚未注入，内核判据回落到全局 `play_type`。单集/单片可以覆盖全局选择，
+     * 所以判据必须读这个值，不能只读 KV，否则「更多 → 播放器」里选 libmpv 后仍走 Media3。
+     */
+    @Volatile
+    protected var kernelPlayType: Int = -1
+
+    /**
+     * 配置声明的渲染工厂（`playerCfg.pr`，由 [KernelConfigApplier] 注入）。
+     *
+     * 必须单独存：`initPlayer()` 会按内核判据重算一次工厂，若直接读全局 `play_render`
+     * 就会把单片配置 `pr` 冲掉；若沿用旧工厂又会因内核换了而视图错配（mpv ↔ EXO 黑屏）。
+     */
+    protected var requestedRenderFactory: PlayerRenderViewFactory? = null
+
+    protected var renderFactory: PlayerRenderViewFactory = buildRenderFactory()
+
+    /**
+     * 渲染视图工厂与内核**必须**同一判据。
+     *
+     * 两者错配（内核是 mpv、视图却是 EngineSurfaceRenderView）表现为整块黑屏：
+     * mpv 只往自己的 Surface 出画，别人的视图永远等不到一帧。
+     */
+    private fun buildRenderFactory(): PlayerRenderViewFactory {
+        if (usesMpvKernel()) return com.github.avbox.osc.player.mpv.MpvRenderViewFactory.create()
+        requestedRenderFactory?.let { return it }
+        return if (com.github.avbox.osc.util.KV.get(com.github.avbox.osc.util.KVKeys.PLAY_RENDER, 1) == 1) {
             EngineSurfaceRenderViewFactory.create()
         } else {
             EngineTextureRenderViewFactory.create()
         }
+    }
+
+    /** 本次播放是否走 libmpv 内核（片源硬限制与 so 可用性都在 [MpvKernel.shouldUseMpv] 里判）。 */
+    protected open fun usesMpvKernel(): Boolean =
+        com.github.avbox.osc.player.mpv.MpvKernel.shouldUseMpv(playUrl, kernelPlayType)
+
+    /** 注入本次播放生效的播放器实现 id；返回与上一次相比是否发生了变化。 */
+    open fun setKernelPlayType(playType: Int): Boolean {
+        val changed = kernelPlayType != playType
+        kernelPlayType = playType
+        return changed
+    }
 
     protected var currentScaleType = SCREEN_SCALE_DEFAULT
 
     protected var videoSizePx = intArrayOf(0, 0)
-
-    protected var playUrl: String? = null
 
     @Volatile
     protected var contentGeneration = 0
@@ -172,8 +212,11 @@ open class BasePlayerView @JvmOverloads constructor(
     internal var videoCodecObserver: VideoCodecObserver? = null
 
     protected open fun initPlayer() {
+        // 播放地址可能本轮才设入，工厂要按同一判据重算，
+        // 否则会沿用上一轮内核的视图类型（mpv ↔ EXO 切换时就是这里黑屏）。
+        renderFactory = buildRenderFactory()
         val player = createPlayer()
-        (player as? ExoPlayer)?.videoCodecObserver = videoCodecObserver
+        player.setVideoCodecObserver(videoCodecObserver)
         player.playerEventListener = kernelEventListener
         kernelPlayer = player
         setInitOptions()
@@ -181,7 +224,13 @@ open class BasePlayerView @JvmOverloads constructor(
         setOptions()
     }
 
-    protected open fun createPlayer(): KernelPlayer = ExoPlayer(context)
+    /** 内核由 `play_type` 决定（[com.github.avbox.osc.player.thirdparty.PlayerCatalog] 里的条目）。 */
+    protected open fun createPlayer(): KernelPlayer =
+        if (usesMpvKernel()) {
+            com.github.avbox.osc.player.mpv.MpvKernelPlayer(context)
+        } else {
+            ExoPlayer(context)
+        }
 
     protected open fun setInitOptions() = Unit
 
@@ -527,7 +576,9 @@ open class BasePlayerView @JvmOverloads constructor(
         if (renderFactory is EngineTextureRenderViewFactory) 0 else 1
 
     open fun setRenderViewFactory(factory: PlayerRenderViewFactory) {
-        renderFactory = factory
+        // 记住配置声明的工厂，再由 [buildRenderFactory] 统一裁决（mpv 内核只能配 mpv 视图）
+        requestedRenderFactory = factory
+        renderFactory = buildRenderFactory()
     }
 
     open fun needsRenderRebuild(targetRenderType: Int): Boolean {

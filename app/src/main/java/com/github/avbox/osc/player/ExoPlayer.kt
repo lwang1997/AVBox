@@ -7,9 +7,12 @@ import android.view.Surface
 import android.view.SurfaceHolder
 import androidx.media3.common.Effect
 import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import com.github.avbox.osc.player.core.DecodeKindRule
 import androidx.media3.common.Player
 import androidx.media3.common.text.Cue
 import com.github.avbox.osc.player.core.CodecPreferences
+import com.github.avbox.osc.player.core.KernelMediaInfo
 import com.github.avbox.osc.player.core.KernelPlayer
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.player.core.PlaybackStateMachine
@@ -44,11 +47,9 @@ class ExoPlayer(context: Context) : KernelPlayer(), PictureEffectHost {
     override val stateFlow: StateFlow<PlayState>
         get() = stateMachine.state
 
-    private var onCuesListener: OnCuesListener? = null
+    private var onCuesListener: KernelPlayer.CuesListener? = null
 
     private var useDiskCacheFlag = false
-
-    var videoCodecObserver: VideoCodecObserver? = null
 
     private var contentKeyValue = ""
 
@@ -69,7 +70,7 @@ class ExoPlayer(context: Context) : KernelPlayer(), PictureEffectHost {
             playbackLooper = if (PreloadManagerHolder.enabled()) PreloadManagerHolder.preloadLooper() else null,
             preloadTargetChecker = { url, headers -> PreloadManagerHolder.isPreloadTargetUrl(url, headers) },
             playCacheEnabled = { KV.get(KVKeys.PLAY_CACHE, false) },
-            videoCodecObserver = videoCodecObserver,
+            videoCodecObserver = codecObserver,
         )
         val newEngine = PlayerEngine(appContext, config)
         engine = newEngine
@@ -270,21 +271,21 @@ class ExoPlayer(context: Context) : KernelPlayer(), PictureEffectHost {
         }
     }
 
-    fun setContentKey(key: String?) {
+    override fun setContentKey(key: String?) {
         contentKeyValue = key ?: ""
         engine?.setContentKey(contentKeyValue)
     }
 
-    fun setUseDiskCache(enabled: Boolean) {
+    override fun setUseDiskCache(enabled: Boolean) {
         useDiskCacheFlag = enabled
         engine?.useDiskCache = enabled
     }
 
-    fun notifyVideoOutputResolution(width: Int, height: Int) {
+    override fun notifyVideoOutputResolution(width: Int, height: Int) {
         engine?.notifyVideoOutputResolution(width, height)
     }
 
-    fun setEffectCanvasSize(width: Int, height: Int) {
+    override fun setEffectCanvasSize(width: Int, height: Int) {
         engine?.setEffectCanvasSize(width, height)
     }
 
@@ -300,7 +301,7 @@ class ExoPlayer(context: Context) : KernelPlayer(), PictureEffectHost {
 
     override fun isPictureHdrSource(): Boolean = engine?.isPictureHdrSource ?: false
 
-    val isTunnelingEnabled: Boolean
+    override val isTunnelingEnabled: Boolean
         get() = engine?.isTunnelingEnabled ?: false
 
     override fun getTrackInfo(): TrackInfo = engine?.getTrackInfo() ?: TrackInfo()
@@ -309,50 +310,116 @@ class ExoPlayer(context: Context) : KernelPlayer(), PictureEffectHost {
         engine?.setTrack(track)
     }
 
-    fun selectTrack(track: TrackInfoBean?) {
+    override fun selectTrack(track: TrackInfoBean?) {
         engine?.selectTrack(track)
     }
 
-    fun restoreTracks() {
+    override fun restoreTracks() {
         engine?.restoreTracks()
     }
 
-    fun loadDefaultSubtitleTrack() {
+    override fun loadDefaultSubtitleTrack() {
         engine?.loadDefaultSubtitleTrack()
     }
 
-    fun ensureSubtitleTrackSelected() {
+    override fun ensureSubtitleTrackSelected() {
         engine?.ensureSubtitleTrackSelected()
     }
 
-    fun setOnCuesListener(listener: OnCuesListener?) {
+    override fun setOnCuesListener(listener: KernelPlayer.CuesListener?) {
         onCuesListener = listener
         engine?.setOnCuesListener(listener?.let { target -> { cues -> target.onCues(cues) } })
     }
 
-    fun setInternalSubtitleDelay(milliseconds: Int) {
+    override fun setInternalSubtitleDelay(milliseconds: Int) {
         engine?.setInternalSubtitleDelay(milliseconds)
     }
 
-    fun droppedFrames(): Long = engine?.droppedFrames ?: 0L
+    override fun droppedFrames(): Long = engine?.droppedFrames ?: 0L
 
-    fun rebufferCount(): Int = engine?.rebufferCount ?: 0
+    override fun rebufferCount(): Int = engine?.rebufferCount ?: 0
 
-    fun videoDecoderName(): String = engine?.videoDecoderName ?: ""
+    override fun videoDecoderName(): String = engine?.videoDecoderName ?: ""
 
-    fun videoDecodeKind(): PlayerDecodeKind = engine?.videoDecodeKind ?: PlayerDecodeKind.UNKNOWN
+    override fun videoDecodeKind(): PlayerDecodeKind = engine?.videoDecodeKind ?: PlayerDecodeKind.UNKNOWN
 
     fun audioCodecChoice(): AudioCodecChoice? = engine?.audioCodecChoice
 
-    fun audioRendererName(): String? = engine?.audioRendererName
+    override fun audioRendererName(): String? = engine?.audioRendererName
 
-    fun measuredFrameRate(): Float = engine?.measuredFrameRate ?: 0f
+    override fun selectedVideoMimeType(): String? = engine?.getSelectedVideoFormat()?.sampleMimeType
 
-    fun sampleFrameRate() {
+    /**
+     * 把 Media3 的 `Format` 折算成中性快照。
+     *
+     * 信息面板只认 [KernelMediaInfo]，不再直接摸 `Format`，因此换成 libmpv 内核时
+     * 同一套面板代码仍然可用（拿不到的字段按 0/空串降级）。
+     */
+    override fun mediaInfo(): KernelMediaInfo {
+        val video = engine?.getSelectedVideoFormat()
+        val audio = engine?.getSelectedAudioFormat()
+        val choice = engine?.audioCodecChoice
+        val videoMime = video?.sampleMimeType
+        val audioMime = audio?.sampleMimeType
+        return KernelMediaInfo(
+            videoCodec = codecLabel(videoMime),
+            width = video?.width ?: 0,
+            height = video?.height ?: 0,
+            frameRate = video?.frameRate ?: 0f,
+            videoBitrate = video?.bitrate?.toLong() ?: 0L,
+            videoMimeType = videoMime,
+            videoCodecs = video?.codecs,
+            decoderName = videoDecoderName(),
+            decodeKind = videoDecodeKind(),
+            hdr = isPictureHdrSource(),
+            audioCodec = codecLabel(audioMime),
+            audioMimeType = audioMime,
+            audioCodecs = audio?.codecs,
+            audioDecoderName = choice?.name ?: "",
+            audioDecodeKind = choice?.let {
+                DecodeKindRule.kindOf(it.name, it.hardwareAccelerated, it.softwareOnly)
+            } ?: PlayerDecodeKind.UNKNOWN,
+            audioChannels = audio?.channelCount ?: 0,
+            sampleRate = audio?.sampleRate ?: 0,
+            audioBitrate = audio?.bitrate?.toLong() ?: 0L,
+            audioRenderer = audioRendererName(),
+            tunneling = isTunnelingEnabled,
+            droppedFrames = droppedFrames(),
+            rebufferCount = rebufferCount(),
+            measuredFrameRate = measuredFrameRate(),
+            hasVideo = video != null,
+            hasAudio = audio != null,
+            cueRenderSupported = cueRenderSupported,
+            kernelName = com.github.avbox.osc.util.LanguageManager
+                .localized(appContext).getString(com.github.avbox.osc.R.string.player_exo),
+        )
+    }
+
+    /** 采样 MIME 短名。面板要显示「H.264」这类人类可读名，而不是 `video/avc`。 */
+    private fun codecLabel(mime: String?): String = when (mime) {
+        MimeTypes.VIDEO_H264 -> "H.264"
+        MimeTypes.VIDEO_H265 -> "H.265"
+        MimeTypes.VIDEO_AV1 -> "AV1"
+        MimeTypes.VIDEO_VP9 -> "VP9"
+        MimeTypes.VIDEO_MP4V -> "MPEG-4"
+        MimeTypes.AUDIO_AAC -> "AAC"
+        MimeTypes.AUDIO_AC3 -> "AC-3"
+        MimeTypes.AUDIO_E_AC3 -> "E-AC-3"
+        MimeTypes.AUDIO_DTS, MimeTypes.AUDIO_DTS_HD -> "DTS"
+        MimeTypes.AUDIO_OPUS -> "Opus"
+        MimeTypes.AUDIO_FLAC -> "FLAC"
+        MimeTypes.AUDIO_MPEG -> "MP3"
+        MimeTypes.AUDIO_TRUEHD -> "TrueHD"
+        else -> mime?.substringAfter('/')?.uppercase(java.util.Locale.US) ?: ""
+    }
+
+    override fun measuredFrameRate(): Float = engine?.measuredFrameRate ?: 0f
+
+    override fun sampleFrameRate() {
         engine?.sampleFrameRate()
     }
 
-    fun setFrameRateTracking(enabled: Boolean) {
+    override fun setFrameRateTracking(enabled: Boolean) {
         engine?.setFrameRateTracking(enabled)
     }
 
@@ -362,28 +429,23 @@ class ExoPlayer(context: Context) : KernelPlayer(), PictureEffectHost {
     val selectedAudioFormat: Format?
         get() = engine?.getSelectedAudioFormat()
 
-    fun lastErrorKind(): Int = engine?.lastErrorKind ?: ERROR_KIND_UNKNOWN
+    override fun lastErrorKind(): Int = engine?.lastErrorKind ?: ERROR_KIND_UNKNOWN
 
-    fun lastErrorTrackKind(): Int = engine?.lastErrorTrackKind ?: ERROR_TRACK_UNKNOWN
+    override fun lastErrorTrackKind(): Int = engine?.lastErrorTrackKind ?: ERROR_TRACK_UNKNOWN
 
-    fun lastErrorFormatId(): String? = engine?.lastErrorFormatId
+    override fun lastErrorFormatId(): String? = engine?.lastErrorFormatId
 
-    fun lastErrorCodeName(): String? = engine?.lastErrorCodeName
+    override fun lastErrorCodeName(): String? = engine?.lastErrorCodeName
 
-    fun lastErrorHttpStatus(): Int = engine?.lastErrorHttpStatus ?: 0
+    override fun lastErrorHttpStatus(): Int = engine?.lastErrorHttpStatus ?: 0
 
-    fun lastErrorExceedsDecodeCapability(): Boolean = engine?.lastErrorExceedsDecodeCapability ?: false
+    override fun lastErrorExceedsDecodeCapability(): Boolean = engine?.lastErrorExceedsDecodeCapability ?: false
 
-    fun lastErrorTenBitFormat(): Boolean = engine?.lastErrorTenBitFormat ?: false
+    override fun lastErrorTenBitFormat(): Boolean = engine?.lastErrorTenBitFormat ?: false
 
     private fun bufferTimes(): Int {
         val value = KV.get(KVKeys.BUFFER_TIMES, KVKeys.BUFFER_TIMES_DEFAULT)
         return value.coerceIn(1, 10)
-    }
-
-    @JvmSuppressWildcards
-    fun interface OnCuesListener {
-        fun onCues(cues: List<Cue>)
     }
 
     companion object {

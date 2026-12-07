@@ -372,6 +372,7 @@
     <string name="toast_source_in_use">正在使用的源不能刪除</string>
 
     <string name="player_exo">Media3</string>
+    <string name="player_mpv">libmpv</string>
     <string name="player_nearby_tvbox">附近TVBox</string>
     <string name="player_decode_hard">硬解</string>
     <string name="player_decode_soft">軟解</string>

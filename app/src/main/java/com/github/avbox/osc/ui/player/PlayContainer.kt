@@ -854,7 +854,8 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
             val cfg = scheduler.playerCfg()
             val startSkipMs = if (cfg == null) 0L else cfg.optInt("st", 0) * 1000L
             val mediaPlayer = kernelView?.mediaPlayer
-            val exoKernel = mediaPlayer is ExoPlayer
+            // 并行预加载能力由内核自己声明：libmpv 是进程级单实例，第二路起播会互相踩
+            val exoKernel = mediaPlayer?.supportsParallelPreload ?: true
             return PreloadCoordinator.Snapshot(
                 hostContext,
                 scheduler.sourceKey(),

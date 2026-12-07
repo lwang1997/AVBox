@@ -25,7 +25,14 @@ object KernelConfigApplier {
             else -> EngineTextureRenderViewFactory.create()
         }
         if (videoView != null) {
-            if (exoDecodeChanged && videoView.mediaPlayer is ExoPlayer) {
+            // 内核选择必须先注入：setRenderViewFactory 内部要按「mpv 还是 Media3」裁决工厂
+            val kernelPlayType = playerCfg.optInt("pl", KV.get(KVKeys.PLAY_TYPE, 2))
+            val kernelChanged = videoView.setKernelPlayType(kernelPlayType)
+            if (kernelChanged && videoView.mediaPlayer != null) {
+                videoView.requireKernelRebuild()
+                AppLog.i("echo-kernel-changed: rebuild kernel on next start pl=$kernelPlayType")
+            }
+            if (exoDecodeChanged && videoView.mediaPlayer != null) {
                 videoView.requireKernelRebuild()
                 AppLog.i("echo-exo-decode-changed: rebuild kernel on next start")
             }

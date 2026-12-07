@@ -119,7 +119,7 @@ class PlaybackRetryDelegate(private val host: Host) {
     private fun exoLastErrorKind(): Int {
         try {
             val live = host.view()?.mediaPlayer()
-            if (live is ExoPlayer) return live.lastErrorKind()
+            if (live != null) return live.lastErrorKind()
         } catch (ignored: Throwable) {
             AppLog.d("PlaybackController", "exo error kind probe failed")
         }
@@ -173,16 +173,16 @@ class PlaybackRetryDelegate(private val host: Host) {
     }
 
     private fun softwareDecodeCandidateName(): String? {
-        val exo = host.view()?.mediaPlayer() as? ExoPlayer ?: return null
-        val mime = exo.selectedVideoFormat?.sampleMimeType ?: return null
+        val kernel = host.view()?.mediaPlayer() ?: return null
+        val mime = kernel.selectedVideoMimeType() ?: return null
         return runCatching {
             MediaCodecSelector.PREFER_SOFTWARE.getDecoderInfos(mime, false, false)
         }.getOrNull()?.firstOrNull()?.name
     }
 
     private fun hardDecodeCandidateName(): String? {
-        val exo = host.view()?.mediaPlayer() as? ExoPlayer ?: return null
-        val mime = exo.selectedVideoFormat?.sampleMimeType ?: return null
+        val kernel = host.view()?.mediaPlayer() ?: return null
+        val mime = kernel.selectedVideoMimeType() ?: return null
         return runCatching {
             MediaCodecSelector.DEFAULT.getDecoderInfos(mime, false, false)
         }.getOrNull()?.firstOrNull()?.name

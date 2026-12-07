@@ -267,15 +267,15 @@ internal class PlayerActionsDelegate(private val host: VideoPlayerController) : 
 
     override fun onInfoOsdClicked() {
         host.state.updateInfoOsdVisible(!host.state.infoOsdVisible)
-        val exo = host.videoView?.mediaPlayer as? ExoPlayer
+        val kernel = host.videoView?.mediaPlayer
         if (host.state.infoOsdVisible) {
-            exo?.setFrameRateTracking(true)
+            kernel?.setFrameRateTracking(true)
             InfoOsdText.refreshInfoOsd(
                 host.context, host.state, host.videoView, host.playerActivity(),
                 runCatching { host.videoView?.tcpSpeed ?: 0L }.getOrDefault(0L),
             )
         } else {
-            exo?.setFrameRateTracking(false)
+            kernel?.setFrameRateTracking(false)
         }
         if (host.state.overlayPanelOpen) keepControlsAlive() else hideBottom()
     }

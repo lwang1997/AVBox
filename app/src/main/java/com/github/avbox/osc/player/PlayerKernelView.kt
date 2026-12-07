@@ -16,6 +16,7 @@ import coil3.request.Disposable
 import com.github.avbox.osc.player.host.EngineSurfaceRenderViewFactory
 import com.github.avbox.osc.player.host.EngineTextureRenderViewFactory
 import com.github.avbox.osc.player.host.TextureRenderHost
+import com.github.avbox.osc.player.core.KernelPlayer
 import com.github.avbox.osc.player.core.PlayState
 import com.github.avbox.osc.player.effect.anime4k.Anime4kAutoPolicy
 import com.github.avbox.osc.player.effect.anime4k.Anime4kSettings
@@ -95,8 +96,9 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
     constructor(context: Context, attrs: AttributeSet? = null, defStyleAttr: Int = 0) :
         super(context, attrs, defStyleAttr)
 
-    val exoPlayer: ExoPlayer?
-        get() = kernelPlayer as? ExoPlayer
+    /** 当前内核（中性类型：EXO 与 libmpv 都实现它）。 */
+    val kernel: KernelPlayer?
+        get() = kernelPlayer
 
     fun setExoDiskCacheEnabled(enabled: Boolean) {
         exoDiskCacheEnabled = enabled
@@ -115,11 +117,11 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
     }
 
     private fun applyTrackMemoryKey() {
-        exoPlayer?.setContentKey(trackMemoryKey)
+        kernel?.setContentKey(trackMemoryKey)
     }
 
     private fun applyExoDiskCacheFlag() {
-        exoPlayer?.setUseDiskCache(exoDiskCacheEnabled)
+        kernel?.setUseDiskCache(exoDiskCacheEnabled)
     }
 
     val playState: PlayState
@@ -234,7 +236,7 @@ class PlayerKernelView : BasePlayerView, DrawHandler.Callback {
     }
 
     private fun pushRenderOutputResolution() {
-        val player = exoPlayer ?: return
+        val player = kernelPlayer ?: return
         val render = renderView() ?: return
         val videoWidth = videoSizePx[0]
         val videoHeight = videoSizePx[1]

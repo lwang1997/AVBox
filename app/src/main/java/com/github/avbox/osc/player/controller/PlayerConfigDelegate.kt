@@ -220,8 +220,17 @@ internal class PlayerConfigDelegate(private val host: VideoPlayerController) {
     fun applyPlayer(playerType: Int) {
         host.actions.keepControlsAlive()
         val cfg = host.playerConfig ?: return
-        if (playerType == cfg.optInt("pl", 2)) return
+        val current = cfg.optInt("pl", 2)
+        if (playerType == current) return
+        // 内置内核之间切换（Media3 ↔ libmpv）只是换解码渲染实现，片源没变：
+        // 标记重建后原地重启即可。重新解析地址不但多一次网络往返，还会撞上
+        // 20s 起播超时监控（实测 73s vs 6.5~12s）。
+        val kernelSwitch = PlayerCatalog.isBuiltinKernel(current) || PlayerCatalog.isBuiltinKernel(playerType)
         host.listener?.updatePlayerCfg(suppressAutoSwitch = true) { it.put("pl", playerType) }
+        if (kernelSwitch) {
+            host.videoView?.requireKernelRebuild()
+            AppLog.i("echo-kernel-switch: $current -> $playerType, rebuild in place")
+        }
         host.listener?.replay(false)
     }
 
