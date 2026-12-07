@@ -137,6 +137,11 @@ private fun PictureReaderScreen(vm: PictureViewModel, onClose: () -> Unit) {
 
     BackHandler(onBack = onClose)
 
+    // WebView 模式（插件自带阅读器）：本页让位，自动关闭回到详情页。
+    LaunchedEffect(state.dismiss) {
+        if (state.dismiss) onClose()
+    }
+
     // 章节切换、首屏恢复、阅读模式切换后都把视图定位到目标页。
     LaunchedEffect(state.vertical, state.chapterIndex, state.images) {
         if (state.images.isEmpty()) {
@@ -184,7 +189,57 @@ private fun PictureReaderScreen(vm: PictureViewModel, onClose: () -> Unit) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black),
+            .background(Color.Black)
+            // 章末继续翻 → 自动切下一章：手势起点已在章末、单指向前拖过阈值、
+            // 且拖动确实被阅读器接管（或谁都没接管 = 翻到头了）时，松手进入下一章。
+            // 多指缩放、已放大后的平移、进度条/章节面板的拖动都会被排除。
+            .pointerInput(Unit) {
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    if (state.images.isEmpty() || !state.hasNextChapter) return@awaitEachGesture
+                    val atEnd = if (state.vertical) {
+                        !verticalState.canScrollForward
+                    } else {
+                        pagerState.currentPage >= state.images.lastIndex
+                    }
+                    if (!atEnd) return@awaitEachGesture
+                    val threshold = viewConfiguration.touchSlop * 2f
+                    var dx = 0f
+                    var dy = 0f
+                    var multiTouch = false
+                    var prevScrolling = verticalState.isScrollInProgress || pagerState.isScrollInProgress
+                    var sawNewScroll = false
+                    var sawConsumed = down.isConsumed
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        if (event.changes.size > 1) {
+                            multiTouch = true
+                            break
+                        }
+                        // Main pass 由子节点先处理：同一条事件里读到的滚动/消费状态已包含阅读器的动作。
+                        val scrolling = verticalState.isScrollInProgress || pagerState.isScrollInProgress
+                        if (scrolling && !prevScrolling) sawNewScroll = true
+                        prevScrolling = scrolling
+                        event.changes.forEach { if (it.isConsumed) sawConsumed = true }
+                        val change = event.changes.firstOrNull { it.id == down.id }
+                        if (change == null || !change.pressed) break
+                        dx += change.position.x - change.previousPosition.x
+                        dy += change.position.y - change.previousPosition.y
+                    }
+                    if (multiTouch) return@awaitEachGesture
+                    // 阅读器接管了这次拖动，或谁都没接管（翻到头谁也动不了）才算「继续翻」；
+                    // 被进度条/放大平移等别的控件消费掉的不算。
+                    if (sawConsumed && !sawNewScroll) return@awaitEachGesture
+                    val forward = if (state.vertical) -dy else -dx
+                    if (forward <= threshold) return@awaitEachGesture
+                    val stillAtEnd = if (state.vertical) {
+                        !verticalState.canScrollForward
+                    } else {
+                        pagerState.currentPage >= state.images.lastIndex
+                    }
+                    if (stillAtEnd) vm.nextChapter()
+                }
+            },
     ) {
         if (state.images.isNotEmpty()) {
             if (state.vertical) {

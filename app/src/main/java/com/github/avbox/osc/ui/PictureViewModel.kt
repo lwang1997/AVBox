@@ -2,6 +2,7 @@ package com.github.avbox.osc.ui
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.github.avbox.osc.api.ApiConfig
 import com.github.avbox.osc.data.AppGraph
 import com.github.avbox.osc.data.HistoryWriter
 import com.github.avbox.osc.sourcedata.SourceViewModel
@@ -37,6 +38,8 @@ class PictureViewModel : ViewModel() {
         val loading: Boolean = false,
         val failed: Boolean = false,
         val vertical: Boolean = true,
+        /** WebView 模式（插件自带阅读器）：本页让位自动关闭。 */
+        val dismiss: Boolean = false,
     ) {
         val chapterName: String get() = chapters.getOrNull(chapterIndex)?.name.orEmpty()
         val hasPrevChapter: Boolean get() = chapterIndex > 0
@@ -125,40 +128,75 @@ class PictureViewModel : ViewModel() {
             return
         }
         loadJob = viewModelScope.launch {
-            val images = fetchImages(session, chapter, index)
-            if (_state.value.chapterIndex != index) return@launch
-            if (images == null || images.isEmpty()) {
-                _state.update { it.copy(loading = false, failed = true, images = emptyList(), page = 0) }
-            } else {
-                _state.update {
-                    it.copy(
-                        loading = false,
-                        failed = false,
-                        images = images,
-                        page = restorePage.coerceIn(0, images.lastIndex),
-                    )
+            when (val outcome = fetchImages(session, chapter, index)) {
+                is FetchOutcome.Images -> {
+                    if (_state.value.chapterIndex != index) return@launch
+                    val images = outcome.list
+                    if (images.isEmpty()) {
+                        _state.update { it.copy(loading = false, failed = true, images = emptyList(), page = 0) }
+                    } else {
+                        _state.update {
+                            it.copy(
+                                loading = false,
+                                failed = false,
+                                images = images,
+                                page = restorePage.coerceIn(0, images.lastIndex),
+                            )
+                        }
+                        saveProgress()
+                    }
                 }
-                saveProgress()
+                // WebView 模式：插件自带阅读器接管 UI，本页自动关闭让位。
+                FetchOutcome.WebviewOwned -> {
+                    AppLog.i("echo-pic webview placeholder, reader owns ui")
+                    _state.update { it.copy(loading = false, dismiss = true) }
+                }
+                FetchOutcome.Failed -> {
+                    if (_state.value.chapterIndex != index) return@launch
+                    AppLog.i("echo-pic fetch-fail idx=$index")
+                    _state.update { it.copy(loading = false, failed = true, images = emptyList(), page = 0) }
+                }
             }
         }
     }
 
-    private suspend fun fetchImages(session: PictureSession, chapter: PictureChapter, index: Int): List<String>? {
+    private sealed class FetchOutcome {
+        data class Images(val list: List<String>) : FetchOutcome()
+        object WebviewOwned : FetchOutcome()
+        object Failed : FetchOutcome()
+    }
+
+    private suspend fun fetchImages(session: PictureSession, chapter: PictureChapter, index: Int): FetchOutcome {
         val progressKey = (session.sourceKey ?: "") + (session.vodId ?: "") + (session.flag ?: "") +
             index + chapter.name
         val subtitleKey = session.sourceKey.toString() + "-" + session.vodId + "-" + session.flag +
             "-" + index + "-" + chapter.name + "-subt"
         val caller = SourceViewModel()
+        // 与详情页对齐：spider 自身上限（源配置 timeout，缺省 15s）可能比固定 15s 更长，
+        // 不对齐会先于 spider 放弃，慢源永远显示失败。
+        val spiderTimeoutMs = (ApiConfig.get().getSource(session.sourceKey)?.playTimeoutSeconds() ?: 15) * 1000L
+        val fetchTimeoutMs = maxOf(CHAPTER_FETCH_TIMEOUT_MS, spiderTimeoutMs + 2_000L)
         val result = try {
-            withTimeoutOrNull(CHAPTER_FETCH_TIMEOUT_MS) {
+            withTimeoutOrNull(fetchTimeoutMs) {
                 val pending = async { caller.playResult.flow.first { it != null } }
                 caller.getPlay(session.sourceKey, session.flag, progressKey, chapter.url, subtitleKey)
                 pending.await()
             }
         } finally {
             caller.cancelPlayRequest()
-        } ?: return null
-        return parsePictures(result)
+        } ?: return FetchOutcome.Failed
+        val images = parsePictures(result)
+        if (images != null) return FetchOutcome.Images(images)
+        // 没解析出图片但返回了非 pics:// 地址 → 插件在 WebView 里自带阅读器。
+        val playUrl = result.optString("playUrl", "")
+        val raw = result.opt("url")
+        val candidates = if (raw is JSONArray) {
+            (0 until raw.length()).map { raw.optString(it, "") }
+        } else {
+            listOf(raw?.toString().orEmpty())
+        }
+        val ownsUi = candidates.any { (playUrl + it).isNotBlank() && !(playUrl + it).startsWith("pics://") }
+        return if (ownsUi) FetchOutcome.WebviewOwned else FetchOutcome.Failed
     }
 
     private fun parsePictures(data: JSONObject): List<String>? {

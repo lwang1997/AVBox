@@ -40,11 +40,9 @@ import com.github.avbox.osc.sourcedata.Thunder
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -60,10 +58,7 @@ import kotlinx.coroutines.isActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import com.github.avbox.osc.ui.components.toVodInfo
-
-private const val PICTURE_FETCH_TIMEOUT_MS = 10_000L
 
 private const val DETAIL_URI_HOST = "detail"
 
@@ -106,7 +101,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     private val _pictureOpen = MutableSharedFlow<PictureSession>(extraBufferCapacity = 1)
     val pictureOpen: SharedFlow<PictureSession> = _pictureOpen.asSharedFlow()
 
-    private var pictureRequestToken = 0
+    /** 阅读器已打开（或正在打开）：防止连点重复起页，从阅读器返回时清零。 */
+    private var pictureOpenPending = false
     private val _collected = MutableStateFlow(false)
     override val collected = _collected.asStateFlow()
     private val _follow = MutableStateFlow<VodFollow?>(null)
@@ -635,55 +631,34 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     }
 
     /**
-     * 图片类内容不走视频播放器：
-     * - pics:// 简单模式：解析 playerContent 后打开内置图片阅读页；
-     * - WebView 模式：插件已在 detailContent 阶段弹出自己的阅读器，这里只消费掉播放请求，避免先黑屏起播放器。
+     * 图片类内容不走视频播放器：**立即**打开内置阅读页（空图片 → loading 动画），
+     * 首章图片由阅读器自己拉取（PictureViewModel.reload，key 格式与原详情页一致）。
+     * 慢源解析不再卡在详情页干等 —— 点播放立刻进阅读器看加载动画；
+     * 解析失败在阅读器内显示重试，WebView 模式（插件自带阅读器）则自动关闭让位。
      */
     private fun openPictureContent() {
         val info = vodInfo ?: return
-        val series = info.seriesMap?.get(info.playFlag)?.getOrNull(info.playIndex) ?: return
-        val seriesUrl = series.url ?: return
-        val token = ++pictureRequestToken
-        val progressKey = (info.sourceKey ?: "") + info.id + info.playFlag + info.playIndex + (series.name ?: "")
-        val subtitleKey = info.sourceKey.toString() + "-" + info.id + "-" + info.playFlag + "-" + info.playIndex + "-" + (series.name ?: "") + "-subt"
-        viewModelScope.launch {
-            val caller = SourceViewModel()
-            val result = try {
-                withTimeoutOrNull(PICTURE_FETCH_TIMEOUT_MS) {
-                    val pending = async { caller.playResult.flow.first { it != null } }
-                    caller.getPlay(info.sourceKey, info.playFlag, progressKey, seriesUrl, subtitleKey)
-                    pending.await()
-                }
-            } finally {
-                caller.cancelPlayRequest()
-            }
-            if (token != pictureRequestToken) return@launch
-            val data = result ?: return@launch
-            // 漫画不走视频播放器，没有 PlaybackStarted 事件可借 —— 阅读器真正打开时补写历史，
-            // 与视频「开始播放即记历史」对齐（拉取失败不记）。
-            insertVod()
-            val raw = data.opt("url")
-            val resolved = if (raw is org.json.JSONArray) raw.optString(0, "") else raw?.toString().orEmpty()
-            val full = data.optString("playUrl", "") + resolved
-            if (full.startsWith("pics://")) {
-                val images = full.removePrefix("pics://").split("&&").map { it.trim() }.filter { it.isNotEmpty() }
-                val chapters = info.seriesMap?.get(info.playFlag).orEmpty()
-                    .map { PictureChapter(it.name.orEmpty(), it.url.orEmpty()) }
-                _pictureOpen.tryEmit(
-                    PictureSession(
-                        sourceKey = info.sourceKey,
-                        vodId = info.id,
-                        title = info.name.orEmpty(),
-                        flag = info.playFlag,
-                        chapters = chapters,
-                        chapterIndex = info.playIndex,
-                        images = images,
-                    ),
-                )
-            } else {
-                AppLog.i("echo-pic webview placeholder, reader owns ui")
-            }
-        }
+        val chapters = info.seriesMap?.get(info.playFlag).orEmpty()
+        if (chapters.isEmpty()) return
+        if (pictureOpenPending) return
+        pictureOpenPending = true
+        // 漫画不走视频播放器，没有 PlaybackStarted 事件可借 —— 阅读器打开即记历史。
+        insertVod()
+        AppLog.i(
+            "echo-pic history write key=" + (info.sourceKey ?: sourceKey) + "|" + info.id +
+                " idx=" + info.playIndex + " incognito=" + HistoryHelper.isIncognito(),
+        )
+        _pictureOpen.tryEmit(
+            PictureSession(
+                sourceKey = info.sourceKey,
+                vodId = info.id,
+                title = info.name.orEmpty(),
+                flag = info.playFlag,
+                chapters = chapters.map { PictureChapter(it.name.orEmpty(), it.url.orEmpty()) },
+                chapterIndex = info.playIndex,
+                images = emptyList(),
+            ),
+        )
     }
 
     private fun enterFullscreen() {
@@ -1347,6 +1322,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
      * 这里读回来提交，否则详情页停留旧章节，下次播放会把旧章节写回历史。
      */
     fun syncPictureChapterAfterReturn() {
+        // 从阅读器返回：解除「阅读器打开中」标记，允许下次点播放重新起页。
+        pictureOpenPending = false
         val info = vodInfo ?: return
         if (!isPictureVod()) return
         val recordKey = info.sourceKey ?: sourceKey
