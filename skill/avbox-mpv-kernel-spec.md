@@ -64,6 +64,10 @@ libmpv 作为**第二内核**接在既有 `KernelPlayer` 契约下：宿主（`B
 | `screenshot-sw` | `yes` | |
 | `audio-pitch-correction` | `yes` | 倍速不变调 |
 | `video-sync` / `interpolation` / `deband` | `audio / no / no` | 与 EXO 直出对齐 |
+| `tone-mapping` / `hdr-compute-peak` | `bt.2390` / `yes` | HDR→SDR 用标准曲线，避免随 gpu 能力漂移发灰 |
+| `hr-seek` | `yes` | 与 EXO 的精确 seek 对齐；`default` 会在长 GOP 片源上退化成关键帧 |
+| `rtsp-transport` | `tcp` | ffmpeg 默认 UDP，移动网络丢包即断流 |
+| `http-proxy` | `http://127.0.0.1:<mixed-port>` | **init-only**：内嵌 mihomo 运行时由 `ProxyController.state` 读取，`AvboxMpvView.httpProxy` 必须在 `start()` 前写好 |
 | `tls-verify` / `tls-ca-file` | `yes` / `files/mpv/system-cacerts.pem` | **不设就全线 TLS 失败** |
 
 **不在 init 定死的**：`cache-on-disk`（随「边下边存」运行期切，目录 `cache/mpv-cache` 与 EXO `SimpleCache` 隔离）。
@@ -78,7 +82,7 @@ libmpv 作为**第二内核**接在既有 `KernelPlayer` 契约下：宿主（`B
 | --- | --- |
 | 播放控制 | `pause` / `speed` / `volume` / `loop-file` / `start`（起播位置） |
 | 轨道 | `aid` / `vid` / `sid` / `secondary-sid` |
-| 字幕 | `sub-delay` / `sub-visibility` / `sub-ass-override` |
+| 字幕 | `sub-delay` / `sub-visibility` / `sub-ass-override` / `sub-color` / `sub-border-color` / `sub-font-size` / `sub-margin-y` |
 | 画面 | `video-aspect-override` / `panscan` / `video-rotate` / `video-zoom` / `brightness` / `contrast` / `saturation` / `gamma` / `hue` |
 | 画质 | `glsl-shaders`（Anime4K）、`deband` |
 | 网络 | `http-header-fields`（header 注入）、`demuxer-cache-dir` + `cache-on-disk` |
@@ -163,7 +167,11 @@ BufferStateLayer (SurfaceView[...DetailActivity](BLAST))
 - `formatKey` 直接存 `TrackMemory` 的指纹（语言+标题+编码），供轨道记忆复用。
 - `restoreTracks()`：**不能在起播前调**（此刻 `track-list` 还不存在）→ 置 `restoreTracksPending`，延迟到 `FILE_LOADED`；尊重 `TrackMemory.SUBTITLE_OFF`（不选任何 sid）。
 - 外部字幕：`sub-add <path> [select|auto]`；**`sub-delay` 单位是秒**（UI 侧毫秒要 /1000）。
-- 内嵌字幕走 libass，**不走 Media3 的 `Cue` 渲染**：`cueRenderSupported = false`，播放页的字幕渲染分支据此分叉（`PlayContainerSubtitles` 已全部改为中性判据）。
+- 内嵌字幕走 libass，**不走 Media3 的 `Cue` 渲染**：`cueRenderSupported = false`（`MpvKernelPlayer` 显式 override），播放页的字幕渲染分支据此分叉。
+- **只看 `cueRenderSupported` 会误伤字幕面板**：`hasExoInternalSubtitle()` 的语义是「片源有没有内嵌字幕」，必须以 `getTrackInfo().subtitle` 非空判定，与谁渲染无关；否则 libmpv 下「内嵌字幕」按钮整块消失。同理「切轨」（`setTrack` / `setInternalSubtitleDelay`）对任何内核都成立，**必须放在 `cueRenderSupported` 判断之外**，只有 cue 视图操作（`ExoSubtitleView` 显隐、`setOnCuesListener`、`applyExoSubtitleSettings`）才进条件分支。
+- **字幕样式由内核自己吃**：KV 里的 `subtitle_text_style`（白/粉）、`subtitle_text_size`、`subtitle_exo_scale`、`subtitle_exo_position` 只有 EXO 的视图层在读，libmpv 必须由 `MpvKernelPlayer.refreshSubtitleStyle()` → `sub-color` / `sub-border-color` / `sub-font-size` / `sub-margin-y` 自己下发。字号换算：`sub-font-size` / `sub-margin-y` 都是**相对 1080p 视口**的像素，libass 会按窗口自己缩放，**不要再乘画面长边**（横屏长边 2340 时乘 2.17 会算出 270 的荒唐字号，实测踩过）。取值 `size = SUBTITLE_TEXT_SIZE × EXO_SCALE`（没设过时按 1080×0.0533≈57），`margin-y = 1080 × (0.08 + position/100) × 0.3`。
+- **不要动 `sub-ass-override`**：保持默认（尊重 ASS 字幕组的原始排版），SRT/纯文本照样吃 `sub-color` 等属性，正好是「我想改样式」和「别破坏动漫字幕」的平衡点。
+- 双字幕能力已备（`secondary-sub-visibility=yes` + `secondary-sid` 属性可写），但**没有 UI 入口**：面板里没有「第二字幕轨」选择器，所以在接 UI 之前这条配置是空转的。
 
 ## 9. 画面增强（Anime4K）与时序
 
@@ -291,3 +299,38 @@ listener.replay(false) → replayCurrentAddress() → goPlayUrl(同一地址)
 | mpv → Media3 | `echo-kernel-switch: 9 -> 2`，`releaseKernel` → 新建 ExoPlayer + SurfaceView，从切换点续播（01:33），弹幕正常重挂 |
 | Media3 → mpv | `echo-kernel-switch: 2 -> 9` → `mpv-first-frame`，位置 103 s 续播，OSD 显示 `1920 X 1080 · 1080P` |
 | 换源可播性 | 同一 HLS 源在 mpv 上曾首拉 >20 s（`switchLinePlay timeout state: PREPARING`），而 EXO 秒开；属 CDN 冷启/TLS 链问题，非切换逻辑，二次起播即正常 |
+
+## 15. 能力缺口与做不到的事（对照 EXO 盘点，2026-12-08）
+
+改内核相关代码前先看这张表，避免重复踩「以为能做、其实架构不允许」的坑。
+
+### 15.1 已补齐（本轮）
+
+| 能力 | 做法 |
+| --- | --- |
+| `cueRenderSupported = false` | 之前只在文档里写了，代码漏了 override，导致 mpv 下仍叠空 `ExoSubtitleView`、样式刷到空视图 |
+| 字幕面板入口 | `hasExoInternalSubtitle` 改用「轨道非空」判据；切轨移出 cue 分支 |
+| 字幕样式 | `refreshSubtitleStyle()` → `sub-color` / `sub-border-color` / `sub-font-size` / `sub-margin-y`，字号与 EXO 同一换算 |
+| HDR | `tone-mapping=bt.2390` + `hdr-compute-peak=yes` |
+| seek 精度 | `hr-seek=yes`，与 EXO 的精确 seek 对齐 |
+| RTSP | `rtsp-transport=tcp`（未回落 EXO，mpv 的 ffmpeg demuxer 能直接播） |
+| 代理 | `http-proxy` 由 `ProxyController.state as? Running` 的混合端口注入，`AvboxMpvView.httpProxy` 必须在 `start()` 前写好（init-only） |
+
+### 15.2 有缺口、可补但需要额外条件
+
+| 缺口 | 原因 / 补法 |
+| --- | --- |
+| 双语字幕 | `secondary-sub-visibility=yes` 与 `secondary-sid` 都已可用，**缺面板入口**（要加 Compose 条目 + 三处 `res` 字符串 + KV 记忆） |
+| 音频延迟 | 只有 `sub-delay`；`audio-delay` 可一条属性搞定，但**没有 UI 入口**，加了也是死代码 |
+| 缓存不互通 | mpv 用 `cache/mpv-cache`，EXO 用 `SimpleCache`，目录必须隔离（否则互相覆盖索引），代价是「已缓存」标记只在各自内核内有效 |
+| 实测帧率 | `measuredFrameRate()` 有估算值；`sampleFrameRate()` / `setFrameRateTracking()` 未实现（EXO 靠 `onFrameMetadata`），信息面板数值精度略低 |
+| 画质滤镜 | `deband` 固定 `no`（性能考虑）；`sharpen` / `hdr-compute-peak` 档位未开面板 |
+
+### 15.3 架构上做不到
+
+| 做不到 | 原因 |
+| --- | --- |
+| 多实例 / 并行预加载 | `is.xyz.mpv.MPVLib` 是 `object`，`libplayer.so` 内部持全局 context，官方 JNI 壳只支持单 context；所以 `supportsParallelPreload=false`，换集比 EXO 慢一截。要恢复得自己改 JNI 壳 |
+| 蓝光 ISO / BDMV / m2ts | 官方构建未开 libbluray，由 `requiresExoKernel()` 静默回落 EXO |
+| Widevine / PlayReady DRM | Android 上没有 CDM 通道，遇 DRM 源只能回落 EXO |
+| 网页嗅探（`parse=1`）/ `playUrl` 二级 | 需要跑 JS，属 app 层解析，解析完才交给内核，和内核无关（不受影响） |
