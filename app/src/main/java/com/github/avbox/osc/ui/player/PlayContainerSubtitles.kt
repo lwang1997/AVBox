@@ -183,6 +183,8 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
             host.playerController.getSubtitleView().setTextColor(host.context.resources.getColorStateList(R.color.color_FFB6C1))
         }
         applyExoSubtitleStyle()
+        // 自渲染内核（libmpv）不读我们的 SubtitleView，颜色得由它自己从 KV 重新取
+        host.kernelView?.mediaPlayer?.refreshSubtitleStyle()
     }
 
     fun selectMyInternalSubtitle() {
@@ -216,14 +218,15 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
                     for (subtitle in bean) {
                         subtitle.selected = TrackSelectorDelegate.isSameTrack(subtitle, value)
                     }
+                    // 切轨对任何内核都成立，先做——不能因为内核不渲染 cue 就让选择失效
+                    mediaPlayer?.setTrack(value)
+                    mediaPlayer?.setInternalSubtitleDelay(SubtitleHelper.timeDelay)
                     if (mediaPlayer != null && mediaPlayer.cueRenderSupported) {
                         host.playerController.getSubtitleView().setVisibility(View.GONE)
                         host.playerController.getSubtitleView().destroy()
                         host.playerController.getSubtitleView().clearSubtitleCache()
                         host.playerController.getSubtitleView().isInternal = false
                         exoInternalSubtitle = true
-                        mediaPlayer.setTrack(value)
-                        mediaPlayer.setInternalSubtitleDelay(SubtitleHelper.timeDelay)
                         host.playerController.getExoSubtitleView().setVisibility(View.VISIBLE)
                         applyExoSubtitleSettings()
                     }
@@ -235,7 +238,9 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
     }
 
     private fun hasExoInternalSubtitle(mediaPlayer: KernelPlayer?): Boolean {
-        if (mediaPlayer == null || !mediaPlayer.cueRenderSupported) return false
+        // 「片源有没有内嵌字幕」与「谁渲染」无关：libmpv 用 libass 自画，同样要给出入口，
+        // 否则 mpv 内核下面板里「内嵌字幕」按钮会整块消失，用户换不了字幕轨。
+        if (mediaPlayer == null) return false
         val trackInfo = mediaPlayer.getTrackInfo()
         return !trackInfo.subtitle.isEmpty()
     }
@@ -335,16 +340,26 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
             if (mediaPlayer != null) {
                 mediaPlayer.setContentKey(memoryKey)
                 trackInfo = mediaPlayer.getTrackInfo()
-                // libmpv 自己用 libass 画字幕，不走这层 cue 视图
-                if (mediaPlayer.cueRenderSupported && trackInfo != null && !trackInfo.subtitle.isEmpty()) {
+                if (trackInfo != null && !trackInfo.subtitle.isEmpty()) {
+                    // 「有内嵌字幕」是片源属性，两个内核都要记，面板入口据此显示
                     host.playerController.getSubtitleView().hasInternal = true
-                    exoInternalSubtitle = true
-                    host.playerController.getExoSubtitleView().setVisibility(View.VISIBLE)
-                    mediaPlayer.setInternalSubtitleDelay(SubtitleHelper.timeDelay)
-                    mediaPlayer.setOnCuesListener { cues -> onExoCues(cues) }
-                    applyExoSubtitleSettings()
+                    if (mediaPlayer.cueRenderSupported) {
+                        // 自渲染 cue 的内核（EXO）由播放页叠一层字幕视图
+                        exoInternalSubtitle = true
+                        host.playerController.getExoSubtitleView().setVisibility(View.VISIBLE)
+                        mediaPlayer.setInternalSubtitleDelay(SubtitleHelper.timeDelay)
+                        mediaPlayer.setOnCuesListener { cues -> onExoCues(cues) }
+                        applyExoSubtitleSettings()
+                    }
                 }
                 mediaPlayer.restoreTracks()
+                // libmpv 自己用 libass 画字幕：样式与延迟由内核实例下发，播放页不再插一层视图
+                mediaPlayer.refreshSubtitleStyle()
+                if (!mediaPlayer.cueRenderSupported) {
+                    // 轨道记忆恢复完再看要不要补一条默认字幕（cue 内核走下面的 showInternalSubtitle）
+                    mediaPlayer.ensureSubtitleTrackSelected()
+                    mediaPlayer.setInternalSubtitleDelay(SubtitleHelper.timeDelay)
+                }
             }
             val cached = cachedPaths.await()
             if (seq != subtitleInitSeq) return@launch
@@ -409,11 +424,15 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
     }
 
     private fun showInternalSubtitle(mediaPlayer: KernelPlayer?) {
+        // 延迟对两个内核都有效（EXO 的 Cue 时间戳偏移 / mpv 的 sub-delay）
+        mediaPlayer?.setInternalSubtitleDelay(SubtitleHelper.timeDelay)
         if (mediaPlayer != null && mediaPlayer.cueRenderSupported) {
-            mediaPlayer.setInternalSubtitleDelay(SubtitleHelper.timeDelay)
             exoInternalSubtitle = true
             host.playerController.getExoSubtitleView().setVisibility(View.VISIBLE)
             applyExoSubtitleSettings()
+        } else {
+            // 自渲染内核：样式直接下发，不需要 cue 视图
+            mediaPlayer?.refreshSubtitleStyle()
         }
     }
 
@@ -519,5 +538,7 @@ internal class PlayContainerSubtitles(private val host: PlayContainer) {
         if (host.playerController == null || host.playerController.getSubtitleView() == null) return
         val size = SubtitleHelper.getTextSize(host.attachedActivity)
         host.playerController.getSubtitleView().setTextSize(if (host.playerController.getUiState().previewMode) size * 0.6f else size.toFloat())
+        // 面板改字号时，自渲染内核同样要靠这里把新值落到 libass
+        host.kernelView?.mediaPlayer?.refreshSubtitleStyle()
     }
 }

@@ -68,8 +68,12 @@ object MpvKernel {
     /**
      * 该片源是否必须走 EXO。
      *
-     * 判据只看 URL 后缀与协议：ISO/蓝光目录、RTSP（mpv 可播但 EXO 侧有专门重试链）、
+     * 判据只看 URL 后缀与协议：ISO/蓝光目录（官方构建未开 libbluray）、
      * 以及 Data URI（EXO 侧 zip 内嵌 dash 场景）。
+     *
+     * RTSP 不在这里拦：mpv 通过 ffmpeg 的 rtsp demuxer 可直接播，[MpvOptions] 里已把它
+     * 固定成 TCP 传输（UDP 在移动网络下丢包就断）。早期注释写过「RTSP 回落 EXO」，
+     * 但代码从未实现，已删除以免误导。
      */
     fun requiresExoKernel(url: String?): Boolean {
         val value = url?.trim().orEmpty()

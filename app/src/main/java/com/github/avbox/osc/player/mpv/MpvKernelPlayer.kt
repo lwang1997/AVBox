@@ -223,6 +223,8 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
             val diskDir = File(appContext.cacheDir, "mpv-cache")
             if (diskCacheEnabled) runCatching { diskDir.mkdirs() }
             MpvOptions.cacheDirPath = diskDir.absolutePath
+            // http-proxy 是 init-only：必须在 start（内部 MPVLib.init）之前写进视图
+            target.httpProxy = currentHttpProxy()
             runCatching {
                 target.start(configDir, cacheDir, isSoftDecode(), MpvCaBundle.ensure(appContext))
             }.onFailure {
@@ -233,6 +235,8 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
             }
         }
         applyRuntimeOptions()
+        // 起播前先按 KV 下发一次字幕样式：ASS/SRT 的首帧字幕不用等 FILE_LOADED 才正确
+        applySubtitleStyle(target)
         if (loadRequested) loadPending()
     }
 
@@ -357,8 +361,17 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         applyVolume(target)
         target.setProperty("loop-file", if (looping) "inf" else "no")
         if (liveMode) target.setPropertyFlag("cache-pause", false)
+        // init 之后代理仍可能变化（用户现开/现关）：支持运行期改的版本会立即生效，
+        // 不支持时静默失败，至少首次 attach 那次已经写对了。
+        target.setProperty("http-proxy", currentHttpProxy().orEmpty())
         MpvAnime4k.clear(target)
     }
+
+    /** 内嵌 mihomo 的本地混合端口 → mpv 要的代理 URL；未运行时返回 null（走直连）。 */
+    private fun currentHttpProxy(): String? = runCatching {
+        val running = com.github.avbox.osc.proxy.ProxyController.state.value as? com.github.avbox.osc.proxy.ProxyState.Running
+        running?.port?.takeIf { it > 0 }?.let { "http://127.0.0.1:$it" }
+    }.getOrNull()
 
     private fun isSoftDecode(): Boolean =
         runCatching { KV.get(KVKeys.EXO_DECODE, "硬解码") == "软解码" }.getOrDefault(false) // i18n: keep
@@ -667,6 +680,50 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     override fun setInternalSubtitleDelay(milliseconds: Int) {
         subtitleDelayMs = milliseconds
         view?.setPropertyDouble("sub-delay", milliseconds / 1000.0)
+    }
+
+    /**
+     * 本内核用 libass 自己画字幕，不产出 Media3 的 [androidx.media3.common.text.Cue]。
+     *
+     * 播放页据此不再叠一层 ExoSubtitleView、也不再挂 cue 监听（挂了也永远收不到回调，
+     * 只会把样式刷到一个空视图上，表现为「改字幕颜色/字号没反应」）。
+     */
+    override val cueRenderSupported: Boolean get() = false
+
+    /**
+     * 把 KV 里的字幕样式落到 libass 参数上。
+     *
+     * 基准与 EXO 侧保持同一套：字号 = 长边 × 5.33% × 缩放百分比，
+     * 底部留白 = 长边 × (8% + 位置百分比) × 0.3。这样两个内核切来切去字幕大小观感一致。
+     *
+     * 只写 `sub-color` 等通用属性，**不动 `sub-ass-override`**：ASS 字幕保留字幕组原始排版，
+     * SRT/纯文本字幕照样吃这些属性，正好是用户想要的效果。
+     */
+    override fun refreshSubtitleStyle() {
+        val target = view ?: return
+        applySubtitleStyle(target)
+    }
+
+    private fun applySubtitleStyle(target: AvboxMpvView) {
+        val style = runCatching { KV.get(KVKeys.SUBTITLE_TEXT_STYLE, 0) }.getOrDefault(0)
+        target.setProperty("sub-color", if (style == 1) SUBTITLE_COLOR_PINK else SUBTITLE_COLOR_WHITE)
+        target.setProperty("sub-border-color", SUBTITLE_COLOR_BORDER)
+        target.setProperty("sub-back-color", SUBTITLE_COLOR_TRANSPARENT)
+
+        // libass 的 `sub-font-size` / `sub-margin-y` 都是**相对 1080p 视口**的像素，libass 会按窗口自己缩放，
+        // 所以这里不能再乘画面长边：否则横屏（长边 2340）字号会被放大到 2.17 倍（实测 270）。
+        // 基准优先用用户已调好的 SUBTITLE_TEXT_SIZE（面板在非 cue 内核下写的就是这个 px 值），
+        // 没设过才按视口高 5.33% 估一个（≈57，与 EXO 的 fractionalTextSize 0.0533 对齐）。
+        val configuredPx = runCatching { KV.get(KVKeys.SUBTITLE_TEXT_SIZE, 0) }.getOrDefault(0)
+        val basePx = if (configuredPx > 0) configuredPx.toFloat() else SUBTITLE_REFERENCE_HEIGHT * 0.0533f
+        val scale = runCatching { KV.get(KVKeys.SUBTITLE_EXO_SCALE, 100) }.getOrDefault(100)
+        val fontSize = (basePx * (scale.coerceIn(50, 200) / 100f)).toInt()
+        target.setPropertyInt("sub-font-size", fontSize.coerceIn(20, 140))
+
+        val position = runCatching { KV.get(KVKeys.SUBTITLE_EXO_POSITION, 0.0f) }.getOrDefault(0.0f)
+        val margin = (SUBTITLE_REFERENCE_HEIGHT * (0.08f + position / 100f) * 0.30f).toInt()
+        target.setPropertyInt("sub-margin-y", margin.coerceIn(0, 400))
+        AppLog.i("echo-mpv-sub-style color=${if (style == 1) "pink" else "white"} size=$fontSize margin=${margin.coerceIn(0, 400)} base=$basePx")
     }
 
     private fun applyByFingerprint(type: Int, fingerprint: String): Boolean {
@@ -997,10 +1054,11 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         trackParsedAt = 0L
         stateMachine.onPrepared()
         playerEventListener?.onPrepared()
-        AppLog.i("echo-kernel:mpv-file-loaded")
-        // 画面预设不依赖尺寸，此刻即可应用；Anime4K 依赖真实像素尺寸，等 onVideoSize 再挂
+        AppLog.i("echo-kernel:mpv-file-loaded")        // 画面预设不依赖尺寸，此刻即可应用；Anime4K 依赖真实像素尺寸，等 onVideoSize 再挂
         view?.let { applyPictureProfile(it) }
         notifyCodecObserver()
+        val tracks = getTrackInfo()
+        AppLog.i("echo-mpv-tracks audio=${tracks.audio.size} video=${tracks.video.size} sub=${tracks.subtitle.size} selSub=${tracks.subtitle.count { it.selected }}")
         if (restoreTracksPending || contentKey.isNotBlank()) restoreTracks()
         if (pendingHeaders != null) applyHeaders(pendingHeaders)
         if (subtitleDelayMs != 0) view?.setPropertyDouble("sub-delay", subtitleDelayMs / 1000.0)
@@ -1022,6 +1080,8 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         val auto = com.github.avbox.osc.player.effect.anime4k.Anime4kSettings.autoEnabled()
         MpvAnime4k.apply(target, manual || auto, videoWidth, videoHeight)
         applyPictureProfile(target)
+        // 字号按画面长边折算，必须等视图测完尺寸；和画面预设同一时机下发最省一次往返
+        applySubtitleStyle(target)
     }
 
     /**
@@ -1209,5 +1269,14 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
 
         /** mpv 日志级别（与 mpv_client_api 的 MPV_LOG_LEVEL_* 对齐）。 */
         private const val MPV_LOG_LEVEL_WARN = 30
+
+        /** 字幕配色，取值与播放设置里的「字幕样式」一一对应（白 / 粉）。 */
+        private const val SUBTITLE_COLOR_WHITE = "#FFFFFF"
+        private const val SUBTITLE_COLOR_PINK = "#FFB6C1"
+        private const val SUBTITLE_COLOR_BORDER = "#000000"
+        private const val SUBTITLE_COLOR_TRANSPARENT = "#00000000"
+
+        /** libass 字幕尺寸/边距的参考视口高度：mpv 的 sub-* 属性都按这个基准缩放。 */
+        private const val SUBTITLE_REFERENCE_HEIGHT = 1080
     }
 }

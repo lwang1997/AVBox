@@ -30,7 +30,7 @@ internal object MpvOptions {
     /** 缓存目录（`cache-on-disk` 用）；与 EXO 的 SimpleCache 目录**不可共用**。 */
     var cacheDirPath: String = ""
 
-    fun applyInit(softDecode: Boolean, tlsCaFile: String?, live: Boolean) {
+    fun applyInit(softDecode: Boolean, tlsCaFile: String?, live: Boolean, httpProxy: String? = null) {
         set("config", "no")
         set("vo", VO)
         set("gpu-context", GPU_CONTEXT)
@@ -42,11 +42,16 @@ internal object MpvOptions {
         set("keep-open", "yes")
         set("audio-client-name", "AVBox")
         // 不要再设全局 user-agent：站点 header 里通常已带 UA，和全局 UA 叠加会重复发头 → 服务器 400/403。
+        // 内嵌 mihomo 走本地混合端口：EXO 侧由 OkHttp 的 ProxySelector 接管，mpv 必须自己声明，
+        // 否则「开了代理但 mpv 直连失败」的源在 mpv 内核下必现 403/超时。
+        if (!httpProxy.isNullOrBlank()) set("http-proxy", httpProxy)
         set("cache", "yes")
         set("demuxer-max-bytes", if (live) "48MiB" else "150MiB")
         set("demuxer-max-back-bytes", if (live) "16MiB" else "50MiB")
         set("demuxer-readahead-secs", if (live) "3" else "20")
         set("network-timeout", "15")
+        // RTSP 摄像/直播源：ffmpeg 默认走 UDP，移动网络丢包即断流，钉成 TCP
+        set("rtsp-transport", "tcp")
         set("sub-auto", "no")
         set("sub-visibility", "yes")
         set("sub-bold", "no")
@@ -69,6 +74,12 @@ internal object MpvOptions {
         set("video-sync", "audio")
         set("interpolation", "no")
         set("deband", "no")
+        // HDR：gpu vo 需要自己把 PQ/HLG 映射到 SDR 屏幕。默认的 auto 会随 gpu 能力漂移，
+        // 显式钉成 bt.2390（业界标准曲线）+ 峰值检算，观感与 mediacodec 直通更接近，避免发灰。
+        set("tone-mapping", "bt.2390")
+        set("hdr-compute-peak", "yes")
+        // seek 精度与 EXO 对齐：EXO 默认精确 seek，mpv 的 default 会在长 GOP 片源上退化成关键帧。
+        set("hr-seek", "yes")
         // libmpv 自带 CA 包不认国内 CDN 的证书链（curl:error TLS certificate verification failed），
         // 必须喂给它一份系统 CA 合并包，否则所有 https 源直接 end-file。
         if (!tlsCaFile.isNullOrBlank()) {

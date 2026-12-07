@@ -111,6 +111,15 @@ abstract class KernelPlayer : KernelPlayerBase(), KernelErrorSource, PictureEffe
     /** 字幕延迟微调（毫秒）。 */
     open fun setInternalSubtitleDelay(milliseconds: Int) {}
 
+    /**
+     * 重新下发字幕样式（颜色 / 字号 / 位置）。
+     *
+     * 由内核自己画字幕的实现需要它：样式存在 KV 里，播放页改完只会刷新自己的
+     * cue 视图，自渲染内核必须在这里重新读 KV 并落到自己的渲染参数上，
+     * 否则 libmpv 内核下改字号/颜色完全不生效。EXO 侧由播放页直接操作 SubtitleView，留空即可。
+     */
+    open fun refreshSubtitleStyle() {}
+
     /** 切换轨道（音频/视频/字幕统一入口）。 */
     open fun selectTrack(track: TrackInfoBean?) {
         setTrack(track)

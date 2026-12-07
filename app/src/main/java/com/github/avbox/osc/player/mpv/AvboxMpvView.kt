@@ -28,6 +28,14 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
 
     private var tlsCaFile: String? = null
 
+    /**
+     * 本次起播要用的 HTTP 代理（`http://127.0.0.1:<mixed-port>`），为空表示直连。
+     *
+     * 由 [MpvKernelPlayer] 在 attach 前写入：`http-proxy` 属于 init-only 选项，
+     * 必须在 `MPVLib.init` 之前设好，运行期再改对已建好的网络栈无效。
+     */
+    var httpProxy: String? = null
+
     var isInitialized = false
         private set
 
@@ -107,7 +115,7 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
     }
 
     override fun initOptions() {
-        MpvOptions.applyInit(softDecode, tlsCaFile, isLive())
+        MpvOptions.applyInit(softDecode, tlsCaFile, isLive(), httpProxy)
     }
 
     override fun postInitOptions() {
