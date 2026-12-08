@@ -279,8 +279,8 @@ open class BasePlayerView @JvmOverloads constructor(
             0,
             LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, Gravity.CENTER),
         )
-        render.getView().addOnLayoutChangeListener { _, l, t, r, b, _, _, _, _ ->
-            notifyVideoRect(l, t, r - l, b - t)
+        render.getView().addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            notifyVideoRect()
         }
         render.getView().post { notifyVideoRect() }
     }
@@ -472,6 +472,9 @@ open class BasePlayerView @JvmOverloads constructor(
                 render.setScaleType(currentScaleType)
                 render.setVideoSize(width, height)
             }
+            // 视频尺寸到了内容矩形才会变（mpv 视图不随视频尺寸重排），补一次上报；
+            // EXO 视图随后的 layout 回调会再报一次相同值，被 lastVideoRect 去重。
+            notifyVideoRect()
         }
     }
 
@@ -612,6 +615,8 @@ open class BasePlayerView @JvmOverloads constructor(
     open fun setScreenScaleType(screenScaleType: Int) {
         currentScaleType = screenScaleType
         activeRenderView?.setScaleType(screenScaleType)
+        // 缩放模式改变会改内容矩形（mpv 视图不重排），补一次上报
+        notifyVideoRect()
     }
 
     open val videoSize: IntArray
@@ -715,7 +720,14 @@ open class BasePlayerView @JvmOverloads constructor(
 
     private fun notifyVideoRect() {
         val view = activeRenderView?.getView() ?: return
-        notifyVideoRect(view.left, view.top, view.width, view.height)
+        // 优先取渲染视图申报的视频内容矩形（mpv 视图铺满容器，需按视频尺寸换算；
+        // EXO 系视图自测量，contentRect 为 null 时退回视图矩形本身）。
+        val content = activeRenderView?.contentRect()
+        if (content != null) {
+            notifyVideoRect(view.left + content.left, view.top + content.top, content.width(), content.height())
+        } else {
+            notifyVideoRect(view.left, view.top, view.width, view.height)
+        }
     }
 
     private fun notifyVideoRect(left: Int, top: Int, width: Int, height: Int) {

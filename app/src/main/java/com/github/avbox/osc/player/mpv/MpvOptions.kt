@@ -50,6 +50,10 @@ internal object MpvOptions {
         set("demuxer-max-back-bytes", if (live) "16MiB" else "50MiB")
         set("demuxer-readahead-secs", if (live) "3" else "20")
         set("network-timeout", "15")
+        // HLS 变体选择：ffmpeg 默认从低码率爬起，低清变体拉流卡住时会黑屏干等切换
+        // （实测 960 变体续播点卡 15s）。点播起播直接选最高码率变体，直接进目标清晰度；
+        // 直播保持默认（低起点爬档对弱网更稳）。
+        if (!live) set("hls-bitrate", "max")
         // RTSP 摄像/直播源：ffmpeg 默认走 UDP，移动网络丢包即断流，钉成 TCP
         set("rtsp-transport", "tcp")
         set("sub-auto", "no")

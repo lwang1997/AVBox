@@ -56,6 +56,32 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
             runCatching { MPVLib.setPropertyString("vo", MpvOptions.VO) }
         }
         syncSurfaceSize("start")
+        // attach 那一刻视图还没上屏/没测量（width=0）时 sync 会静默跳过，
+        // 而 surface 回调在小窗/内核重建时序下可能不带尺寸 → mpv 拿 0x0 视口渲染 = 有声无画。
+        // 等首次真实布局再补一次，保证新核心一定收到窗口尺寸。
+        if (width <= 0 || height <= 0) resyncOnLayout("start")
+    }
+
+    /** 等视图测出真实尺寸后补一次 [syncSurfaceSize]；没测好就等下一次布局。 */
+    private fun resyncOnLayout(stage: String) {
+        val listener = object : android.view.View.OnLayoutChangeListener {
+            override fun onLayoutChange(
+                v: android.view.View,
+                l: Int,
+                t: Int,
+                r: Int,
+                b: Int,
+                ol: Int,
+                ot: Int,
+                or2: Int,
+                ob: Int,
+            ) {
+                if (width <= 0 || height <= 0) return
+                v.removeOnLayoutChangeListener(this)
+                syncSurfaceSize(stage)
+            }
+        }
+        addOnLayoutChangeListener(listener)
     }
 
     /**
@@ -90,8 +116,31 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
             // 否则会丢掉当前帧，小窗要等下一个关键帧才恢复（表现为几秒黑屏）。
             return
         }
+        com.github.avbox.osc.util.AppLog.i(
+            "echo-mpv-surface changed ${width}x$height view=${this.width}x${this.height}",
+        )
+        if (width <= 0 || height <= 0) {
+            // 小窗/窗口动画期间可能回调 0x0：写进 mpv 会把视口清成 0（有声无画），
+            // 这里丢弃该值，等视图真实布局后再补。
+            resyncOnLayout("surface-0")
+            return
+        }
         super.surfaceChanged(holder, format, width, height)
         lastSurfaceSize = "${width}x$height"
+    }
+
+    override fun surfaceCreated(holder: SurfaceHolder) {
+        com.github.avbox.osc.util.AppLog.i(
+            "echo-mpv-surface created valid=${holder.surface?.isValid} view=${width}x$height",
+        )
+        super.surfaceCreated(holder)
+        // surface 已就绪但尺寸回调可能缺失/晚到：按视图真实尺寸兜底同步一次。
+        syncSurfaceSize("created")
+    }
+
+    override fun surfaceDestroyed(holder: SurfaceHolder) {
+        com.github.avbox.osc.util.AppLog.i("echo-mpv-surface destroyed view=${width}x$height")
+        super.surfaceDestroyed(holder)
     }
 
     /**

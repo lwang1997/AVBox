@@ -61,7 +61,10 @@ internal object MpvAnime4k {
         if (!Anime4kAutoPolicy.isHit(width, height, manual, auto, Anime4kSettings.autoMaxWidth())) {
             view.setProperty("glsl-shaders", "")
             Anime4kStatus.onChainResolved(tierActive = false, autoActive = false)
-            AppLog.i("echo-anime4k mpv skip: size ${width}x$height not hit")
+            AppLog.i(
+                "echo-anime4k mpv skip: size ${width}x$height not hit" +
+                    " manual=$manual auto=$auto cap=${Anime4kSettings.autoMaxWidth()}",
+            )
             return false
         }
         val deblur = Anime4kSettings.effectiveDeblur(mode)
@@ -94,7 +97,9 @@ internal object MpvAnime4k {
         if (!applied) Anime4kStatus.onBuildFailed()
         AppLog.i(
             "echo-anime4k mpv chain: tier=${tier.name} mode=${mode.name} deblur=$deblur" +
-                " files=${names.size} applied=$applied",
+                " files=${names.size} applied=$applied" +
+                " manual=$manual auto=$auto cap=${Anime4kSettings.autoMaxWidth()}" +
+                " size=${width}x$height",
         )
         return applied
     }

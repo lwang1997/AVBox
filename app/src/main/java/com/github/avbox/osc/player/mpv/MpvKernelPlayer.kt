@@ -74,6 +74,11 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
 
     private var videoHeight: Int = 0
 
+    /** dwidth / dheight 是两条独立属性事件：各存一半，凑齐才更新 videoWidth/videoHeight。 */
+    private var pendingVideoWidth: Int = 0
+
+    private var pendingVideoHeight: Int = 0
+
     private var codedWidth: Int = 0
 
     private var codedHeight: Int = 0
@@ -119,7 +124,6 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     private var renderingStarted = false
 
     /** 画面增强/预设是否已按真实像素尺寸应用过一次（换集要复位）。 */
-    private var pictureTuningApplied = false
 
     private var rebufferCount = 0
 
@@ -200,7 +204,6 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         awaitingPrepared = false
         eofReached = false
         renderingStarted = false
-        pictureTuningApplied = false
         rebufferCount = 0
         positionMs = 0L
         durationMs = 0L
@@ -218,6 +221,12 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     fun attachView(target: AvboxMpvView) {
         view = target
         target.host = this
+        AppLog.i(
+            "echo-kernel:mpv-attachView init=${target.isInitialized}"
+                + " view=${System.identityHashCode(target)}"
+                + " size=${target.width}x${target.height}"
+                + " surface=${runCatching { target.holder.surface?.isValid == true }.getOrDefault(false)}",
+        )
         if (!target.isInitialized) {
             val configDir = File(appContext.filesDir, "mpv").absolutePath
             val cacheDir = File(appContext.cacheDir, "mpv").absolutePath
@@ -247,6 +256,7 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     }
 
     override fun release() {
+        AppLog.i("echo-kernel:mpv-release view=${view?.let { System.identityHashCode(it) }}")
         view?.hideSurface()
         view?.stop()
         detachView()
@@ -266,11 +276,24 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         awaitingPrepared = false
         eofReached = false
         renderingStarted = false
-        pictureTuningApplied = false
         clearError()
         stateMachine.onContentReplaced()
+        // 与 ExoPlayer.setDataSource 对齐：换片必须重置 Anime4K 会话态
+        // （面板「本次播放」的 sessionForced / sessionDisabled）。漏掉这行会让
+        // mpv 下强制态跨片永久残留——表现为「分辨率超过上限却自动开了 Anime4K」。
+        com.github.avbox.osc.player.effect.PictureEffects.onContentReplaced(path)
+        // 清掉上一条视频的分辨率残留：否则新片参数出来前面板显示旧值（实测 960x540）、
+        // Anime4K 按旧分辨率误挂、小窗盒子按旧比例算。新片尺寸由 onVideoReconfig /
+        // dwidth+dheight 事件重新凑齐，空窗期各处都有 >0 保护（与冷启动路径一致）。
+        videoWidth = 0
+        videoHeight = 0
+        pendingVideoWidth = 0
+        pendingVideoHeight = 0
         AppLog.i("echo-mpv-setDataSource:$path")
     }
+
+    /** 当前视频显示尺寸（mpv dwidth/dheight，已含旋转）；未解析时为 0x0。 */
+    fun displaySize(): IntArray = intArrayOf(videoWidth, videoHeight)
 
     override fun prepareAsync() {
         loadRequested = true
@@ -297,7 +320,6 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         applyVolume(target)
         awaitingPrepared = true
         renderingStarted = false
-        pictureTuningApplied = false
         markStartPositionApplied()
         target.command("loadfile", path, "replace")
         AppLog.i("echo-mpv-loadfile:$path start=${start}s")
@@ -412,7 +434,6 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         awaitingPrepared = false
         eofReached = false
         renderingStarted = false
-        pictureTuningApplied = false
         positionMs = 0L
         durationMs = 0L
         cacheTimeMs = 0L
@@ -763,6 +784,9 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     override fun mediaInfo(): KernelMediaInfo {
         val tracks = if (isInitialized()) getTrackInfo() else TrackInfo()
         return KernelMediaInfo(
+            // 信息面板「配置」行读它；不填会 fallback 成 Media3 文案（实际跑的是 libmpv）
+            kernelName = com.github.avbox.osc.util.LanguageManager
+                .localized(appContext).getString(com.github.avbox.osc.R.string.player_mpv),
             videoCodec = codecLabel(videoCodecName),
             width = videoWidth,
             height = videoHeight,
@@ -925,8 +949,8 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
                 }
 
                 "cache-speed" -> (value as? Double)?.let { tcpSpeedValue = it.toLong() }
-                "dwidth" -> (value as? Long)?.let { onVideoSize(it.toInt(), videoHeight) }
-                "dheight" -> (value as? Long)?.let { onVideoSize(videoWidth, it.toInt()) }
+                "dwidth" -> (value as? Long)?.let { pendingVideoWidth = it.toInt(); applyPendingVideoSize() }
+                "dheight" -> (value as? Long)?.let { pendingVideoHeight = it.toInt(); applyPendingVideoSize() }
                 "video-params/w" -> (value as? Long)?.let { codedWidth = it.toInt() }
                 "video-params/h" -> (value as? Long)?.let { codedHeight = it.toInt() }
                 "video-params/aspect" -> (value as? Double)?.let { videoAspect = it }
@@ -1111,7 +1135,16 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     private fun onVideoReconfig() {
         val w = view?.getInt("dwidth") ?: 0
         val h = view?.getInt("dheight") ?: 0
-        onVideoSize(w, h)
+        if (w > 0) pendingVideoWidth = w
+        if (h > 0) pendingVideoHeight = h
+        applyPendingVideoSize()
+    }
+
+    /** dwidth/dheight 凑齐才下发：半截值（如 960x旧高）会让面板显示残留分辨率、Anime4K 按旧值误判。 */
+    private fun applyPendingVideoSize() {
+        if (pendingVideoWidth > 0 && pendingVideoHeight > 0) {
+            onVideoSize(pendingVideoWidth, pendingVideoHeight)
+        }
     }
 
     private fun onVideoSize(width: Int, height: Int) {
@@ -1122,11 +1155,10 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         playerEventListener?.onVideoSizeChanged(width, height)
         // FILE_LOADED 那一刻 dwidth/dheight 往往还是 0，增强链会因“尺寸未命中”被跳过；
         // 等真正拿到视频像素尺寸再应用一次，保证 Anime4K 与画面预设都能落地。
-        if (!pictureTuningApplied) {
-            pictureTuningApplied = true
-            applyPictureTuning()
-            logGeometry("video-size")
-        }
+        // 尺寸每次变化都要重算（HLS 清晰度自适应会 960→3840）：Anime4K 自动策略按新
+        // 分辨率可能不再命中，链必须跟着撤，否则低清时挂上的链会一直留在 4K 片上。
+        applyPictureTuning()
+        logGeometry("video-size")
     }
 
     /**
@@ -1247,7 +1279,6 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     fun onEpisodeSwitched() {
         trackParsedAt = 0L
         renderingStarted = false
-        pictureTuningApplied = false
         eofReached = false
         clearError()
     }

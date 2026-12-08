@@ -26,6 +26,13 @@
     native <methods>;
 }
 
+# libmpv 的 JNI 胶水（libplayer.so）在运行期用 GetStaticMethodID 回调
+# is.xyz.mpv.MPVLib 的静态方法（event / eventProperty / logMessage）。
+# 这些方法在 dex 里没有任何 Java 调用点，R8 会当死代码删除，
+# 运行期报 NoSuchMethodError 后 SIGABRT → 启动即闪退。
+# native <methods> 规则只保住 external 声明，保不住这类"只被 native 反射调用"的方法。
+-keep class is.xyz.mpv.MPVLib { *; }
+
 -keepclassmembers class * extends android.app.Activity{
     public void *(android.view.View);
 }
