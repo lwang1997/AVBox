@@ -78,6 +78,7 @@ object M3u8 {
             if (result != null && currentAdCount > 0) result = get(tsUrlPre, result)
             else result = get(tsUrlPre, base)
             result = keepVodEndList(m3u8content, result)
+            result = restorePlaylistHeader(m3u8content, result)
 
             if (totalSegments > 0 && currentAdCount > totalSegments * 0.5) {
                 AppLog.e("echo-fixAdM3u8 ERROR: removed too many segments " + currentAdCount + "/" + totalSegments + ", using original content")
@@ -923,6 +924,27 @@ object M3u8 {
         if (result == null) return null
         if (!hasEndList(original) || hasEndList(result)) return result
         return result + (if (result.endsWith("\n")) "" else "\n") + TAG_ENDLIST + "\n"
+    }
+
+    /**
+     * 首块（通常是贴片广告）被整块删除时，块内的 `#EXTM3U`/`#EXT-X-TARGETDURATION`/
+     * `#EXT-X-PLAYLIST-TYPE`/`#EXT-X-KEY` 等清单头会一起被删，导致后续
+     * [isPlayableMediaPlaylist] 校验失败、净化结果被整体回退。
+     * 这里把原清单首个分片之前的所有标签补回去。
+     */
+    private fun restorePlaylistHeader(original: String, result: String?): String? {
+        if (result == null) return null
+        if (result.trimStart().startsWith("#EXTM3U")) return result
+        val header = StringBuilder()
+        for (raw in RegexUtils.getPattern("\n").split(original.replace(Regex("\r\n"), "\n"))) {
+            val item = raw.trim { it <= ' ' }
+            if (item.isEmpty()) continue
+            if (item.startsWith(TAG_MEDIA_DURATION) || item[0] != '#') break
+            header.append(raw).append("\n")
+        }
+        if (header.isEmpty()) return result
+        AppLog.i("echo-fixAdM3u8 restore playlist header")
+        return header.toString() + result
     }
 
     private fun hasEndList(content: String?): Boolean {
