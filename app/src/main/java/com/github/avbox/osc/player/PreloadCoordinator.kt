@@ -32,7 +32,14 @@ class PreloadCoordinator(
         @JvmField val nextUrl: String?,
         @JvmField val nextSubtitleKey: String,
         @JvmField val startSkipMs: Long,
-        @JvmField val exoKernel: Boolean,
+        /**
+         * 内核能否真开第二路播放实例去「提前缓冲」。
+         *
+         * libmpv 是进程级单实例（`is.xyz.mpv.MPVLib` 一个 object、`libplayer.so` 持全局
+         * context），第二路起播会互相踩 → `false`。但**地址预解析 / 缓存 / TCP 预热与内核
+         * 无关**，单实例内核照样保留，否则换集要多付一次 `api?play=` 往返。
+         */
+        @JvmField val bufferPreload: Boolean,
     )
 
     private class CachedEntry(val info: JSONObject, val at: Long)
@@ -106,10 +113,8 @@ class PreloadCoordinator(
 
     private fun evaluate(snapshot: Snapshot) {
         if (!PreloadManagerHolder.enabled()) return
-        if (!snapshot.exoKernel) {
-            AppLog.i("echo-preload-skip: non-exo kernel")
-            return
-        }
+        // 单实例内核只是不能「提前开缓冲」，不是不能「提前解析地址」：
+        // resolve → 缓存 → Preconnect.warm 全程只有 HTTP/JSON，与内核无关，必须照跑。
         if (replayReadyPending) {
             replayReadyPending = false
             if (snapshot.nextKey == preloadedKey && PreloadManagerHolder.completedUrl.value != null) {
@@ -240,7 +245,13 @@ class PreloadCoordinator(
             AppLog.d("PreloadCoordinator", "mark preload result keys failed")
         }
         putCache(snapshot.nextKey, info)
-        PreloadManagerHolder.preload(snapshot.context, url, headers, startPos)
+        // 真正开第二路播放器去「提前缓冲」只有多实例内核能做；libmpv 会在同一 context 上打架，
+        // 所以这里按内核能力分流。上面的解析结果与 TCP 预热对所有内核都已生效。
+        if (snapshot.bufferPreload) {
+            PreloadManagerHolder.preload(snapshot.context, url, headers, startPos)
+        } else {
+            AppLog.i("echo-preload-resolve-ok-no-buffer: " + snapshot.nextKey)
+        }
     }
 
     fun consumeResult(realKey: String?): JSONObject? {
