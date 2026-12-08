@@ -151,7 +151,7 @@ fun PlaySettingsScreen(
                             DecodeHard -> decodeLabels[0]
                             else -> codec
                         },
-                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL,
+                        enabled = PlaySettingsPlatform.decodeOptionsEnabled(currentPlayType),
                         options = decodeLabels,
                         selectedIndex = if (codec == DecodeSoft) 1 else 0,
                         onSelect = { idx -> PlaybackSettingsState.exoDecode = if (idx == 1) DecodeSoft else DecodeHard },
@@ -166,7 +166,7 @@ fun PlaySettingsScreen(
                         title = stringResource(Res.string.settings_play_anime4k),
                         leadingIconRes = Res.drawable.ic_play_anime4k,
                         valueText = labels[selected],
-                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL,
+                        enabled = PlaySettingsPlatform.decodeOptionsEnabled(currentPlayType),
                         options = labels,
                         selectedIndex = selected,
                         onSelect = { idx -> PlaybackSettingsState.anime4kTier = tiers[idx].name },
@@ -180,7 +180,7 @@ fun PlaySettingsScreen(
                         title = stringResource(Res.string.settings_play_anime4k_mode),
                         leadingIconRes = Res.drawable.ic_play_anime4k,
                         valueText = labels[selected],
-                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL,
+                        enabled = PlaySettingsPlatform.decodeOptionsEnabled(currentPlayType),
                         options = labels,
                         selectedIndex = selected,
                         onSelect = { idx -> PlaybackSettingsState.anime4kMode = modes[idx].name },
@@ -191,7 +191,7 @@ fun PlaySettingsScreen(
                         title = stringResource(Res.string.settings_play_anime4k_auto),
                         leadingIconRes = Res.drawable.ic_brightness_auto,
                         checked = config.anime4kAuto,
-                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL,
+                        enabled = PlaySettingsPlatform.decodeOptionsEnabled(currentPlayType),
                         onCheckedChange = { PlaybackSettingsState.anime4kAuto = it },
                     )
                 }
@@ -203,7 +203,7 @@ fun PlaySettingsScreen(
                         title = stringResource(Res.string.settings_play_anime4k_auto_threshold),
                         leadingIconRes = Res.drawable.ic_cache_size,
                         valueText = autoWidthLabel(config.anime4kAutoMaxWidth),
-                        enabled = currentPlayType == PlaySettingsPlatform.DEFAULT_KERNEL && config.anime4kAuto,
+                        enabled = PlaySettingsPlatform.decodeOptionsEnabled(currentPlayType) && config.anime4kAuto,
                         options = Anime4kAutoWidths.map { autoWidthLabel(it) },
                         selectedIndex = widthIndex,
                         onSelect = { idx -> PlaybackSettingsState.anime4kAutoMaxWidth = Anime4kAutoWidths[idx] },

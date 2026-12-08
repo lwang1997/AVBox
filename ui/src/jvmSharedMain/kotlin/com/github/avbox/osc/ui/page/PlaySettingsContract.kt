@@ -24,6 +24,20 @@ class PlaySettingsPlatform(
     companion object {
         /** Media3 / libmpv 这条主内核的 id（与上游 `playType` 一致）。 */
         const val DEFAULT_KERNEL = 2
+
+        /**
+         * libmpv 内置内核 id（app 侧 `KernelPlayType.MPV` 的同源镜像；
+         * `:ui` 不能反向依赖 app，这里落常量）。
+         */
+        const val MPV_KERNEL = 9
+
+        /**
+         * 解码方式 / Anime4K 这组设置对 Media3 与 libmpv 都生效
+         * （mpv 软解读同一个 EXO_DECODE KV，Anime4K 走 glsl-shaders 共用同一套
+         * Anime4kSettings）；只有 TVBox 外置播放器不适用。
+         */
+        fun decodeOptionsEnabled(playType: Int): Boolean =
+            playType == DEFAULT_KERNEL || playType == MPV_KERNEL
     }
 }
 
