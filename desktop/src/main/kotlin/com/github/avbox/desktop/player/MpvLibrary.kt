@@ -30,6 +30,7 @@ interface MpvLibrary : Library {
     fun mpv_get_property_string(handle: Pointer, name: String): Pointer?
     fun mpv_command(handle: Pointer, args: Pointer): Int
     fun mpv_wait_event(handle: Pointer, timeout: Double): Pointer?
+    fun mpv_wakeup(handle: Pointer)
     fun mpv_free(data: Pointer)
     fun mpv_request_log_messages(handle: Pointer, level: String): Int
 

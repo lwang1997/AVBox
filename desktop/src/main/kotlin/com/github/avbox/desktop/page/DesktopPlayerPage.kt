@@ -651,6 +651,11 @@ fun DesktopPlayerPage(
         if (player != null) {
             renderHost = player.createRenderHost(sink)
             renderFailed = renderHost == null
+            // 渲染线程遇到不可恢复错误时（画面会定格），停播并显式降级提示，避免静默黑屏+后台出声
+            renderHost?.onFatal = {
+                renderFailed = true
+                runCatching { player.stop() }
+            }
             syncAnime4k()
         }
     }

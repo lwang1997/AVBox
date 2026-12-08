@@ -20,6 +20,9 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
 
         /** libmpv 的 msg-level=warn 日志；错误分类与 HTTP 状态从这里取。 */
         fun onMpvLog(prefix: String, level: Int, text: String) {}
+
+        /** Surface 已实际挂到 mpv 上；可安全下发 loadfile。 */
+        fun onSurfaceReady() {}
     }
 
     var host: Host? = null
@@ -39,6 +42,16 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
     var isInitialized = false
         private set
 
+    /**
+     * Surface 是否已挂到当前 mpv 实例上。
+     *
+     * libmpv 初始化 android VO 时拿不到 surface 会直接 fatal（Missing surface pointer），
+     * 之后不会因为 surface 晚到而自动重试，所以 loadfile 必须等它为 true。
+     */
+    @Volatile
+    var surfaceReady = false
+        private set
+
     /** 必须在第一次 loadfile 之前调用；重复调用无副作用。 */
     fun start(configDir: String, cacheDir: String, soft: Boolean, caFile: String? = null) {
         if (isInitialized) return
@@ -51,9 +64,11 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
         // 表现为黑屏或画面按上次的窗口尺寸错位。这里补一次 attach + 尺寸同步。
         val surface = holder.surface
         if (surface != null && surface.isValid) {
-            runCatching { MPVLib.attachSurface(surface) }
+            surfaceReady = runCatching { MPVLib.attachSurface(surface) }.isSuccess
             runCatching { MPVLib.setOptionString("force-window", "yes") }
             runCatching { MPVLib.setPropertyString("vo", MpvOptions.VO) }
+        } else {
+            surfaceReady = false
         }
         syncSurfaceSize("start")
         // attach 那一刻视图还没上屏/没测量（width=0）时 sync 会静默跳过，
@@ -134,12 +149,16 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
             "echo-mpv-surface created valid=${holder.surface?.isValid} view=${width}x$height",
         )
         super.surfaceCreated(holder)
+        surfaceReady = true
         // surface 已就绪但尺寸回调可能缺失/晚到：按视图真实尺寸兜底同步一次。
         syncSurfaceSize("created")
+        // 起播被 surface 未就绪挡下时，在这里补发 loadfile
+        host?.onSurfaceReady()
     }
 
     override fun surfaceDestroyed(holder: SurfaceHolder) {
         com.github.avbox.osc.util.AppLog.i("echo-mpv-surface destroyed view=${width}x$height")
+        surfaceReady = false
         super.surfaceDestroyed(holder)
     }
 
@@ -298,6 +317,7 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
         MPVLib.removeObserver(observer)
         MPVLib.removeLogObserver(logObserver)
         isInitialized = false
+        surfaceReady = false
         destroy()
     }
 
@@ -322,6 +342,33 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
             }
             syncSurfaceSize("show")
         }
+    }
+
+    /**
+     * 内核主动 detach 过 surface（vo=null + MPVLib.detachSurface），但 SurfaceView 自身
+     * 没有销毁，`surfaceCreated` 不会再回调。这里显式同步状态，避免下次 loadfile 时
+     * mpv 拿到空 surface 指针（vo/gpu/android: Missing surface pointer）。
+     */
+    fun markSurfaceDetached() {
+        surfaceReady = false
+    }
+
+    /**
+     * 确保当前 mpv 实例挂上了有效 surface；能立即挂上返回 true。
+     * surface 真不存在时返回 false，交给 surfaceCreated → onSurfaceReady 再试。
+     */
+    fun ensureSurfaceAttached(): Boolean {
+        if (!isInitialized) return false
+        if (surfaceReady) return true
+        val surface = holder.surface
+        if (surface == null || !surface.isValid) return false
+        surfaceReady = runCatching {
+            MPVLib.attachSurface(surface)
+            MPVLib.setOptionString("force-window", "yes")
+            MPVLib.setPropertyString("vo", MpvOptions.VO)
+        }.isSuccess
+        if (surfaceReady) syncSurfaceSize("re-attach")
+        return surfaceReady
     }
 
     private fun isLive(): Boolean = runCatching {

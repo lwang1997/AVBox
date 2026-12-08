@@ -35,8 +35,21 @@ class MpvRenderHost(
     @Volatile
     private var running: Boolean = false
 
+    /** 已执行过一次 close；跳过释放的分支也不能被二次 close 再释放。 */
+    @Volatile
+    private var closed: Boolean = false
+
     @Volatile
     private var failureLogged: Boolean = false
+
+    /** 渲染线程遇到不可恢复错误（绑定失败/渲染异常）后置位，供 UI 降级提示。 */
+    @Volatile
+    var fatalError: Boolean = false
+        private set
+
+    /** 致命错误回调：在渲染线程执行，调用方需自行切到 UI 线程更新状态。 */
+    @Volatile
+    var onFatal: (() -> Unit)? = null
 
     /** 当前是否走 GPU 渲染（mpv 用户着色器依赖它）。 */
     val isGpu: Boolean get() = gl != null
@@ -93,6 +106,7 @@ class MpvRenderHost(
             try {
                 if (!bound) {
                     AppLog.e(TAG, "render thread cannot bind GL context")
+                    reportFatal()
                     return@thread
                 }
                 renderLoop(ctx)
@@ -124,9 +138,20 @@ class MpvRenderHost(
     }
 
     fun close() {
+        if (closed) return
+        closed = true
         running = false
-        renderThread?.join(1500L)
+        val thread = renderThread
         renderThread = null
+        if (thread != null && thread.isAlive) {
+            thread.join(1500L)
+            if (thread.isAlive) {
+                // 线程仍卡在 render/readPixels 时释放 render context 会 use-after-free，
+                // 这里宁可放弃本次释放（由进程退出回收），也不要闪退。
+                AppLog.e(TAG, "render thread still alive after 1.5s, skip render context free")
+                return
+            }
+        }
         val glContext = gl
         if (glContext != null) {
             // GL 资源（mpv 上下文、FBO/target）必须在上下文 current 时释放。
@@ -155,6 +180,7 @@ class MpvRenderHost(
                 api.mpv_render_context_update(ctx)
             } catch (t: Throwable) {
                 AppLog.e(TAG, "mpv_render_context_update failed", t)
+                reportFatal()
                 return
             }
             if (flags and MpvLibrary.RENDER_UPDATE_FRAME == 0L) {
@@ -165,6 +191,7 @@ class MpvRenderHost(
                 sink.currentTarget()
             } catch (t: Throwable) {
                 AppLog.e(TAG, "render target create failed", t)
+                reportFatal()
                 return
             } ?: run {
                 sleepQuietly(IDLE_SLEEP_MS)
@@ -174,6 +201,7 @@ class MpvRenderHost(
                 api.mpv_render_context_render(ctx, target.params)
             } catch (t: Throwable) {
                 AppLog.e(TAG, "mpv_render_context_render threw", t)
+                reportFatal()
                 return
             }
             if (code != 0) {
@@ -191,6 +219,12 @@ class MpvRenderHost(
             target.readPixels(buffer)
             sink.publish(buffer)
         }
+    }
+
+    private fun reportFatal() {
+        fatalError = true
+        running = false
+        onFatal?.invoke()
     }
 
     private fun sleepQuietly(millis: Long) {

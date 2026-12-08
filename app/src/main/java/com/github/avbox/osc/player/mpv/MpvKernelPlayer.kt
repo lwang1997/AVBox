@@ -119,6 +119,21 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     // ---- 播放控制 ----
     private var eofReached = false
 
+    /** 是否是我们主动 stop/reset 引发的 END_FILE；这类结束不算播放失败。 */
+    private var stopRequested = false
+
+    /** stopRequested 的生效窗口起点，避免空闲时发的 stop 永久吞掉后续真实错误。 */
+    private var stopRequestedAt = 0L
+
+    private fun markStopRequested() {
+        stopRequested = true
+        stopRequestedAt = System.currentTimeMillis()
+    }
+
+    /** release 之后到达的异步回调统一丢弃，避免已离场的内核再改状态。 */
+    @Volatile
+    private var released = false
+
     private var looping = false
 
     private var renderingStarted = false
@@ -219,6 +234,7 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
 
     /** 由 [MpvRenderView.attachToPlayer] 调用；此时才真正 create/init libmpv。 */
     fun attachView(target: AvboxMpvView) {
+        released = false
         view = target
         target.host = this
         AppLog.i(
@@ -257,6 +273,8 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
 
     override fun release() {
         AppLog.i("echo-kernel:mpv-release view=${view?.let { System.identityHashCode(it) }}")
+        released = true
+        main.removeCallbacksAndMessages(null)
         view?.hideSurface()
         view?.stop()
         detachView()
@@ -309,8 +327,18 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         val target = view
         val path = pendingPath
         if (target == null || !target.isInitialized || path == null) return
-        if (awaitingPrepared) return
+        if (awaitingPrepared) {
+            // 已经发过 loadfile，重挂载不必再发一次
+            loadRequested = false
+            return
+        }
         target.showSurface()
+        if (!target.ensureSurfaceAttached()) {
+            // surface 还没挂上就 loadfile，mpv 的 android VO 会 "Missing surface pointer"
+            // 直接 fatal 且不会自动重试。保留 loadRequested，等 surfaceCreated 回调再来。
+            AppLog.i("echo-mpv-defer-surface:$path")
+            return
+        }
         applyHeaders(pendingHeaders)
         applyPlaybackTuning(target, path)
         val start = startPosition / 1000.0
@@ -322,6 +350,9 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         renderingStarted = false
         markStartPositionApplied()
         target.command("loadfile", path, "replace")
+        // loadfile 已下发即视为本次载入完成；不清会让后续视图重挂载再次 loadPending，
+        // 把正在播的内容从头重载（进度跳回续播点）。MPVLib 是进程级单例，重挂载只需重连 surface。
+        loadRequested = false
         AppLog.i("echo-mpv-loadfile:$path start=${start}s")
     }
 
@@ -419,6 +450,7 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     override fun stop(): Boolean {
         if (!isInitialized()) return false
         if (playState == PlayState.PAUSED) return false
+        markStopRequested()
         view?.command("stop")
         stateMachine.onStopRequested()
         return true
@@ -429,7 +461,10 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     }
 
     override fun reset() {
-        if (isInitialized()) view?.command("stop")
+        if (isInitialized()) {
+            markStopRequested()
+            view?.command("stop")
+        }
         loadRequested = false
         awaitingPrepared = false
         eofReached = false
@@ -487,7 +522,10 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
 
     override fun setSurface(surface: Surface?) {
         // Surface 由 AvboxMpvView 自己接管（SurfaceHolder.Callback），这里只做清理。
-        if (surface == null) runCatching { MPVLib.detachSurface() }
+        if (surface == null) {
+            runCatching { MPVLib.detachSurface() }
+            view?.markSurfaceDetached()
+        }
     }
 
     override fun setDisplay(holder: SurfaceHolder?) = Unit
@@ -501,6 +539,7 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
             view?.setProperty("vo", "null")
             MPVLib.detachSurface()
         }
+        view?.markSurfaceDetached()
         view?.hideSurface()
     }
 
@@ -1008,12 +1047,20 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         }
     }
 
+    override fun onSurfaceReady() {
+        runOnMain {
+            if (released) return@runOnMain
+            if (loadRequested && !awaitingPrepared) loadPending()
+        }
+    }
+
     /**
      * mpv 的错误只走日志（`MPV_EVENT_END_FILE` 不带 reason 文本）。
      * 这里抓 warn/error 级别里的 HTTP 状态与解码关键字，供重试阶梯复用 EXO 同一套判据。
      */
     override fun onMpvLog(prefix: String, level: Int, text: String) {
-        if (level < MPV_LOG_LEVEL_WARN) return
+        // mpv 级别越小越严重（fatal=10 / error=20 / warn=30），这里要保留 warn 及更严重的消息。
+        if (level > MPV_LOG_LEVEL_WARN) return
         val line = "$prefix: $text"
         runOnMain { classifyError(line) }
     }
@@ -1068,6 +1115,8 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     }
 
     private fun onFileLoaded() {
+        // 新文件已就绪：此前 stop/reset 遗留的“待吞掉一次 END_FILE”意图作废
+        stopRequested = false
         if (!awaitingPrepared) {
             // 换集复用同一实例时也会走到这里：刷新轨道/尺寸快照
             trackParsedAt = 0L
@@ -1199,6 +1248,13 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     }
 
     private fun onEndFile() {
+        if (stopRequested) {
+            val withinWindow = System.currentTimeMillis() - stopRequestedAt <= STOP_ACK_WINDOW_MS
+            stopRequested = false
+            // 我们自己 stop()/reset() 引发的结束，不是播放失败；
+            // 超出窗口说明这不是那次 stop 的回执，按真实结束/失败继续处理。
+            if (withinWindow) return
+        }
         if (awaitingPrepared) {
             awaitingPrepared = false
             classifyEndFileFailure()
@@ -1238,7 +1294,10 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     private fun isInitialized(): Boolean = view?.isInitialized == true
 
     private fun runOnMain(block: () -> Unit) {
-        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post(block)
+        if (released) return
+        if (Looper.myLooper() == Looper.getMainLooper()) block() else main.post {
+            if (!released) block()
+        }
     }
 
     private fun cleanCodec(raw: String): String {
@@ -1302,6 +1361,9 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
 
         /** mpv 日志级别（与 mpv_client_api 的 MPV_LOG_LEVEL_* 对齐）。 */
         private const val MPV_LOG_LEVEL_WARN = 30
+
+        /** 主动 stop 后等待其 END_FILE 回执的时间窗；超时则视为该 stop 没有产生 END_FILE。 */
+        private const val STOP_ACK_WINDOW_MS = 3000L
 
         /** 字幕配色，取值与播放设置里的「字幕样式」一一对应（白 / 粉）。 */
         private const val SUBTITLE_COLOR_WHITE = "#FFFFFF"

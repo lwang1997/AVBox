@@ -337,8 +337,21 @@ class DesktopMpvPlayer private constructor(
         if (closed) return
         closed = true
         running = false
-        pump?.join(1500L)
+        // 先停播再唤醒：即使事件泵卡在回调里，也不会继续后台解码/出声
+        runCatching { api.mpv_command(handle, MpvLibrary.args("stop")) }
+        // 事件泵可能阻塞在 mpv_wait_event 里，先唤醒再等它退出
+        runCatching { api.mpv_wakeup(handle) }
+        val pumpThread = pump
         pump = null
+        if (pumpThread != null && pumpThread.isAlive) {
+            pumpThread.join(3000L)
+            if (pumpThread.isAlive) {
+                // 线程仍在使用句柄时 terminate_destroy 会 use-after-free，
+                // 宁可放弃本次销毁（由进程退出回收），也不要闪退。
+                AppLog.e(TAG, "event pump still alive after 3s, skip terminate_destroy")
+                return
+            }
+        }
         runCatching { api.mpv_terminate_destroy(handle) }
     }
 
@@ -363,12 +376,12 @@ class DesktopMpvPlayer private constructor(
                 MpvLibrary.EVENT_FILE_LOADED -> {
                     MpvLibrary.int64(api, handle, "width")?.toInt()?.let { videoWidth = it }
                     MpvLibrary.int64(api, handle, "height")?.toInt()?.let { videoHeight = it }
-                    listener.onFileLoaded()
+                    safeCallback("onFileLoaded") { listener.onFileLoaded() }
                 }
                 MpvLibrary.EVENT_PLAYBACK_RESTART -> {
                     MpvLibrary.double(api, handle, "width")?.toInt()?.let { if (it > 0) videoWidth = it }
                     MpvLibrary.double(api, handle, "height")?.toInt()?.let { if (it > 0) videoHeight = it }
-                    listener.onPlaybackRestart()
+                    safeCallback("onPlaybackRestart") { listener.onPlaybackRestart() }
                 }
                 MpvLibrary.EVENT_LOG_MESSAGE -> {
                     val message = MpvLibrary.eventLogMessage(event!!) ?: continue
@@ -381,12 +394,12 @@ class DesktopMpvPlayer private constructor(
                     }
                 }
                 MpvLibrary.EVENT_END_FILE -> {
-                    val reason = MpvLibrary.eventEndFileReason(event!!)
-                    listener.onEndFile(reason, MpvLibrary.eventError(event))
+                    val reason = MpvLibrary.eventEndFileReason(event)
+                    safeCallback("onEndFile") { listener.onEndFile(reason, MpvLibrary.eventError(event)) }
                 }
                 MpvLibrary.EVENT_SHUTDOWN -> {
                     running = false
-                    listener.onShutdown()
+                    safeCallback("onShutdown") { listener.onShutdown() }
                     return
                 }
             }
@@ -394,7 +407,16 @@ class DesktopMpvPlayer private constructor(
             if (now - lastSampleAt < SAMPLE_INTERVAL_MS) continue
             lastSampleAt = now
             decoderName = MpvLibrary.string(api, handle, "hwdec-current")
-            listener.onTick(snapshot())
+            safeCallback("onTick") { listener.onTick(snapshot()) }
+        }
+    }
+
+    /** 回调异常不能带走事件泵：泵一死，进度/结束/错误就全部停摆。 */
+    private fun safeCallback(name: String, block: () -> Unit) {
+        try {
+            block()
+        } catch (t: Throwable) {
+            AppLog.e(TAG, "listener.$name failed", t)
         }
     }
 
