@@ -4,10 +4,10 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.view.View
 import `is`.xyz.mpv.MPVLib
-import com.github.avbox.osc.player.BasePlayerView
 import com.github.avbox.osc.player.core.KernelPlayer
 import com.github.avbox.osc.player.host.PlayerRenderView
 import com.github.avbox.osc.player.host.PlayerRenderViewFactory
+import com.github.avbox.osc.player.host.ScreenScale
 
 /**
  * mpv 渲染接缝：把 [AvboxMpvView] 挂到共享播放页的视图槽里。
@@ -22,7 +22,7 @@ class MpvRenderView(private val context: Context) : PlayerRenderView {
 
     private var kernel: MpvKernelPlayer? = null
 
-    private var scaleType: Int = BasePlayerView.SCREEN_SCALE_DEFAULT
+    private var scaleType: Int = ScreenScale.DEFAULT
 
     init {
         // attach 那一刻视图还没测量，宽高是 0x0：缩放模式里"铺满"要按真实尺寸算，

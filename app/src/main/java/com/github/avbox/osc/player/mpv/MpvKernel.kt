@@ -2,6 +2,7 @@ package com.github.avbox.osc.player.mpv
 
 import android.content.Context
 import com.github.avbox.osc.player.core.KernelPlayer
+import com.github.avbox.osc.player.core.KernelPlayType
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
@@ -32,8 +33,11 @@ object MpvKernel {
      *
      * 3..9 是上游空闲区（0/1 是历史值，会被 `App.initParams` 重置为 2），取 9 离 10 最远，
      * 同时避开 2（Media3）与 13（远程 TVBox）。
+     *
+     * 数值本体在 [KernelPlayType.MPV]：`App` 判白名单时需要它，但装配根不能 import 本包
+     * （否则包图会多出 `base → player.mpv` 这条边，把两条既有包环焊成一个）。
      */
-    const val PLAY_TYPE = 9
+    const val PLAY_TYPE = KernelPlayType.MPV
 
     /** 蓝光/DVD 镜像与 MPEG-TS 蓝光流：EXO 有整套自定义 extractor，mpv 需 libbluray（官方构建未开）。 */
     private val EXO_ONLY_SUFFIXES = listOf(".iso", ".m2ts", ".mts", ".bdmv", ".vob")

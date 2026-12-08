@@ -24,7 +24,7 @@ import com.github.avbox.osc.player.core.deriveKernelPlayState
 import com.github.avbox.osc.player.engine.AudioCodecChoice
 import com.github.avbox.osc.player.engine.PlayerEngine
 import com.github.avbox.osc.player.engine.PlayerEngineConfig
-import com.github.avbox.osc.player.effect.PictureEffectHost
+import com.github.avbox.osc.player.core.PictureEffectHost
 import com.github.avbox.osc.player.effect.PictureEffects
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.KV

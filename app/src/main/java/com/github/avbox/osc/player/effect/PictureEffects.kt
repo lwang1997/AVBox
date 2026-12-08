@@ -1,6 +1,7 @@
 package com.github.avbox.osc.player.effect
 
 import androidx.media3.common.Effect
+import com.github.avbox.osc.player.core.PictureEffectHost
 import com.github.avbox.osc.player.core.RedrawPolicy
 import com.github.avbox.osc.player.effect.anime4k.Anime4kEffect
 import com.github.avbox.osc.player.effect.anime4k.Anime4kMode

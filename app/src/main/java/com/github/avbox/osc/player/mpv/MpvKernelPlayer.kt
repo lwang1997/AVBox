@@ -14,6 +14,7 @@ import com.github.avbox.osc.player.core.PlaybackStateMachine
 import com.github.avbox.osc.player.core.PlayerDecodeKind
 import com.github.avbox.osc.player.core.TrackInfo
 import com.github.avbox.osc.player.core.TrackInfoBean
+import com.github.avbox.osc.player.host.ScreenScale
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
@@ -1260,12 +1261,13 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
 
         const val TYPE_SUB = 3
 
-        const val SCREEN_SCALE_DEFAULT = 0
-        const val SCREEN_SCALE_16_9 = 1
-        const val SCREEN_SCALE_4_3 = 2
-        const val SCREEN_SCALE_MATCH_PARENT = 3
-        const val SCREEN_SCALE_ORIGINAL = 4
-        const val SCREEN_SCALE_CENTER_CROP = 5
+        // 数值本体在 ScreenScale（player.host），与 BasePlayerView 的 SCREEN_SCALE_* 同源
+        const val SCREEN_SCALE_DEFAULT = ScreenScale.DEFAULT
+        const val SCREEN_SCALE_16_9 = ScreenScale.RATIO_16_9
+        const val SCREEN_SCALE_4_3 = ScreenScale.RATIO_4_3
+        const val SCREEN_SCALE_MATCH_PARENT = ScreenScale.MATCH_PARENT
+        const val SCREEN_SCALE_ORIGINAL = ScreenScale.ORIGINAL
+        const val SCREEN_SCALE_CENTER_CROP = ScreenScale.CENTER_CROP
 
         /** mpv 日志级别（与 mpv_client_api 的 MPV_LOG_LEVEL_* 对齐）。 */
         private const val MPV_LOG_LEVEL_WARN = 30

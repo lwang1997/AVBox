@@ -19,6 +19,7 @@ import com.github.avbox.osc.player.host.EngineSurfaceRenderViewFactory
 import com.github.avbox.osc.player.host.EngineTextureRenderViewFactory
 import com.github.avbox.osc.player.host.PlayerRenderView
 import com.github.avbox.osc.player.host.PlayerRenderViewFactory
+import com.github.avbox.osc.player.host.ScreenScale
 import com.github.avbox.osc.player.host.PlayerAudioFocus
 import com.github.avbox.osc.player.host.AudioFocusTarget
 import com.github.avbox.osc.player.core.PlayState
@@ -768,12 +769,13 @@ open class BasePlayerView @JvmOverloads constructor(
 
     companion object {
 
-        const val SCREEN_SCALE_DEFAULT = 0
-        const val SCREEN_SCALE_16_9 = 1
-        const val SCREEN_SCALE_4_3 = 2
-        const val SCREEN_SCALE_MATCH_PARENT = 3
-        const val SCREEN_SCALE_ORIGINAL = 4
-        const val SCREEN_SCALE_CENTER_CROP = 5
+        // 真实定义在 ScreenScale（player.host）：mpv 渲染视图也要用，避免 mpv 包反向依赖本类
+        const val SCREEN_SCALE_DEFAULT = ScreenScale.DEFAULT
+        const val SCREEN_SCALE_16_9 = ScreenScale.RATIO_16_9
+        const val SCREEN_SCALE_4_3 = ScreenScale.RATIO_4_3
+        const val SCREEN_SCALE_MATCH_PARENT = ScreenScale.MATCH_PARENT
+        const val SCREEN_SCALE_ORIGINAL = ScreenScale.ORIGINAL
+        const val SCREEN_SCALE_CENTER_CROP = ScreenScale.CENTER_CROP
 
         const val PLAYER_NORMAL = ScreenMode.PLAYER_NORMAL
         const val PLAYER_FULL_SCREEN = ScreenMode.PLAYER_FULL_SCREEN
