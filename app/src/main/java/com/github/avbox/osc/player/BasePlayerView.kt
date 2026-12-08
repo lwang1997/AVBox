@@ -161,11 +161,23 @@ open class BasePlayerView @JvmOverloads constructor(
         enableAudioFocus = true
     }
 
+    /**
+     * 「调用方想播放」的意图标记。
+     *
+     * mpv 的起播契约是 `loadfile(pause=true)` 先停在首帧、等 prepared 后解除
+     * （见 `MpvKernelPlayer.loadPending`）；EXO 则是 `engine.prepare()` 内部自动播，
+     * 所以 EXO 时代 prepare 之后**没有任何人**再调 start()。mpv 接入后这成了
+     * 契约错位：UI 显示播放中、内核停在第一帧，用户点一下播放键才动。
+     * 这里记住播放意图，prepared 到达时补一次 [startInPlaybackState]。
+     */
+    private var autoStartOnPrepared = false
+
     open fun start() {
         if (isInIdleState() || isInStartAbortState()) {
-            startPlay()
+            autoStartOnPrepared = startPlay()
             return
         }
+        autoStartOnPrepared = false
         startInPlaybackState()
     }
 
@@ -313,6 +325,8 @@ open class BasePlayerView @JvmOverloads constructor(
     }
 
     open fun pause() {
+        // 用户主动暂停：即便随后还有一次 prepared（如换线重试），也不要自动恢复播放
+        autoStartOnPrepared = false
         if (kernelPlayer?.pause() != true) return
         reportPlayState()
         if (!isMute()) {
@@ -335,6 +349,7 @@ open class BasePlayerView @JvmOverloads constructor(
     }
 
     open fun stopPlaybackKeepPlayer() {
+        autoStartOnPrepared = false
         if (kernelPlayer?.stop() != true) return
         reportPlayState()
     }
@@ -344,6 +359,7 @@ open class BasePlayerView @JvmOverloads constructor(
     }
 
     open fun release() {
+        autoStartOnPrepared = false
         val hadActiveState = lastReportedPlayState != PlayState.IDLE
         if (hadActiveState) captureLivePosition()
         audioFocusHelper?.abandonFocus()
@@ -408,6 +424,10 @@ open class BasePlayerView @JvmOverloads constructor(
                 player.seekTo(playbackPosition)
             }
             dispatchPlayState(PlayState.PREPARED)
+            if (autoStartOnPrepared) {
+                autoStartOnPrepared = false
+                startInPlaybackState()
+            }
             if (!isMute()) {
                 audioFocusHelper?.requestFocus()
             }
@@ -562,6 +582,8 @@ open class BasePlayerView @JvmOverloads constructor(
         if (enableAudioFocus) {
             audioFocusHelper?.onNewPlayback()
         }
+        // 复用内核换集/换线：replay 的语义就是「播」，prepared 后同样要补 start
+        autoStartOnPrepared = true
         player.resetTrackSelection()
         if (player.keepRenderViewOnReset()) {
             player.reset()
