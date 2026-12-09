@@ -9,5 +9,5 @@ package com.github.avbox.desktop
  */
 object DesktopVersion {
     val current: String =
-        System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() } ?: "1.4.5"
+        System.getProperty("jpackage.app-version")?.takeIf { it.isNotBlank() } ?: "1.4.6"
 }

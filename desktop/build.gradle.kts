@@ -98,7 +98,7 @@ compose.desktop {
             // 缺了会在 glfwInit/createCapabilities 处抛 NoClassDefFoundError。
             modules("jdk.unsupported")
             packageName = "AVBox"
-            packageVersion = project.findProperty("desktopVersion") as String? ?: "1.4.5"
+            packageVersion = project.findProperty("desktopVersion") as String? ?: "1.4.6"
             description = "AVBox Desktop"
             vendor = "AVBox"
             windows {
