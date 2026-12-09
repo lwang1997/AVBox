@@ -11,6 +11,7 @@
 | `i18n_gate.py` | `ui/**` 禁止中文字符串字面量（`// i18n: keep` 行级豁免） | 0 |
 | `udf_gate.py` | UDF 硬禁令：EventBus、`@Suppress("UNUSED_EXPRESSION")`、`override var`、`App.setVodInfo/getVodInfo`、ui 内 `scheduler.set*/mark*` | 0 |
 | `pkg_cycles.py` | 包级 import 环（只看 import 行，FQN 调用不可见） | `pkg_cycles_baseline.json`：5 个环簇 |
+| `compose_percent_gate.py` | compose 资源里含 `%%` 的 key 不得被裸 `stringResource(...)` 调用（CMP 不还原 `%%`，须走 `stringResourceEscaped`） | 0 |
 
 ```bash
 python3 .tools/ui_layer_gate.py
@@ -18,6 +19,7 @@ python3 .tools/null_assert_gate.py
 python3 .tools/i18n_gate.py
 python3 .tools/udf_gate.py
 python3 .tools/pkg_cycles.py
+python3 .tools/compose_percent_gate.py
 ```
 
 维护：

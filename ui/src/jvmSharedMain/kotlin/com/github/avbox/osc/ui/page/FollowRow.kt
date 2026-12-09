@@ -57,6 +57,7 @@ import kotlin.math.roundToInt
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import com.github.avbox.osc.ui.i18n.stringResourceEscaped
 
 private val ScheduleIconSize = 16.dp
 
@@ -312,7 +313,7 @@ fun FollowRow(
                             (history.playIndex + 1).coerceIn(1, eps),
                             eps,
                         )
-                        playedPercent != null -> stringResource(Res.string.history_watched_percent, (barProgress * 100).roundToInt())
+                        playedPercent != null -> stringResourceEscaped(Res.string.history_watched_percent, (barProgress * 100).roundToInt())
                         history == null -> stringResource(Res.string.following_not_watched)
                         else -> null
                     }

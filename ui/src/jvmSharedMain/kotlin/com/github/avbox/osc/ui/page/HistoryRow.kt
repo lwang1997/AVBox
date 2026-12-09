@@ -51,6 +51,7 @@ import kotlin.math.roundToInt
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
+import com.github.avbox.osc.ui.i18n.stringResourceEscaped
 
 const val PROGRESS_ENTER_DURATION_MS = 600
 
@@ -120,7 +121,7 @@ fun HistoryRow(
                     numberedEpisode -> stringResource(Res.string.history_episode_num, item.playIndex + 1)
                     else -> item.playNote
                 }
-                val watchedLabel = playedPercent?.let { stringResource(Res.string.history_see_percent, it) }
+                val watchedLabel = playedPercent?.let { stringResourceEscaped(Res.string.history_see_percent, it) }
                 Text(
                     text = item.name ?: "",
                     style = MaterialTheme.typography.titleMedium,
@@ -183,7 +184,7 @@ fun HistoryRow(
                     } else if (playedPercent != null) {
                         Spacer(modifier = Modifier.width(8.dp))
                         Text(
-                            text = stringResource(Res.string.history_watched_percent, (barProgress * 100).roundToInt()),
+                            text = stringResourceEscaped(Res.string.history_watched_percent, (barProgress * 100).roundToInt()),
                             style = MaterialTheme.typography.labelSmall,
                             color = barColor,
                         )

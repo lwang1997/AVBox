@@ -338,6 +338,12 @@ Android 13+ 的「系统设置 → 应用 → 语言」需要 `res/xml/locales_c
    `values-b+zh+Hant` 显示繁体。R.string（Android 解析器）无此问题，所以「页面下沉改用 `Res.string` 后」才爆发。修法:`ui/src/commonMain/composeResources/values-zh/strings.xml` 与
    `values/` 完全同步（简体），让 zh 设备在 withDefaultScript 分支即命中。同步规则：改
    `values/strings.xml` 后必须复制到 `values-zh/`（两者恒等价，可用 `cmp` 校验）。桌面端同一份资源同样受益。
+16. **CMP 不还原 `%%`：带百分号的文案取值必须走 `stringResourceEscaped`（2026-12-09 实测）**:CMP `stringResource` 内部只按 `%(\d+)\$[ds]` 替换占位符，**不会**像 Android `getString` 那样把 `%%` 折成一个 `%`
+   ⇒ `update_downloading`（`正在下载… %1$d%%`）直接渲染成「正在下载… 11%%」。资源侧照旧写 `%%`
+   （`i18n_align.py` 的占位符口径不变），取值改走 `com.github.avbox.osc.ui.i18n.stringResourceEscaped`
+   （格式化之后补一次 `%%` → `%`）。已改 4 个 key：`update_downloading` / `theme_brightness_value` /
+   `history_see_percent` / `history_watched_percent`；`live_gesture_hint` / `player_gesture_percent` /
+   `download_notification_progress` 走 Android `getString`（会折），不受影响。门禁 `.tools/compose_percent_gate.py`。
 
 ## 附录 A:实施清单(按文件,2026-09-21 统计)
 
@@ -386,3 +392,4 @@ Get-ChildItem -Recurse app\src\main\java -Include *.kt,*.java |
 | 2026-09-22 | 四语审查(错误/遗漏/回归)与修正 | ① **HK 层补漏 15 条**(台港用词差异):「記錄」vs 台「紀錄」(搜尋記錄 ×3 / 歷史記錄上限 / 刪除記錄 / 觀看記錄 / 全部觀看歷史記錄)、「項」vs 台「筆」(历史上限值与副标题)、「從本地選擇」vs 台「從本機」、"暫無熱搜數據"vs 台「資料」、「超時換源」vs 台「逾時換源」、「收起」vs 台「收合」、「死機」vs 台「當機」(自动停用提示 + 禁用源弹窗 2 条);② **修 2 条港层自造不一致**:`player_get_info_error` / `player_getting_info` 的「信息」改回「資訊」(港台通行,避免半港半台);③ **删 2 条冗余**:`toast_local_grant_not_persisted` / `toast_local_refs_missing` 与台湾层逐字相同(差异层只放差异)⇒ HK 层 53→**66 条**(补 15、删 2);④ `Trans.get()` 的"实例 + 独立签名"两处状态合并为只读实例字段 `trans`(消除 volatile 不一致窗口与多余重建);⑤ 核查通过:未登记 String 键走 MMKV 原生分支(`KVDecoder` 的 `wanted.isInstance(raw)` 直接返回,不打日志、不依赖登记表)、全仓无 `Locale.setDefault` 污染判定、`Service` 仅 `PlaybackService`(已包裹)、两个 `BroadcastReceiver` 无用户可见文案;⑥ 工具:`i18n_align.py --subset` 增 `REDUNDANT-VS-UPPER` 检查,且 subset 模式不再打印超长 MISSING 清单 |
 | 2026-09-22 | 打包期语言过滤(`androidResources.localeFilters`) | ;`aapt2 dump configurations` 实测 APK 内带 27 个语言变体(依赖库的 ar/de/fr/ja/ko/ru… + en 各区域变体 + zh-rCN/zh-rTW)⇒ 值得过滤。**实踩坑**:AGP 把 localeFilters 原样透传成 `aapt2 -c`,脚本限定必须写 **`b+zh+Hant`**(写 BCP-47 的 `zh-Hant` 直接构建失败)。落地 `["en", "zh", "zh-rCN", "b+zh+Hant", "zh-rTW", "zh-rHK"]`;debug + release(R8/资源收缩)均 EXIT=0,两 APK 语言配置均只剩这 5 项(四语齐全);体积收益 KB 级(debug 83.96→83.959 MB)⇒ 定位为"显式声明交付语言",非瘦身手段;§3.1 加说明 + §9-14 |
 | 2026-09-26 | 本地源导入判据改造:删 2 条文案 | 删 `toast_local_direct_grant_hint`(直引不再拦导入)、`toast_local_grant_not_persisted`(目录授权不再作为直引前提,持久化提示失去意义)⇒ 四语各删 2 条,**港层只删前一条**(`grant_not_persisted` 本就未进港层)。其余本地源文案(`missing_files_hint` / `missing_files_all_files` / `tree_denied` / `tree_forbidden` / `refs_missing`)全部仍在用,口径未变 |
+| 2026-12-09 | 新增 §9 坑 16(CMP 不还原 `%%`) | 更新弹窗真机截图出现「11%%」定位:CMP `stringResource` 的替换正则只吃 `%1$d`/`%1$s`,`%%` 原样输出。新增 `ui/i18n/ComposeStrings.kt` 的 `stringResourceEscaped`,4 个 compose 侧 `%%` key 全部改走它(资源文件一个字未动,两棵资源树继续镜像);配套门禁 `.tools/compose_percent_gate.py` |

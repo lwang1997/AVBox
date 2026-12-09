@@ -40,6 +40,7 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import com.github.avbox.ui.resources.*
 import org.jetbrains.compose.resources.stringResource
+import com.github.avbox.osc.ui.i18n.stringResourceEscaped
 import com.github.avbox.osc.ui.theme.HsvColor
 
 @Composable
@@ -69,7 +70,7 @@ fun ThemeColorPickerSheet(
             Spacer(Modifier.height(12.dp))
 
             Text(
-                text = stringResource(Res.string.theme_brightness_value, (hsv[2] * 100f).toInt()),
+                text = stringResourceEscaped(Res.string.theme_brightness_value, (hsv[2] * 100f).toInt()),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
