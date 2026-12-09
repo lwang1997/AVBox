@@ -100,8 +100,10 @@ jobs:
           done
           ls -l .key/app-release.jks
 
+      # 只打 :app，避免顺带跑 :ui 等库模块单独 assemble（其 AAR 元数据校验依赖本机 compileSdk 37.1，
+      # 而发布产物只需 :app 的 release 变体，与本地构建命令保持一致）。
       - name: Build release APK
-        run: ./gradlew assembleRelease --no-daemon --stacktrace -PskipDesktop
+        run: ./gradlew :app:assembleRelease --no-daemon --stacktrace -PskipDesktop
 
       - name: Rename & verify APK
         id: apk
