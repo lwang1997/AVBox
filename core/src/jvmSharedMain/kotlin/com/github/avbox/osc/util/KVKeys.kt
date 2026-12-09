@@ -88,6 +88,7 @@ object KVKeys {
     const val INTRODB_ENABLED = "introdb_enabled"
     const val INTRODB_COUNTDOWN = "introdb_countdown"
     const val DOWNLOAD_CONCURRENCY = "download_concurrency"
+    const val DOWNLOAD_THREADS = "download_threads"
     const val DOWNLOAD_WIFI_ONLY = "download_wifi_only"
     const val DOWNLOAD_METHOD = "download_method"
     const val DOWNLOAD_AUTO_RESUME = "download_auto_resume"

@@ -29,7 +29,6 @@ import javax.crypto.spec.SecretKeySpec
 
 internal object HlsDownloader {
 
-    private const val SEGMENT_CONCURRENCY = 3
     private const val SEGMENT_ATTEMPTS = 3
 
     private val gson = Gson()
@@ -131,7 +130,7 @@ internal object HlsDownloader {
         playlist.segments.forEach { segment ->
             segmentFiles[segment.index] = segmentFile(dir, segment.index)
         }
-        val semaphore = Semaphore(SEGMENT_CONCURRENCY)
+        val semaphore = Semaphore(DownloadSettings.threads.coerceIn(1, 8))
         coroutineScope {
             playlist.segments.map { segment ->
                 async {

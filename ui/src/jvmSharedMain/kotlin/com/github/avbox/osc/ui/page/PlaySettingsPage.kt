@@ -386,6 +386,25 @@ fun PlaySettingsScreen(
                     )
                 }
                 if (mobile) {
+                    // 桌面下载引擎还没接分段并行，先只在手机端展示这一项。
+                    SettingsCard(SettingsCardPosition.MIDDLE) {
+                        val threadOptions = listOf(1, 2, 3, 4, 6, 8)
+                        var downloadThreads by remember { mutableStateOf(DownloadSettings.threads) }
+                        SettingsOptionMenuRow(
+                            title = stringResource(Res.string.settings_download_threads),
+                            leadingIconRes = Res.drawable.ic_download,
+                            valueText = downloadThreads.toString(),
+                            options = threadOptions.map { it.toString() },
+                            selectedIndex = threadOptions.indexOfFirst { it >= downloadThreads }
+                                .coerceAtLeast(0),
+                            onSelect = { idx ->
+                                downloadThreads = threadOptions[idx]
+                                DownloadSettings.threads = downloadThreads
+                            },
+                        )
+                    }
+                }
+                if (mobile) {
                 SettingsCard(SettingsCardPosition.MIDDLE) {
                     SettingsSwitchRow(
                         title = stringResource(Res.string.settings_download_wifi_only),

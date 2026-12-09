@@ -166,6 +166,7 @@
     <string name="download_service_channel_desc">顯示下載進度</string>
     <string name="settings_group_download">下載</string>
     <string name="settings_download_concurrency">同時下載數</string>
+    <string name="settings_download_threads">下載線程數</string>
     <string name="settings_download_wifi_only">僅在 Wi-Fi 下下載</string>
     <string name="settings_download_method">預設下載方式</string>
     <string name="settings_download_auto_resume">啟動時自動恢復</string>

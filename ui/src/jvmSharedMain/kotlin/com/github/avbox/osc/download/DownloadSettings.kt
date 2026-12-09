@@ -21,6 +21,16 @@ object DownloadSettings {
             KV.put(KVKeys.DOWNLOAD_CONCURRENCY, value.coerceIn(1, 3))
         }
 
+    /**
+     * 单个任务的下载连接数：HLS 分片并行数 / 直链分段并行数。
+     * 直链只有在服务端支持 Range 且文件足够大时才会真正开多连接，否则自动回落单连接。
+     */
+    var threads: Int
+        get() = KV.get(KVKeys.DOWNLOAD_THREADS, 3).coerceIn(1, 8)
+        set(value) {
+            KV.put(KVKeys.DOWNLOAD_THREADS, value.coerceIn(1, 8))
+        }
+
     var wifiOnly: Boolean
         get() = KV.get(KVKeys.DOWNLOAD_WIFI_ONLY, false)
         set(value) {

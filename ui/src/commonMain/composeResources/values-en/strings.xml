@@ -930,6 +930,7 @@
     <string name="download_service_channel_desc">Shows download progress</string>
     <string name="settings_group_download">Downloads</string>
     <string name="settings_download_concurrency">Concurrent downloads</string>
+    <string name="settings_download_threads">Download threads</string>
     <string name="settings_download_wifi_only">Download on Wi-Fi only</string>
     <string name="settings_download_method">Default method</string>
     <string name="settings_download_auto_resume">Resume on launch</string>
