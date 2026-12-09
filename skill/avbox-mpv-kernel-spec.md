@@ -74,7 +74,9 @@ libmpv 作为**第二内核**接在既有 `KernelPlayer` 契约下：宿主（`B
 
 ### 3.2 init 后（`applyPostInit`）
 
-`force-window=no`（`surfaceCreated` 才置 `yes`）、`idle=once`。
+`force-window=no`（`surfaceCreated` 才置 `yes`）、`idle=yes`。
+
+> `idle` **不能用 `once`**：换集/换线复用同一 core，走「`stop` → 再 `loadfile`」；`once` 会在第一条 playlist 结束（含主动 `stop`）后让 core 退出（`MPV_EVENT_SHUTDOWN`），之后的 `loadfile` 全部落空——表现为换集后一直 `PREPARING`、没有网速（EXO 正常）。退出只由 `release()` 的 `MPVLib.destroy()` 负责。
 
 ### 3.3 运行期属性
 

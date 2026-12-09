@@ -96,7 +96,9 @@ internal object MpvOptions {
 
     fun applyPostInit() {
         set("force-window", "no")
-        set("idle", "once")
+        // 不能用 once：换集是 stop → 同一个 core 再 loadfile，
+        // once 会让 core 在第一条文件结束/被 stop 后退出，表现为换集一直缓冲、无网速。
+        set("idle", "yes")
     }
 
     private fun set(name: String, value: String) {

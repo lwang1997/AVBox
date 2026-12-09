@@ -32,8 +32,11 @@ abstract class BaseMPVView(context: Context, attrs: AttributeSet?) : SurfaceView
         postInitOptions()
         // could mess up VO init before surfaceCreated() is called
         MPVLib.setOptionString("force-window", "no")
-        // need to idle at least once for playFile() logic to work
-        MPVLib.setOptionString("idle", "once")
+        // 必须常驻 idle。换集/换线是「同一个 core 先 stop 再 loadfile」：
+        // idle=once 会在第一条 playlist 结束（含主动 stop）后关闭 core（MPV_EVENT_SHUTDOWN），
+        // 之后的 loadfile 全部落到已退出的 core 上 → 换集后一直 PREPARING、没有网速。
+        // 真正退出由 release() 里的 MPVLib.destroy() 负责。
+        MPVLib.setOptionString("idle", "yes")
 
         holder.addCallback(this)
         observeProperties()
