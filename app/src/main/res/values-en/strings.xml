@@ -598,6 +598,7 @@
     <string name="update_cancel_download">Cancel download</string>
     <string name="update_now">Update now</string>
     <string name="update_later">Later</string>
+    <string name="update_mute_version">Do not auto-remind about this version</string>
     <string name="update_install">Install</string>
     <string name="update_retry">Retry</string>
     <string name="update_up_to_date">You are up to date</string>

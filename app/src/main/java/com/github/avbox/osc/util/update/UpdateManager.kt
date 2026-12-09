@@ -70,7 +70,7 @@ object UpdateManager {
             val cached = loadCached()
             if (cached != null &&
                 UpdateChecker.isNewer(cached) &&
-                cached.versionName != promptedVersion()
+                canAutoPrompt(cached.versionName)
             ) {
                 _state.update { it.copy(available = cached, prompt = cached) }
             }
@@ -100,6 +100,23 @@ object UpdateManager {
             KV.put(KVKeys.UPDATE_PROMPTED_VERSION, versionName)
         }
         _state.update { it.copy(prompt = null) }
+    }
+
+    /** 该版本是否已被用户屏蔽自动提醒（弹窗里的勾选框状态）。 */
+    fun isMuted(versionName: String): Boolean =
+        versionName.isNotBlank() && versionName == mutedVersion()
+
+    /**
+     * 屏蔽 / 解除屏蔽某版本的自动提醒：屏蔽后启动与后台检查都不再弹窗，
+     * 设置页的手动检查与「可更新至 vX」提示不受影响。
+     */
+    fun setMuted(versionName: String, muted: Boolean) {
+        if (versionName.isBlank()) return
+        if (muted) {
+            KV.put(KVKeys.UPDATE_MUTED_VERSION, versionName)
+        } else if (isMuted(versionName)) {
+            KV.put(KVKeys.UPDATE_MUTED_VERSION, "")
+        }
     }
 
     fun startDownload(context: Context, info: UpdateInfo) {
@@ -210,7 +227,7 @@ object UpdateManager {
         }
 
         lastResult = CheckResult.Available(info)
-        val shouldPrompt = showPrompt && info.versionName != promptedVersion()
+        val shouldPrompt = showPrompt && canAutoPrompt(info.versionName)
         _state.update { current ->
             current.copy(
                 checking = false,
@@ -287,6 +304,12 @@ object UpdateManager {
     }
 
     private fun promptedVersion(): String = KV.get(KVKeys.UPDATE_PROMPTED_VERSION, "")
+
+    private fun mutedVersion(): String = KV.get(KVKeys.UPDATE_MUTED_VERSION, "")
+
+    /** 自动弹窗（启动 / 24h 后台刷新）的门槛：已提示过或已屏蔽的版本都不再弹。 */
+    private fun canAutoPrompt(versionName: String): Boolean =
+        versionName != promptedVersion() && versionName != mutedVersion()
 
     private fun updateDir(context: Context): File = File(context.cacheDir, "update")
 

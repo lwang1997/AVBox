@@ -761,6 +761,7 @@ fun SettingsPage(
             info = availableUpdate,
             download = updateState.download,
             checking = updateState.checking,
+            muted = UpdateManager.isMuted(availableUpdate.versionName),
             onUpdate = { UpdateManager.startDownload(context.applicationContext, availableUpdate) },
             onCancelDownload = { UpdateManager.cancelDownload() },
             onInstall = { file ->
@@ -781,6 +782,7 @@ fun SettingsPage(
                 }
             },
             onDismiss = { showUpdateDialog = false },
+            onMuteChange = { UpdateManager.setMuted(availableUpdate.versionName, it) },
         )
     }
 }

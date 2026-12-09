@@ -598,6 +598,7 @@
     <string name="update_cancel_download">取消下載</string>
     <string name="update_now">立即更新</string>
     <string name="update_later">稍後</string>
+    <string name="update_mute_version">不再自動提醒此版本更新</string>
     <string name="update_install">安裝</string>
     <string name="update_retry">重試</string>
     <string name="update_up_to_date">已是最新版本</string>

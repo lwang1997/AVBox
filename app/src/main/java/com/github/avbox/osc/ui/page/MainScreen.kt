@@ -75,6 +75,7 @@ fun MainScreen() {
                 info = prompt,
                 download = updateState.download,
                 checking = updateState.checking,
+                muted = UpdateManager.isMuted(prompt.versionName),
                 onUpdate = { UpdateManager.startDownload(context.applicationContext, prompt) },
                 onCancelDownload = { UpdateManager.cancelDownload() },
                 onInstall = { file ->
@@ -95,6 +96,7 @@ fun MainScreen() {
                     }
                 },
                 onDismiss = { UpdateManager.dismissPrompt() },
+                onMuteChange = { UpdateManager.setMuted(prompt.versionName, it) },
             )
         }
     }

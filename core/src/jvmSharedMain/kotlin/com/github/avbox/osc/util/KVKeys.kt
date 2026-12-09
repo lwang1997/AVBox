@@ -193,4 +193,6 @@ object KVKeys {
     const val UPDATE_LAST_CHECK_AT = "update_last_check_at"
     const val UPDATE_LAST_RESULT = "update_last_result"
     const val UPDATE_PROMPTED_VERSION = "update_prompted_version"
+    /** 用户在弹窗里勾了「不再自动提醒此版本更新」的版本号；只挡自动弹窗，不挡手动检查 */
+    const val UPDATE_MUTED_VERSION = "update_muted_version"
 }
