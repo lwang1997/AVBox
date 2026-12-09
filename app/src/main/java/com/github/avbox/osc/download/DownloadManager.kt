@@ -55,6 +55,8 @@ object DownloadManager {
     private val queue = Channel<String>(Channel.UNLIMITED)
     private val jobs = ConcurrentHashMap<String, kotlinx.coroutines.Job>()
     private val inFlight = ConcurrentHashMap.newKeySet<String>()
+    /** 用户在同名冲突对话框里选了「覆盖」的任务：发布时删旧文件、原样落盘。只在进程内传递，不落库。 */
+    private val overwriteIds = ConcurrentHashMap.newKeySet<String>()
     private val lastDbWrite = ConcurrentHashMap<String, Long>()
     private val speedSamples = ConcurrentHashMap<String, SpeedSample>()
     private data class SpeedSample(val time: Long, val bytes: Long)
@@ -88,7 +90,7 @@ object DownloadManager {
         registerNetworkCallback()
     }
 
-    suspend fun enqueue(request: DownloadRequest): String {
+    suspend fun enqueue(request: DownloadRequest, overwrite: Boolean = false): String {
         ensureWorkers()
         val existing = _tasks.value.firstOrNull { task ->
             task.status != DownloadStatus.COMPLETED &&
@@ -147,6 +149,7 @@ object DownloadManager {
             completedAt = 0L,
         )
         withContext(NonCancellable) {
+            if (overwrite) overwriteIds.add(task.id)
             repository.upsert(task)
             refresh()
         }
@@ -307,8 +310,12 @@ object DownloadManager {
                 output.nameHint ?: task.fileName,
                 output.ext,
             )
-            val published = DownloadStorage.publish(output.file, task, displayName)
-                ?: throw DownloadException(DownloadErrorKind.STORAGE, "保存文件失败")
+            val published = DownloadStorage.publish(
+                output.file,
+                task,
+                displayName,
+                overwrite = overwriteIds.remove(id),
+            ) ?: throw DownloadException(DownloadErrorKind.STORAGE, "保存文件失败")
             val completed = task.copy(
                 fileName = displayName,
                 totalBytes = output.file.length(),

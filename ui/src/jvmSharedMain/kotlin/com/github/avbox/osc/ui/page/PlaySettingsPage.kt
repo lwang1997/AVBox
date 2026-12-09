@@ -397,9 +397,22 @@ fun PlaySettingsScreen(
                             options = threadOptions.map { it.toString() },
                             selectedIndex = threadOptions.indexOfFirst { it >= downloadThreads }
                                 .coerceAtLeast(0),
-                            onSelect = { idx ->
-                                downloadThreads = threadOptions[idx]
-                                DownloadSettings.threads = downloadThreads
+                        onSelect = { idx ->
+                            downloadThreads = threadOptions[idx]
+                            DownloadSettings.threads = downloadThreads
+                        },
+                    )
+                    }
+                    SettingsCard(SettingsCardPosition.MIDDLE) {
+                        var downloadSubfolder by remember { mutableStateOf(DownloadSettings.subfolder) }
+                        SettingsSwitchRow(
+                            title = stringResource(Res.string.settings_download_subfolder),
+                            leadingIconRes = Res.drawable.ic_download,
+                            subtitle = stringResource(Res.string.settings_download_subfolder_subtitle),
+                            checked = downloadSubfolder,
+                            onCheckedChange = {
+                                downloadSubfolder = it
+                                DownloadSettings.subfolder = it
                             },
                         )
                     }

@@ -31,6 +31,16 @@ object DownloadSettings {
             KV.put(KVKeys.DOWNLOAD_THREADS, value.coerceIn(1, 8))
         }
 
+    /**
+     * 是否按影片建立独立子目录（Download/AVBox/<影片名>/）。
+     * 关掉后所有文件直接落在 Download/AVBox/ 根目录，文件名本身已含「片名 - 集名」不会撞名。
+     */
+    var subfolder: Boolean
+        get() = KV.get(KVKeys.DOWNLOAD_SUBFOLDER, true)
+        set(value) {
+            KV.put(KVKeys.DOWNLOAD_SUBFOLDER, value)
+        }
+
     var wifiOnly: Boolean
         get() = KV.get(KVKeys.DOWNLOAD_WIFI_ONLY, false)
         set(value) {

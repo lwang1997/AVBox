@@ -932,6 +932,8 @@
     <string name="settings_group_download">Downloads</string>
     <string name="settings_download_concurrency">Concurrent downloads</string>
     <string name="settings_download_threads">Download threads</string>
+    <string name="settings_download_subfolder">Per-movie subfolder</string>
+    <string name="settings_download_subfolder_subtitle">When off, files are saved directly in Download/AVBox</string>
     <string name="settings_download_wifi_only">Download on Wi-Fi only</string>
     <string name="settings_download_method">Default method</string>
     <string name="settings_download_auto_resume">Resume on launch</string>

@@ -68,6 +68,8 @@ import com.github.avbox.osc.ui.components.LocalTopBarGlassBackdrop
 import com.github.avbox.osc.ui.components.PosterBackdrop
 import com.github.avbox.osc.ui.components.VodCardMenu
 import com.github.avbox.osc.ui.components.rememberVodCardMenuState
+import com.github.avbox.osc.download.DownloadConflict
+import com.github.avbox.osc.ui.download.DownloadConflictDialog
 import com.github.avbox.osc.ui.download.DownloadMethodDialog
 import com.github.avbox.osc.ui.theme.AppThemeState
 import com.github.avbox.osc.ui.settings.UiSettingsState
@@ -460,6 +462,10 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
                 onIdm = { prompt.pickIdm() },
                 onDismiss = { prompt.cancel() },
             )
+        }
+        val conflictPrompt by DownloadConflict.current.collectAsState()
+        conflictPrompt?.let { prompt ->
+            DownloadConflictDialog(prompt)
         }
         activity.downloadBatch?.let { batch ->
             AVBoxAlertDialog(

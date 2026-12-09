@@ -113,13 +113,54 @@ object DownloadStorage {
         else -> "application/octet-stream"
     }
 
-    fun publish(tempFile: File, task: DownloadTask, fileName: String): String? {
+    fun publish(
+        tempFile: File,
+        task: DownloadTask,
+        fileName: String,
+        overwrite: Boolean = false,
+    ): String? {
         val ctx = AppContextHolder.context() ?: return null
         if (!tempFile.exists()) return null
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            publishToMediaStore(ctx, tempFile, task, fileName)
+            publishToMediaStore(ctx, tempFile, task, fileName, overwrite)
         } else {
-            publishToFileSystem(ctx, tempFile, task, fileName)
+            publishToFileSystem(ctx, tempFile, task, fileName, overwrite)
+        }
+    }
+
+    /**
+     * 同名冲突检测：按发布路径的同一套规则（子目录开关 + MediaStore / 文件系统）查目标是否已存在。
+     * 用于入队前的「覆盖 / 跳过 / 加序号」询问，避免用户下完一个 GB 级文件才发现多了个 (1) 副本。
+     */
+    fun existsInTarget(dirHint: String?, fileName: String): Boolean {
+        val ctx = AppContextHolder.context() ?: return false
+        val relative = targetRelativePath(dirHint)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            return existsInMediaStore(ctx.contentResolver, relative, fileName)
+        }
+        val writeGranted = ContextCompat.checkSelfPermission(
+            ctx,
+            android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
+        ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val dir = if (writeGranted) {
+            @Suppress("DEPRECATION")
+            File(
+                Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
+                relative,
+            )
+        } else {
+            val base = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: ctx.filesDir
+            File(base, relative)
+        }
+        return File(dir, fileName).exists()
+    }
+
+    private fun targetRelativePath(dirHint: String?): String {
+        val sub = sanitizeName(dirHint)
+        return if (DownloadSettings.subfolder && sub.isNotEmpty()) {
+            DOWNLOAD_ROOT + "/" + ROOT_DIR + "/" + sub
+        } else {
+            DOWNLOAD_ROOT + "/" + ROOT_DIR
         }
     }
 
@@ -144,10 +185,17 @@ object DownloadStorage {
         tempFile: File,
         task: DownloadTask,
         fileName: String,
+        overwrite: Boolean,
     ): String? {
         val resolver = ctx.contentResolver
-        val relative = DOWNLOAD_ROOT + "/" + ROOT_DIR + "/" + sanitizeName(task.dirHint ?: task.vodName)
-        val displayName = uniqueMediaStoreName(resolver, relative, fileName)
+        val relative = targetRelativePath(task.dirHint ?: task.vodName)
+        val displayName = if (overwrite) {
+            // 覆盖模式：先删旧文件再原样落盘，不做 (1) 序号改名。
+            deleteFromMediaStore(resolver, relative, fileName)
+            fileName
+        } else {
+            uniqueMediaStoreName(resolver, relative, fileName)
+        }
         val mime = mimeForExtension(fileName.substringAfterLast('.', ""))
         val values = ContentValues().apply {
             put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
@@ -163,7 +211,7 @@ object DownloadStorage {
             null
         }
         if (uri == null) {
-            return publishToFileSystem(ctx, tempFile, task, fileName)
+            return publishToFileSystem(ctx, tempFile, task, fileName, overwrite)
         }
         var ok = false
         try {
@@ -190,10 +238,12 @@ object DownloadStorage {
         tempFile: File,
         task: DownloadTask,
         fileName: String,
+        overwrite: Boolean,
     ): String? {
         val dir = targetDir(ctx, task)
         if (!dir.exists() && !dir.mkdirs()) return null
-        val target = uniqueFile(dir, fileName)
+        if (overwrite) File(dir, fileName).delete()
+        val target = if (overwrite) File(dir, fileName) else uniqueFile(dir, fileName)
         return try {
             tempFile.inputStream().use { input ->
                 target.outputStream().use { out -> input.copyTo(out, DEFAULT_BUFFER_SIZE) }
@@ -207,21 +257,21 @@ object DownloadStorage {
     }
 
     private fun targetDir(ctx: Context, task: DownloadTask): File {
-        val sub = sanitizeName(task.dirHint ?: task.vodName)
         val writeGranted = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q ||
             ContextCompat.checkSelfPermission(
                 ctx,
                 android.Manifest.permission.WRITE_EXTERNAL_STORAGE,
             ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+        val relative = targetRelativePath(task.dirHint ?: task.vodName)
         return if (writeGranted) {
             @Suppress("DEPRECATION")
             File(
                 Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-                "$ROOT_DIR/$sub",
+                relative,
             )
         } else {
             val base = ctx.getExternalFilesDir(Environment.DIRECTORY_MOVIES) ?: ctx.filesDir
-            File(base, "$ROOT_DIR/$sub")
+            File(base, relative)
         }
     }
 
@@ -260,18 +310,38 @@ object DownloadStorage {
         displayName: String,
     ): Boolean {
         val projection = arrayOf(MediaStore.MediaColumns._ID)
-        val selection = MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " +
+        val selection = MediaStore.MediaColumns.RELATIVE_PATH + "=? OR " +
+            MediaStore.MediaColumns.RELATIVE_PATH + "=? AND " +
             MediaStore.MediaColumns.DISPLAY_NAME + "=?"
         return try {
             resolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 projection,
-                selection,
-                arrayOf(relative, displayName),
+                MediaStore.MediaColumns.RELATIVE_PATH + " IN (?, ?) AND " +
+                    MediaStore.MediaColumns.DISPLAY_NAME + "=?",
+                arrayOf(relative, relative.trimEnd('/') + "/", displayName),
                 null,
             )?.use { it.moveToFirst() } ?: false
         } catch (_: Throwable) {
             false
+        }
+    }
+
+    /** 覆盖模式专用：按 (RELATIVE_PATH, DISPLAY_NAME) 精确删除旧文件。 */
+    private fun deleteFromMediaStore(
+        resolver: android.content.ContentResolver,
+        relative: String,
+        displayName: String,
+    ) {
+        try {
+            resolver.delete(
+                MediaStore.Downloads.EXTERNAL_CONTENT_URI,
+                MediaStore.MediaColumns.RELATIVE_PATH + " IN (?, ?) AND " +
+                    MediaStore.MediaColumns.DISPLAY_NAME + "=?",
+                arrayOf(relative, relative.trimEnd('/') + "/", displayName),
+            )
+        } catch (th: Throwable) {
+            AppLog.e("DownloadStorage", th)
         }
     }
 

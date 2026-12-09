@@ -883,6 +883,14 @@
     <string name="download_add_failed">添加下载任务失败</string>
     <string name="download_requires_stop_playback">请先退出当前播放再批量下载</string>
     <string name="download_added_n">已添加 %1$d 个下载任务</string>
+    <string name="download_added_and_skipped">已添加 %1$d 个任务，跳过 %2$d 个已存在文件</string>
+    <string name="download_skipped_n">已跳过 %1$d 个已存在的文件</string>
+    <string name="download_skipped_one">文件已存在，已跳过</string>
+    <string name="download_exists_title">文件已存在</string>
+    <string name="download_exists_message">已存在同名文件：\n%1$s</string>
+    <string name="download_exists_overwrite">覆盖</string>
+    <string name="download_exists_skip">跳过</string>
+    <string name="download_exists_keep">加序号保存</string>
     <string name="download_resolve_failed">解析失败 %1$d 个</string>
     <string name="download_batch_select">下载</string>
     <string name="download_batch_all">全选</string>

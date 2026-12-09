@@ -27,6 +27,8 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.github.avbox.osc.R
 import com.github.avbox.osc.bean.DownloadKind
 import com.github.avbox.osc.bean.DownloadRequest
+import com.github.avbox.osc.download.DownloadConflict
+import com.github.avbox.osc.download.DownloadConflictPrompt
 import com.github.avbox.osc.download.DownloadManager
 import com.github.avbox.osc.download.DownloadSettings
 import com.github.avbox.osc.download.DownloadStorage
@@ -617,6 +619,9 @@ class DetailActivity : BaseActivity(), PageHost {
         AppLog.i("echo-download-batch start total=${indices.size} method=$method")
         var added = 0
         var failed = 0
+        var skipped = 0
+        // 同名冲突的选择在本批内记忆：第一个冲突弹窗询问，后续冲突沿用同一选择。
+        var conflictChoice: Int? = null
         indices.forEachIndexed { position, index ->
             downloadBatch = downloadBatch?.copy(current = position + 1)
             val session = vm.selectEpisodeForDownload(index)
@@ -652,27 +657,49 @@ class DetailActivity : BaseActivity(), PageHost {
                     )
                 }
                 if (!handled) {
-                    runCatching {
-                        DownloadManager.enqueue(
-                            DownloadRequest(
-                                url = resolved.url,
-                                headers = resolved.headers,
-                                kindHint = if (isHlsUrl(resolved.url)) DownloadKind.HLS else null,
-                                title = vod.name ?: "",
-                                fileName = null,
-                                sourceKey = session.sourceKey(),
-                                vodId = vod.id,
-                                vodName = vod.name,
-                                playFlag = vod.playFlag,
-                                episodeIndex = vod.playIndex,
-                                episodeName = series?.name,
-                                rawSeriesUrl = series?.url,
-                            ),
-                        )
-                        added++
-                    }.onFailure {
-                        AppLog.e("DownloadManager", it)
-                        failed++
+                    val ext = if (isHlsUrl(resolved.url)) {
+                        "ts"
+                    } else {
+                        DownloadStorage.extensionFromUrl(resolved.url) ?: "mp4"
+                    }
+                    val conflictName = DownloadStorage.buildFileName(vod.name, series?.name, vod.name, ext)
+                    val request = DownloadRequest(
+                        url = resolved.url,
+                        headers = resolved.headers,
+                        kindHint = if (isHlsUrl(resolved.url)) DownloadKind.HLS else null,
+                        title = vod.name ?: "",
+                        fileName = null,
+                        sourceKey = session.sourceKey(),
+                        vodId = vod.id,
+                        vodName = vod.name,
+                        playFlag = vod.playFlag,
+                        episodeIndex = vod.playIndex,
+                        episodeName = series?.name,
+                        rawSeriesUrl = series?.url,
+                    )
+                    var overwrite = false
+                    var skip = false
+                    if (DownloadStorage.existsInTarget(vod.name, conflictName)) {
+                        when (
+                            conflictChoice
+                                ?: DownloadConflict.ask(this@DetailActivity, conflictName)
+                                    .also { conflictChoice = it }
+                        ) {
+                            DownloadConflictPrompt.CHOICE_SKIP -> skip = true
+                            DownloadConflictPrompt.CHOICE_OVERWRITE -> overwrite = true
+                        }
+                    }
+                    if (skip) {
+                        // 文件已存在：不重复下载，直接复用旧文件。
+                        skipped++
+                    } else {
+                        runCatching {
+                            DownloadManager.enqueue(request, overwrite = overwrite)
+                            added++
+                        }.onFailure {
+                            AppLog.e("DownloadManager", it)
+                            failed++
+                        }
                     }
                 } else {
                     added++
@@ -680,11 +707,18 @@ class DetailActivity : BaseActivity(), PageHost {
             }
             if (position < indices.lastIndex) delay(1200)
         }
-        AppLog.i("echo-download-batch done added=$added failed=$failed")
+        AppLog.i("echo-download-batch done added=$added failed=$failed skipped=$skipped")
         if (added > 0) {
+            val message = if (skipped > 0) {
+                getString(R.string.download_added_and_skipped, added, skipped)
+            } else {
+                getString(R.string.download_added_n, added)
+            }
+            Toast.makeText(this@DetailActivity, message, Toast.LENGTH_SHORT).show()
+        } else if (skipped > 0) {
             Toast.makeText(
                 this@DetailActivity,
-                getString(R.string.download_added_n, added),
+                getString(R.string.download_skipped_n, skipped),
                 Toast.LENGTH_SHORT,
             ).show()
         }

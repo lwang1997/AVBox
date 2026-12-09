@@ -19,6 +19,8 @@ import com.github.avbox.osc.bean.DownloadKind
 import com.github.avbox.osc.bean.DownloadRequest
 import com.github.avbox.osc.bean.DownloadResolvedUrl
 import com.github.avbox.osc.bean.VodInfo
+import com.github.avbox.osc.download.DownloadConflict
+import com.github.avbox.osc.download.DownloadConflictPrompt
 import com.github.avbox.osc.download.DownloadManager
 import com.github.avbox.osc.download.DownloadStorage
 import com.github.avbox.osc.download.ExternalDownloader
@@ -430,6 +432,21 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
         fileName: String,
     ) {
         scope.launch {
+            // 同名冲突：先问用户覆盖/跳过/加序号，别下完一个 GB 级文件才发现多了 (1) 副本。
+            var overwrite = false
+            if (DownloadStorage.existsInTarget(vod?.name, fileName)) {
+                when (DownloadConflict.ask(attachedActivity, fileName)) {
+                    DownloadConflictPrompt.CHOICE_SKIP -> {
+                        Toast.makeText(
+                            hostContext,
+                            hostContext.getString(R.string.download_skipped_one),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                        return@launch
+                    }
+                    DownloadConflictPrompt.CHOICE_OVERWRITE -> overwrite = true
+                }
+            }
             runCatching {
                 DownloadManager.enqueue(
                     DownloadRequest(
@@ -446,6 +463,7 @@ class PlayContainer(activity: Activity) : FrameLayout(activity), CustomAdapt, Pl
                         episodeName = series?.name,
                         rawSeriesUrl = series?.url,
                     ),
+                    overwrite = overwrite,
                 )
             }.onSuccess {
                 Toast.makeText(

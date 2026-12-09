@@ -883,6 +883,14 @@
     <string name="download_add_failed">Failed to add download</string>
     <string name="download_requires_stop_playback">Stop playback before batch downloading</string>
     <string name="download_added_n">Added %1$d download task(s)</string>
+    <string name="download_added_and_skipped">Added %1$d task(s), skipped %2$d existing file(s)</string>
+    <string name="download_skipped_n">Skipped %1$d existing file(s)</string>
+    <string name="download_skipped_one">File already exists, skipped</string>
+    <string name="download_exists_title">File already exists</string>
+    <string name="download_exists_message">A file with the same name already exists:\n%1$s</string>
+    <string name="download_exists_overwrite">Overwrite</string>
+    <string name="download_exists_skip">Skip</string>
+    <string name="download_exists_keep">Save with number</string>
     <string name="download_resolve_failed">Failed to resolve %1$d episode(s)</string>
     <string name="download_batch_select">Download</string>
     <string name="download_batch_all">Select all</string>
