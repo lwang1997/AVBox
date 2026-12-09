@@ -27,7 +27,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalWindowInfo
 import com.github.avbox.osc.download.DownloadConflict
-import com.github.avbox.osc.ui.download.DownloadConflictDialog
 import com.github.avbox.osc.ui.platform.screenOrientationLandscape
 import org.jetbrains.compose.resources.stringResource
 import androidx.compose.ui.text.font.FontWeight
