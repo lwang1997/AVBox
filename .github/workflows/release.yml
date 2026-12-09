@@ -77,7 +77,12 @@ jobs:
           yes 2>/dev/null | sdkmanager --licenses > /dev/null 2>&1 || true
           ARGS=("$PLATFORM" "$NDK")
           [ -n "$BUILD_TOOLS" ] && ARGS+=("$BUILD_TOOLS")
-          sdkmanager "${ARGS[@]}"
+          # sdkmanager --list 里可能出现当前仓库装不上的预览版 build-tools（如 38.0.0）。
+          # 装不上就回退为只装 platform/NDK，build-tools 交给 AGP 自动补齐。
+          sdkmanager "${ARGS[@]}" || {
+            echo "::warning::带 build-tools 安装失败，回退为只装 platform/NDK"
+            sdkmanager "$PLATFORM" "$NDK"
+          }
 
           test -d "$SDK_ROOT/platforms/${PLATFORM#platforms;}" \
             || { echo "::error::$PLATFORM 未安装"; exit 1; }

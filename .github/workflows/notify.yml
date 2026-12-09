@@ -30,6 +30,9 @@ permissions:
 jobs:
   notify-on-release:
     runs-on: ubuntu-latest
+    # 步骤级 if 读不到 secrets，先落到 job 级 env 再判断，避免未配置时整条流水线变红
+    env:
+      TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
     steps:
       # tag 来源：workflow_call / workflow_dispatch 取 inputs.tag，release 事件取 event.release.tag_name
       - name: Resolve release context
@@ -95,6 +98,7 @@ jobs:
           } >> "$GITHUB_OUTPUT"
 
       - name: Send Telegram notification
+        if: env.TELEGRAM_CHAT_ID != ''
         uses: cbrgm/telegram-github-action@v1
         with:
           token: ${{ secrets.TELEGRAM_TOKEN }}
@@ -114,7 +118,7 @@ jobs:
 
       # APK 已压到 Telegram Bot API 的 50MB 上限内，直接作为文档附件发送；不带 caption，文件名与体积由 Telegram 自己展示
       - name: Send Telegram APK attachment
-        if: steps.fetch.outputs.apk != ''
+        if: steps.fetch.outputs.apk != '' && env.TELEGRAM_CHAT_ID != ''
         uses: cbrgm/telegram-github-action@v1
         with:
           token: ${{ secrets.TELEGRAM_TOKEN }}
