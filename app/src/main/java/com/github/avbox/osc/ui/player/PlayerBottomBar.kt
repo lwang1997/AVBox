@@ -16,7 +16,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
@@ -67,6 +66,13 @@ private const val SEEK_STEP_MS = 10_000L
 
 // 小窗按钮保持固定触摸尺寸，不随容器缩小
 private val PreviewButtonBox = 40.dp
+
+/**
+ * 小窗控制行走单行布局的最小宽度：播放 40 + 时间约 120 + 3×(40+6) = 316dp，再留点余量。
+ * 窄于它就折成两行——小窗宽度是按**视频画面比例**收进 Hero 约束框的，竖屏片只有一百多 dp，
+ * 单行固定尺寸会把右侧的画中画 / 选集 / 全屏挤出窗口。
+ */
+private val PreviewSingleRowMinWidth = 320.dp
 
 /*
  * 图标绘制尺寸 = 容器 × 比例。这几个比例不是「等比缩放」，而是按墨迹高度逐个标定的：
@@ -178,29 +184,7 @@ fun PlayerBottomBar(
                     .fillMaxWidth()
                     .padding(bottom = 2.dp),
             )
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                PreviewPlayPauseButton(state, actions)
-                CurrentTimeText(state)
-                Spacer(Modifier.weight(1f))
-                PreviewActionButton(
-                    iconRes = Res.drawable.player_ic_pip,
-                    contentDescription = stringResource(Res.string.player_picture_in_picture),
-                    onClick = actions::onPictureInPictureClicked,
-                )
-                PreviewActionButton(
-                    iconRes = Res.drawable.player_ic_menu_episodes,
-                    contentDescription = stringResource(Res.string.detail_episodes),
-                    onClick = actions::onEpisodeClicked,
-                )
-                PreviewActionButton(
-                    iconRes = Res.drawable.player_ic_fullscreen,
-                    contentDescription = stringResource(Res.string.player_fullscreen),
-                    onClick = actions::onFullscreenClicked,
-                )
-            }
+            PreviewControlsRow(state = state, actions = actions)
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 PlayerSeekRow(
@@ -401,8 +385,15 @@ private fun TimeRangeText(state: PlayerUiState) {
 
 @Composable
 private fun CurrentTimeText(state: PlayerUiState, modifier: Modifier = Modifier) {
+    // 小窗紧凑底栏里只有这一处时间（左上角「已播 / 总长」药丸在 previewMode 下是隐藏的），
+    // 所以把总时长一起带上，与全屏时的药丸同一格式；总长未知（直播 / 还没读到）时只显示已播。
+    val text = if (state.duration > 0) {
+        stringForTime(state.seekPreviewOrPosition) + " / " + stringForTime(state.duration)
+    } else {
+        stringForTime(state.seekPreviewOrPosition)
+    }
     Text(
-        text = stringForTime(state.seekPreviewOrPosition),
+        text = text,
         color = Color.White,
         fontSize = playerTextSize(20f),
         fontWeight = FontWeight.Medium,
@@ -435,6 +426,77 @@ private fun PreviewActionButton(
                 .offset(y = opticalOffsetY(iconRes, iconSize)),
         )
     }
+}
+
+/**
+ * 小窗控制行：窗口够宽时保持原来的单行（时间在左、三个动作按钮在右）；
+ * 窄于 [PreviewSingleRowMinWidth] 时折成两行，第一行播放 + 时间、第二行三个动作按钮靠右。
+ * 两种布局里按钮尺寸都不缩放（保持 40dp 触摸区），宁可折行也不把图标缩到点不准。
+ */
+@Composable
+private fun PreviewControlsRow(
+    state: PlayerUiState,
+    actions: PlayerActions,
+) {
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        if (maxWidth >= PreviewSingleRowMinWidth) {
+            // 左组可收缩（weight + fill=false）：即便时间串很长，也只会先压缩时间，
+            // 右边三个按钮始终拿得到 3×46dp，不会被挤出窗口
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Row(
+                    modifier = Modifier.weight(1f, fill = false),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PreviewPlayPauseButton(state, actions)
+                    CurrentTimeText(state)
+                }
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    PreviewActionButtons(actions)
+                }
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PreviewPlayPauseButton(state, actions)
+                    CurrentTimeText(state)
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    PreviewActionButtons(actions)
+                }
+            }
+        }
+    }
+}
+
+/** 小窗右侧三个动作按钮：画中画 / 选集 / 全屏。 */
+@Composable
+private fun RowScope.PreviewActionButtons(actions: PlayerActions) {
+    PreviewActionButton(
+        iconRes = Res.drawable.player_ic_pip,
+        contentDescription = stringResource(Res.string.player_picture_in_picture),
+        onClick = actions::onPictureInPictureClicked,
+    )
+    PreviewActionButton(
+        iconRes = Res.drawable.player_ic_menu_episodes,
+        contentDescription = stringResource(Res.string.detail_episodes),
+        onClick = actions::onEpisodeClicked,
+    )
+    PreviewActionButton(
+        iconRes = Res.drawable.player_ic_fullscreen,
+        contentDescription = stringResource(Res.string.player_fullscreen),
+        onClick = actions::onFullscreenClicked,
+    )
 }
 
 @Composable
