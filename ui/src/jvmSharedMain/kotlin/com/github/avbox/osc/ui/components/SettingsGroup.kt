@@ -307,7 +307,8 @@ fun SettingsSwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         leadingIconRes?.let { RowLeadingIcon(it, enabled) }
-        Column(modifier = Modifier.weight(1f)) {
+        // 尾部留白：开关是胶囊形、中线处最靠左，文字顶满列宽会贴上甚至被开关压住。
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
             RowTitle(title = title, enabled = enabled)
             if (subtitle != null) {
                 RowSubtitle(text = subtitle, enabled = enabled, maxLines = subtitleMaxLines)
