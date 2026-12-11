@@ -77,4 +77,30 @@ class DesktopPanLoginTest {
         assertTrue(File(root, "uc_cookie.txt").isFile)
         assertFalse(File(root, "quark_cookie.txt").exists())
     }
+
+    @Test
+    fun baiduWritesJarPanBaiduFile() {
+        val baidu = DesktopPanLogin.target("baidu")!!
+        // jar: merge.b.j 用 /baidu.txt 的 "cookie" 字段，格式与夸克一致
+        assertEquals("baidu.txt", baidu.fileName)
+        assertTrue(DesktopPanLogin.save(baidu, "BDUSS=abc; STOKEN=def; BAIDUID=x"))
+        val file = File(root, "baidu.txt")
+        assertTrue(file.isFile)
+        assertTrue(file.readText().startsWith("{\"cookie\":\"BDUSS=abc"))
+        assertEquals("BDUSS=abc", DesktopPanLogin.savedCookie(baidu).substringBefore(";"))
+    }
+
+    @Test
+    fun baiduAnonymousCookieIsNotLogin() {
+        val baidu = DesktopPanLogin.target("baidu")!!
+        // 未登录的百度也只下发 BAIDUID，不能当成登录态
+        assertFalse(DesktopPanLogin.looksLoggedIn(baidu, "BAIDUID=123:FG=1"))
+        assertTrue(DesktopPanLogin.looksLoggedIn(baidu, "BAIDUID=123; BDUSS=xyz"))
+    }
+
+    @Test
+    fun targetsCoverCookieBasedPansOnly() {
+        // 只有凭证是 `{"cookie":"…"}` 的网盘才能在桌面用网页登录适配
+        assertEquals(listOf("quark", "uc", "baidu"), DesktopPanLogin.targets.map { it.id })
+    }
 }

@@ -11,13 +11,14 @@ import java.net.URI
 /**
  * 桌面端网盘登录：把浏览器登录后的 Cookie 落进 jar 爬虫读取的文件。
  *
- * jar 里的 `PanQuark` / `PanUC` 通过 `merge.m.k.b("/quark_cookie.txt")` 取文件：
- * 根目录是 `Environment.getExternalStorageDirectory()/TVBox`，内容形如
- * `{"cookie":"__puus=...; b-user-id=..."}`；读取时每次都重新读文件，所以登录后
- * 重新拉一次分类即可生效，不需要重启。
+ * jar 里的 `PanQuark` / `PanUC` / `PanBaidu` 都通过 `merge.m.k.b("/xxx.txt")` 取文件：
+ * 根目录是 `Environment.getExternalStorageDirectory()/TVBox`，内容是**同一个格式**
+ * `{"cookie":"__puus=...; b-user-id=..."}`（jar 侧用 `r("cookie")` 读 key）；
+ * 每次调用都重新读文件，所以登录后重新拉一次分类即可生效，不需要重启。
  *
- * 阿里/百度/天翼/123/迅雷/光鸭走的是 OAuth token（`/aliyun.txt`、`/baidu.txt` …），
- * 网页登录拿不到可用凭证，桌面端只支持夸克与 UC 的 Cookie 模式。
+ * 阿里/天翼/123/迅雷/光鸭 的文件不是 Cookie：`/aliyun.txt` 是 jar 用 Gson 序列化的
+ * token bean、`/cloud189.txt` 还要 sessionKey/accessToken 等（都是网页登录拿不到的字段），
+ * 这些只能用手机端配置中心那套 Android 流程产生，桌面端未做。
  */
 object DesktopPanLogin {
 
@@ -50,6 +51,16 @@ object DesktopPanLogin {
             cookieUrl = "https://drive.uc.cn/",
             fileName = "uc_cookie.txt",
             loginKeys = listOf("__puus", "__pus"),
+        ),
+        Target(
+            id = "baidu",
+            name = "百度网盘",
+            loginUrl = "https://pan.baidu.com/",
+            cookieUrl = "https://pan.baidu.com/",
+            // jar: merge.b.j 读 /baidu.txt 的 "cookie" 字段（与夸克同一格式）
+            fileName = "baidu.txt",
+            // 未登录只有 BAIDUID；登录后才有 BDUSS / STOKEN
+            loginKeys = listOf("BDUSS", "STOKEN"),
         ),
     )
 

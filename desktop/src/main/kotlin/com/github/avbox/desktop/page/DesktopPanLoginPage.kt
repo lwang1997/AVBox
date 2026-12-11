@@ -55,8 +55,10 @@ import org.jetbrains.compose.resources.stringResource
  * `<ExternalStorage>/TVBox/quark_cookie.txt`（内容 `{"cookie":"…"}`）。
  */
 @Composable
-fun DesktopPanLoginPage(onBack: () -> Unit) {
-    var current by remember { mutableStateOf<DesktopPanLogin.Target?>(null) }
+fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
+    var current by remember {
+        mutableStateOf(initialTargetId?.let { id -> DesktopPanLogin.target(id) })
+    }
     val target = current
     if (target == null) {
         PanTargetList(onBack = onBack, onPick = { current = it })
@@ -107,6 +109,21 @@ private fun PanTargetList(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        text = "凭证目录",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    TextButton(onClick = {
+                        runCatching {
+                            java.awt.Desktop.getDesktop().open(DesktopPanLogin.dataRoot())
+                        }
+                    }) { Text("打开数据目录") }
+                }
+            }
             items(DesktopPanLogin.targets) { target ->
                 PanCard(
                     target = target,
@@ -120,8 +137,9 @@ private fun PanTargetList(
             }
             item {
                 Text(
-                    text = "阿里云盘 / 百度网盘 / 天翼 / 123 / 迅雷 / 光鸭走的是 OAuth Token 授权，" +
-                        "网页登录拿不到可用凭证，暂未适配；这些源可以在源自己的配置里填 Token。",
+                    text = "阿里云盘 / 天翼 / 123 / 迅雷 / 光鸭 的凭证不是 Cookie（jar 里是自家的 token 结构，" +
+                        "含 sessionKey、accessToken 等网页登录拿不到的字段），桌面端无法用网页登录产生。" +
+                        "这些可以在手机端登录后，把手机 TVBox 目录里对应的 .txt 拷到上面这个目录（jar 读的是同一份文件）。",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -225,6 +243,10 @@ private fun PanWebLogin(
             )
         },
         actions = {
+            TextButton(onClick = {
+                loading = true
+                DesktopWebHost.load(target.loginUrl)
+            }) { Text("刷新") }
             TextButton(onClick = { manualOpen = true }) { Text("粘贴 Cookie") }
             TextButton(onClick = {
                 val cookie = DesktopPanLogin.webViewCookie(target.cookieUrl)
@@ -249,6 +271,9 @@ private fun PanWebLogin(
                 )
             }
             Box(Modifier.weight(1f).fillMaxWidth()) {
+                // 注意：这里不能给 update 传「重新 load」。
+                // SwingPanel 的 update 每次重组都会执行，而 onLoading 又会改 state 触发重组，
+                // 两者叠加就是「加载 → 重组 → 再加载」的死循环，页面永远白屏（表现为卡死）。
                 SwingPanel(
                     factory = {
                         DesktopWebHost.attach(
@@ -258,7 +283,6 @@ private fun PanWebLogin(
                         )
                     },
                     modifier = Modifier.fillMaxSize(),
-                    update = { DesktopWebHost.load(target.loginUrl) },
                 )
                 if (loading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -60,6 +60,10 @@ object DesktopWebHost {
     @Volatile
     private var userAgent: String? = null
 
+    /** 当前已加载的地址：`update` 里只有它变了才重新 load。 */
+    @Volatile
+    private var currentUrl: String? = null
+
     /** 桌面浏览器 UA：JavaFX 默认 UA 带 "JavaFX"，网盘登录页会直接拦。 */
     const val DESKTOP_UA =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
@@ -70,6 +74,7 @@ object DesktopWebHost {
         loadingCallback = onLoading
         userAgent = ua
         val target = url.ifBlank { BLANK_URL }
+        currentUrl = target
         val panel = fxPanel ?: createPanel().also { fxPanel = it }
         onFx {
             userAgent?.let { engine?.userAgent = it }
@@ -80,10 +85,19 @@ object DesktopWebHost {
 
     /** 导航到新地址（复用同一个 WebEngine）。 */
     fun load(url: String) {
-        onFx { engine?.load(url.ifBlank { BLANK_URL }) }
+        val target = url.ifBlank { BLANK_URL }
+        currentUrl = target
+        onFx { engine?.load(target) }
+    }
+
+    /** 地址真的变了才重新载入：给 SwingPanel 的 `update` 用。 */
+    fun loadIfChanged(url: String) {
+        val target = url.ifBlank { BLANK_URL }
+        if (target != currentUrl) load(target)
     }
 
     fun release() {
+        currentUrl = BLANK_URL
         onFx { engine?.load(BLANK_URL) }
     }
 
@@ -168,10 +182,12 @@ fun DesktopWebPage(
             }
         }
         Box(Modifier.fillMaxSize()) {
+            // update 每次重组都会跑：这里只做「url 变了才重载」，否则 onLoading 改 state
+            // 触发重组 → 再 load → 再来一次，页面会一直白屏。
             SwingPanel(
                 factory = { DesktopWebHost.attach(url) { loading = it } },
                 modifier = Modifier.fillMaxSize(),
-                update = { DesktopWebHost.load(url) },
+                update = { DesktopWebHost.loadIfChanged(url) },
             )
             if (loading) {
                 Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {

@@ -308,6 +308,56 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 网盘登录界面渲染自检：AVBox --selftest-pan-ui [quark|uc|baidu] [--out <png>]
+    // 真起 Compose 窗口 → 页面里嵌 JavaFX WebView → Robot 截屏。
+    // 用来盯「进页面白屏/卡死」：SwingPanel 的 update 一旦写成「每次重组都 load」，
+    // 就会形成加载死循环，engine 报 SUCCEEDED 但屏幕永远空白。
+    if (args.contains("--selftest-pan-ui")) {
+        val rest = args.dropWhile { it != "--selftest-pan-ui" }.drop(1)
+        var out = ""
+        var id = "quark"
+        var i = 0
+        while (i < rest.size) {
+            when {
+                rest[i] == "--out" -> { out = rest.getOrNull(i + 1).orEmpty(); i += 2 }
+                rest[i].startsWith("-") -> i++
+                else -> { id = rest[i]; i++ }
+            }
+        }
+        val png = if (out.isNotBlank()) File(out) else File(dataDir, "log/pan-ui.png")
+        val targetId = if (id == "list") null else com.github.avbox.desktop.data.DesktopPanLogin.target(id)?.id
+        Thread {
+            Thread.sleep(22_000)
+            runCatching {
+                png.parentFile?.mkdirs()
+                val shot = java.awt.Robot().createScreenCapture(
+                    java.awt.Rectangle(java.awt.Toolkit.getDefaultToolkit().screenSize),
+                )
+                javax.imageio.ImageIO.write(shot, "png", png)
+                println("[selftest-pan-ui] shot=" + png.absolutePath)
+            }.onFailure { println("[selftest-pan-ui] shot failed: " + it) }
+            println("[selftest-pan-ui] exit=0")
+            kotlin.system.exitProcess(0)
+        }.apply { isDaemon = true }.start()
+        application(exitProcessOnExit = false) {
+            Window(
+                title = "AVBox-Desktop",
+                onCloseRequest = {},
+                state = rememberWindowState(size = DpSize(1180.dp, 760.dp)),
+                decoration = WindowDecoration.SystemDefault,
+            ) {
+                val back = remember { PlatformBackDispatcher() }
+                CompositionLocalProvider(LocalPlatformBackDispatcher provides back) {
+                    com.github.avbox.desktop.page.DesktopPanLoginPage(
+                        onBack = {},
+                        initialTargetId = targetId,
+                    )
+                }
+            }
+        }
+        return
+    }
+
     application {
         val geometry = DesktopWindowStateStore.load()
         // 返回栈：共享层的 Sheet/Dialog 都用 PlatformBackHandler 压栈，桌面必须提供分发器，
