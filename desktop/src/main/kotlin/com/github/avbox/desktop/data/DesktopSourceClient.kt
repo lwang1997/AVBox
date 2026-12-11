@@ -625,10 +625,31 @@ class DesktopSourceClient(
                 AppLog.e("desktop pan play failed " + source.key + ": " + t.message)
                 return Outcome.Err("网盘直链解析失败：" + (t.message ?: t.javaClass.simpleName))
             }
+            val upstreamHeaders = mergedHeaders(source, headers)
+            // 直链不能直接给播放器：夸克 CDN 对开放式 Range 限速 ~100KB/s，必须走本地分段代理
+            val local = DesktopPanStream.wrap(
+                direct = resolved.url,
+                headers = upstreamHeaders,
+                threads = resolved.threads,
+                label = source.key.orEmpty(),
+            )
+            if (local != null) {
+                AppLog.i("echo-desktop pan play via local stream " + source.key + " threads=" + resolved.threads)
+                return Outcome.Ok(
+                    PlayResult(
+                        url = local,
+                        headers = emptyMap(),
+                        danmaku = danmaku,
+                        lyric = lyric,
+                        stSeconds = stSeconds,
+                        etSeconds = etSeconds,
+                    ),
+                )
+            }
             return Outcome.Ok(
                 PlayResult(
-                    url = resolved,
-                    headers = mergedHeaders(source, headers),
+                    url = resolved.url,
+                    headers = upstreamHeaders,
                     danmaku = danmaku,
                     lyric = lyric,
                     stSeconds = stSeconds,

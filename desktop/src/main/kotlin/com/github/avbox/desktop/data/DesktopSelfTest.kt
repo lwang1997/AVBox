@@ -814,8 +814,106 @@ object DesktopSelfTest {
         return 1
     }
 
-    /** 在 JavaFX 线程执行并同步取结果（WebEngine 的 getter 有线程检查）。 */
-    private fun <T> fxCall(block: () -> T): T? {
+    /**
+     * 网盘直链分段代理吞吐自检：
+     * `AVBox --selftest-pan-stream <直链> [--threads n] [--secs n] [--cookie <文件>] [--baseline]`
+     *
+     * 对比两种取流方式：直链开放式 Range（mpv 默认行为，夸克 CDN 会限速到 ~100KB/s）
+     * 与本地分段代理（有界 Range + 多路并发）。`--cookie` 可以给 `quark_cookie.txt` 这种
+     * `{"cookie":"…"}` 文件，直链几乎都要带 Cookie 才不是 412。
+     */
+    fun runPanStream(
+        url: String,
+        threads: Int,
+        seconds: Int,
+        cookieFile: File?,
+        baseline: Boolean,
+    ): Int {
+        val cookie = cookieFile?.takeIf { it.isFile }?.let { readCookieValue(it) }.orEmpty()
+        val headers = if (cookie.isEmpty()) emptyMap() else mapOf("Cookie" to cookie)
+        println("[selftest-pan-stream] url=" + url.take(120))
+        println("[selftest-pan-stream] threads=" + threads + " seconds=" + seconds +
+            " cookie=" + cookie.length + "B")
+
+        val dir = java.nio.file.Files.createTempDirectory("avbox-panstream").toFile()
+        val server = com.github.avbox.desktop.DesktopCacheServer(dir, preferredPort = 0, fileRoot = File(dir, "file"))
+        server.start()
+        DesktopPanStream.attach(server)
+        try {
+            val local = DesktopPanStream.wrap(url, headers, threads, "selftest")
+            if (local == null) {
+                println("[selftest-pan-stream] FAIL：本地代理没有登记成功")
+                return 1
+            }
+            println("[selftest-pan-stream] local=" + local)
+            val localBytes = measure(local, emptyMap(), seconds, "bytes=0-")
+            val localMbps = localBytes / 1024.0 / 1024.0 / seconds
+            println("[selftest-pan-stream] local   bytes=" + localBytes +
+                " MBps=" + String.format("%.2f", localMbps))
+            if (baseline) {
+                val directBytes = measure(url, headers, seconds, "bytes=0-")
+                val directMbps = directBytes / 1024.0 / 1024.0 / seconds
+                println("[selftest-pan-stream] direct(bytes=0-) bytes=" + directBytes +
+                    " MBps=" + String.format("%.2f", directMbps))
+                if (directMbps > 0) {
+                    println("[selftest-pan-stream] 倍数=" +
+                        String.format("%.1fx", localMbps / directMbps))
+                }
+            }
+            val pass = localMbps >= 1.0
+            println("[selftest-pan-stream] " + if (pass) "PASS" else "FAIL：代理吞吐低于 1 MB/s")
+            return if (pass) 0 else 1
+        } finally {
+            server.close()
+            dir.deleteRecursively()
+        }
+    }
+
+    /** 读 `{"cookie":"…"}` 里的 cookie；不是 JSON 就当纯文本。 */
+    private fun readCookieValue(file: File): String {
+        val text = runCatching { file.readText(Charsets.UTF_8) }.getOrDefault("").trim()
+        if (!text.startsWith("{")) return text
+        return runCatching {
+            com.google.gson.JsonParser.parseString(text).asJsonObject.get("cookie")?.asString.orEmpty()
+        }.getOrDefault("")
+    }
+
+    /** 按固定时长读一个地址，返回读到的字节数（超时即断开，模拟播放器边播边取）。 */
+    private fun measure(url: String, headers: Map<String, String>, seconds: Int, range: String?): Long {
+        val conn = runCatching { java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection }
+            .getOrElse {
+                println("[selftest-pan-stream] 打开失败: " + it.message)
+                return 0
+            }
+        conn.connectTimeout = 15_000
+        conn.readTimeout = 20_000
+        if (range != null) conn.setRequestProperty("Range", range)
+        headers.forEach { (k, v) -> conn.setRequestProperty(k, v) }
+        val deadline = System.currentTimeMillis() + seconds * 1000L
+        var total = 0L
+        try {
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                println("[selftest-pan-stream] HTTP " + code + " " + url.take(80))
+                return 0
+            }
+            conn.inputStream.use { input ->
+                val buffer = ByteArray(256 * 1024)
+                while (System.currentTimeMillis() < deadline) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    total += read
+                }
+            }
+        } catch (th: Throwable) {
+            // 到时间直接断连接属于预期
+        } finally {
+            conn.disconnect()
+        }
+        return total
+    }
+
+    /** 在 JavaFX 线程执行并同步取结果（WebEngine 的 getter 有线程检查）。 */    private fun <T> fxCall(block: () -> T): T? {
         if (javafx.application.Platform.isFxApplicationThread()) return runCatching(block).getOrNull()
         val task = java.util.concurrent.FutureTask(block)
         javafx.application.Platform.runLater(task)

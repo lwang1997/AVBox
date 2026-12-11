@@ -18,6 +18,14 @@ import java.net.URLDecoder
  */
 object DesktopPanResolver {
 
+    /**
+     * 解析结果：直链 + jar 建议的下载线程数。
+     *
+     * 手机端 jar 的 `merge.F.a.c(...)` 返回 `[直链, 线程数]`，线程数原本给内置代理（GO/Java
+     * 多线程模式）用；桌面这边交给 [DesktopPanStream] 决定分段并发度。
+     */
+    data class Resolved(val url: String, val threads: Int)
+
     /** 是否是 jar 的网盘代理地址。 */
     fun isProxyUrl(url: String): Boolean =
         url.contains("/proxy?") && url.contains("do=pan")
@@ -29,7 +37,7 @@ object DesktopPanResolver {
      *
      * @param loader 该源所用 jar 的类加载器（[com.github.avbox.desktop.jarhost.DesktopJarSpiderLoader.classLoaderFor]）
      */
-    fun resolve(url: String, loader: ClassLoader?): String {
+    fun resolve(url: String, loader: ClassLoader?): Resolved {
         if (loader == null) throw IllegalStateException("没有可用的 jar 类加载器")
         val site = queryParam(url, "site")
         val shareId = queryParam(url, "shareId")
@@ -58,11 +66,15 @@ object DesktopPanResolver {
             AppLog.e("echo-desktop pan resolve empty site=" + site + " fileId=" + fileId)
             throw IllegalStateException("网盘没有返回直链（可能未登录、分享失效或需要转存失败）")
         }
+        val threads = (result.getOrNull(1) as? Number)?.toInt()
+            ?: (result.getOrNull(1) as? String)?.trim()?.toIntOrNull()
+            ?: 0
         AppLog.i(
             "echo-desktop pan resolve ok site=" + site +
-                " fileId=" + fileId.take(12) + " url=" + direct.take(120),
+                " fileId=" + fileId.take(12) + " threads=" + threads +
+                " url=" + direct.take(120),
         )
-        return direct
+        return Resolved(direct, threads)
     }
 
     /** 从 URL 的 query 里取参数（不能用 `URI`：jar 给的端口是 `-1`）。 */

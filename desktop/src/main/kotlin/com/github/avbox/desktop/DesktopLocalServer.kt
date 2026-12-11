@@ -26,6 +26,7 @@ object DesktopLocalServer {
             instance?.let { return it }
             val server = DesktopCacheServer(cacheRoot, fileRoot = fileRoot).also { it.shared = true }
             val port = server.start()
+            com.github.avbox.desktop.data.DesktopPanStream.attach(server)
             AppLog.i("echo-desktop local server port=" + port + " fileRoot=" + fileRoot.absolutePath)
             instance = server
             return server

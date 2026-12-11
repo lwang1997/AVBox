@@ -43,6 +43,13 @@ class DesktopCacheServer(
     @Volatile
     var proxy: ((Map<String, String>) -> ProxyPayload?)? = null
 
+    /**
+     * `/panstream/<token>` 的处理者（见 [com.github.avbox.desktop.data.DesktopPanStream]）：
+     * 网盘直链的分段代理，给播放器一个本地地址，由桌面端向上游发有界 Range。
+     */
+    @Volatile
+    var panStream: ((HttpExchange, String) -> Unit)? = null
+
     fun start(): Int {
         if (server != null) return port
         root.mkdirs()
@@ -55,6 +62,7 @@ class DesktopCacheServer(
         }
         instance.createContext("/cache") { exchange -> handle(exchange) }
         instance.createContext("/file") { exchange -> handleFile(exchange) }
+        instance.createContext("/panstream") { exchange -> handlePanStream(exchange) }
         instance.createContext("/") { exchange -> handleProxy(exchange) }
         instance.executor = Executors.newFixedThreadPool(SERVER_THREADS) { runnable ->
             Thread(runnable, "desktop-cache").apply { isDaemon = true }
@@ -195,6 +203,34 @@ class DesktopCacheServer(
         "apk" -> "application/vnd.android.package-archive"
         "zip" -> "application/zip"
         else -> "application/octet-stream"
+    }
+
+    /* ------------------------------------------------------- /panstream 分段代理 */
+
+    /**
+     * `GET|HEAD /panstream/<token>`：网盘播放地址的分段代理，token 对应一次播放
+     * （直链 + 上游 header + 并发数），由 `DesktopPanStream.wrap` 登记。
+     */
+    private fun handlePanStream(exchange: HttpExchange) {
+        try {
+            val handler = panStream
+            if (handler == null) {
+                respondPlain(exchange, 503, "pan stream disabled")
+                return
+            }
+            val token = exchange.requestURI.path.orEmpty()
+                .removePrefix("/panstream")
+                .trim('/')
+            if (token.isEmpty()) {
+                respondPlain(exchange, 404, "missing stream token")
+                return
+            }
+            handler(exchange, token)
+        } catch (th: Throwable) {
+            AppLog.e(TAG, "pan stream failed", th)
+        } finally {
+            exchange.close()
+        }
     }
 
     private fun handleProxy(exchange: HttpExchange) {

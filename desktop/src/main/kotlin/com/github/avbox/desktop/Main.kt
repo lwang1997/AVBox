@@ -199,6 +199,32 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 网盘直链分段代理吞吐自检：
+    // AVBox --selftest-pan-stream <直链> [--threads n] [--secs n] [--cookie <文件>] [--baseline]
+    if (args.contains("--selftest-pan-stream")) {
+        val rest = args.dropWhile { it != "--selftest-pan-stream" }.drop(1)
+        val target = rest.firstOrNull { !it.startsWith("-") }
+        if (target.isNullOrBlank()) {
+            println("[selftest-pan-stream] 用法: --selftest-pan-stream <直链> [--threads 4] [--secs 8] [--cookie 文件] [--baseline]")
+            kotlin.system.exitProcess(2)
+        }
+        fun option(name: String, fallback: Int): Int {
+            val index = rest.indexOf(name)
+            return if (index >= 0) rest.getOrNull(index + 1)?.toIntOrNull() ?: fallback else fallback
+        }
+        val cookieIndex = rest.indexOf("--cookie")
+        val cookieFile = if (cookieIndex >= 0) rest.getOrNull(cookieIndex + 1)?.let { java.io.File(it) } else null
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runPanStream(
+            url = target,
+            threads = option("--threads", 4),
+            seconds = option("--secs", 8),
+            cookieFile = cookieFile,
+            baseline = rest.contains("--baseline"),
+        )
+        println("[selftest-pan-stream] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     // 网盘登录链路自检：AVBox --selftest-pan <quark|uc>（JavaFX WebView 打开登录页）
     if (args.contains("--selftest-pan")) {
         val id = args.dropWhile { it != "--selftest-pan" }.drop(1).firstOrNull { !it.startsWith("-") } ?: "quark"
