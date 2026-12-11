@@ -49,6 +49,7 @@ import com.github.avbox.osc.player.engine.iso.IsoPlaylistState
 import com.github.avbox.osc.player.engine.iso.IsoSeekAction
 import com.github.avbox.osc.player.engine.iso.IsoSessionSignal
 import com.github.avbox.osc.player.engine.iso.isoSeekAction
+import com.github.avbox.osc.player.engine.iso.shouldResetIsoSessionOnHlsRetry
 import com.github.avbox.osc.player.core.KernelPlayback
 import com.github.avbox.osc.player.usecase.M3u8PurifyUseCase
 import com.github.avbox.osc.util.AppLog
@@ -115,6 +116,9 @@ class PlayerEngine(
 
     @Volatile
     private var isoSession = false
+
+    /** 本次会话是否由「容器不支持 → BDAV 升级」进入 iso 管线，供 HLS 重试判定要不要回退会话。 */
+    private var isoEscalatedByBdav = false
 
     var useDiskCache = false
 
@@ -406,6 +410,7 @@ class PlayerEngine(
         retriedAsHls = false
         retriedLowerVariant = false
         retriedAsBdav = false
+        isoEscalatedByBdav = false
         videoEffectsOpen = false
         pictureHdrSource = false
         lastVideoInputFormat = null
@@ -1081,6 +1086,7 @@ class PlayerEngine(
         }
         retriedAsBdav = true
         isoSession = true
+        isoEscalatedByBdav = true
         startPositionMs = 0L
         AppLog.i("echo-iso-bdav-retry:$path")
         val bdavSource = mediaSources.bdavMediaSource(path, copyHeaders(currentHeaders))
@@ -1102,6 +1108,13 @@ class PlayerEngine(
         AppLog.i("echo-Exo retry as HLS: $path")
         val hlsSource = mediaSources.hlsMediaSource(path, copyHeaders(currentHeaders)) ?: return false
         mediaSource = hlsSource
+        // BDAV 探针判定「不是蓝光流」而回退 HLS 时，必须把 iso 会话一起回退，
+        // 否则紧接其后的 seek/时长/轨道仍走 ISO 管线（表现为能起播但拖动失效）。
+        if (shouldResetIsoSessionOnHlsRetry(isoEscalatedByBdav, error)) {
+            isoSession = false
+            isoEscalatedByBdav = false
+            AppLog.i("echo-iso-session-reset:hls-retry")
+        }
         retryAsHlsListener?.invoke()
         exo.setMediaSource(hlsSource, startPositionMs)
         startPositionApplied = true
