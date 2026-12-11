@@ -245,4 +245,62 @@ class DesktopLiveParserTest {
         )
         assertEquals("a\tb", result.groups[0].liveChannels!!.single().channelHeader!!["X-Tab"])
     }
+
+    // ---- lives 数组的「直播源定义」形态 ----
+
+    @Test
+    fun livesArrayWithUrlIsLiveSourceNotGroup() {
+        val result = parse(
+            """
+            {"lives":[{"name":"Guovin","type":0,
+              "url":"http://47.106.254.96:9120/d/home/iptv-api/output/result.m3u",
+              "epg":"http://cdn.example.com/epg/?ch={name}&date={date}","timeout":10}]}
+            """.trimIndent(),
+        )
+        assertTrue(result.groups.isEmpty(), "带 url 的元素是直播源定义，不能当空分组")
+        val source = result.sources.single()
+        assertEquals("Guovin", source.name)
+        assertEquals("http://47.106.254.96:9120/d/home/iptv-api/output/result.m3u", source.url)
+        assertEquals("http://cdn.example.com/epg/?ch={name}&date={date}", source.epg)
+        assertEquals(0, source.type)
+    }
+
+    @Test
+    fun livesArrayMixesSourcesAndInlineGroups() {
+        val result = parse(
+            """
+            {"lives":[
+              {"name":"远程","url":"http://example.com/live.m3u"},
+              {"group":"内联","channels":[{"name":"A","urls":["http://a/1.m3u8"]}]}
+            ]}
+            """.trimIndent(),
+        )
+        assertEquals(1, result.sources.size)
+        assertEquals(1, result.groups.size)
+        assertEquals("内联", result.groups[0].groupName)
+        assertEquals(1, result.groups[0].liveChannels!!.size)
+    }
+
+    @Test
+    fun livesPrimitiveBecomesSingleSource() {
+        val result = parse("""{"lives":"http://example.com/live.txt"}""")
+        assertTrue(result.groups.isEmpty())
+        assertEquals("http://example.com/live.txt", result.sources.single().url)
+        assertEquals("http://example.com/live.txt", result.url)
+    }
+
+    @Test
+    fun sourceKeepsUaAndReferer() {
+        val result = parse(
+            """
+            {"lives":[{"name":"X","url":"http://example.com/live.m3u",
+              "ua":"okhttp/3.15","referer":"https://ref.example.com/",
+              "header":{"Referer":"https://h.example.com/"}}]}
+            """.trimIndent(),
+        )
+        val source = result.sources.single()
+        assertEquals("okhttp/3.15", source.ua)
+        assertEquals("https://ref.example.com/", source.referer)
+        assertEquals("https://h.example.com/", source.header["Referer"])
+    }
 }

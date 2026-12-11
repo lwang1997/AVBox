@@ -73,6 +73,55 @@ object DesktopSelfTest {
         if (ok == 0) 3 else 0
     }
 
+    /**
+     * 直播链路自检（无 GUI）：`AVBox --selftest-live`。
+     *
+     * 配置里的 `lives` 有两种形态：内联 `{group, channels}` 分组，和 `{name,type,url}`
+     * 直播源定义（要远程拉 m3u/txt 才有频道）。这里把「源定义 → 实际拉取 → 分组/频道数」
+     * 整条链路打出来，直播页空白时先跑这个。
+     */
+    fun live(dataDir: File): Int = runBlocking {
+        val repo = DesktopConfigRepository(dataDir)
+        println("[selftest-live] dataDir=" + dataDir.absolutePath + " api_url=" + repo.apiUrl)
+        val loaded = repo.load(useCache = true)
+        val sites = loaded.getOrElse {
+            println("[selftest-live] FAIL 配置加载: " + it.message)
+            return@runBlocking 1
+        }
+        println("[selftest-live] 站点 " + sites.size + " 个")
+        val sources = repo.liveSources()
+        println("[selftest-live] 内联直播源 " + sources.size + " 个")
+        sources.forEachIndexed { index, source ->
+            println(
+                "[selftest-live]   #" + index + " " + source.name + " type=" + source.type +
+                    " epg=" + source.epg.ifEmpty { "(空)" } + " url=" + source.url,
+            )
+        }
+        println(
+            "[selftest-live] live_api_url=" + repo.liveApiUrl.ifEmpty { "(空)" } +
+                " 当前生效源=" + repo.liveSourceUrl().ifEmpty { "(空)" },
+        )
+        val groups = repo.loadLive(useCache = false).getOrElse {
+            println("[selftest-live] FAIL 直播加载: " + it.message)
+            return@runBlocking 2
+        }
+        val channels = groups.sumOf { it.liveChannels?.size ?: 0 }
+        println(
+            "[selftest-live] 分组 " + groups.size + " 个 / 频道 " + channels +
+                " 个，默认 EPG=" + repo.defaultEpg().ifEmpty { "(空)" },
+        )
+        for (group in groups.take(4)) {
+            val list = group.liveChannels.orEmpty()
+            println(
+                "[selftest-live] - " + group.groupName + " " + list.size + " 频道: " +
+                    list.take(3).joinToString(", ") {
+                        it.channelName.orEmpty() + "(" + it.channelUrls.orEmpty().size + "线路)"
+                    },
+            )
+        }
+        if (channels == 0) 3 else 0
+    }
+
     private suspend fun probe(client: DesktopSourceClient, site: SourceBean): Boolean {
         val name = site.key ?: site.name ?: "?"
         val sorts = client.sorts(site)

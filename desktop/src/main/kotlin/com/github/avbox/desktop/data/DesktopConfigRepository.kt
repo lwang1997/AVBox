@@ -46,6 +46,12 @@ class DesktopConfigRepository(val dataDir: File) {
     /** 点播配置里 `lives.url`（远程 live.txt/m3u），独立直播源为空时生效。 */
     private var inlineLiveUrl: String = ""
 
+    /**
+     * 点播配置里 `lives` **数组**形式的「直播源定义」（如 `[{name,type,url,epg}]`）。
+     * 与内联频道分组不同，这类元素要靠 [refreshLive] 去远程拉 m3u/txt 才能变成频道。
+     */
+    private var inlineLiveSources: List<DesktopLiveParser.LiveSource> = emptyList()
+
     private val liveCacheFile: File = File(dataDir, "live_cache.txt")
     private val liveCacheStampFile: File = File(dataDir, "live_cache.url")
 
@@ -81,8 +87,33 @@ class DesktopConfigRepository(val dataDir: File) {
     val liveApiUrl: String
         get() = KV.get(KVKeys.LIVE_API_URL, "").trim()
 
-    /** 实际生效的远程直播列表地址：独立直播源优先，其次点播配置里的 `lives.url`。 */
-    fun liveSourceUrl(): String = liveApiUrl.ifEmpty { inlineLiveUrl }
+    /** 配置内联的「直播源定义」列表（`lives` 数组形态，如 Guovin 的 result.m3u）。 */
+    fun liveSources(): List<DesktopLiveParser.LiveSource> = inlineLiveSources
+
+    /** 当前选中的内联直播源下标（KV `live_group_index`，与手机端同一把钥匙）。 */
+    val liveSourceIndex: Int
+        get() {
+            val raw = runCatching { KV.get(KVKeys.LIVE_GROUP_INDEX, 0) }.getOrDefault(0)
+            if (inlineLiveSources.isEmpty()) return 0
+            return raw.coerceIn(0, inlineLiveSources.size - 1)
+        }
+
+    /** 当前生效的内联直播源；下标越界时退回第一个。 */
+    fun activeLiveSource(): DesktopLiveParser.LiveSource? =
+        inlineLiveSources.getOrNull(liveSourceIndex) ?: inlineLiveSources.firstOrNull()
+
+    /** 切换内联直播源（配置里 `lives` 有多个条目时用），并清掉直播缓存。 */
+    fun switchLiveSource(index: Int) {
+        if (index < 0 || index >= inlineLiveSources.size) return
+        if (index == liveSourceIndex) return
+        KV.put(KVKeys.LIVE_GROUP_INDEX, index)
+        runCatching { liveCacheFile.delete() }
+        runCatching { liveCacheStampFile.delete() }
+    }
+
+    /** 实际生效的远程直播列表地址：独立直播源 > `lives.url` 对象 > `lives` 数组里的当前源。 */
+    fun liveSourceUrl(): String =
+        liveApiUrl.ifEmpty { inlineLiveUrl.ifEmpty { activeLiveSource()?.url.orEmpty() } }
 
     /** 切换独立直播源；传空串表示回到点播配置内联的 `lives`。 */
     fun switchLiveTo(url: String) {
@@ -90,6 +121,7 @@ class DesktopConfigRepository(val dataDir: File) {
         runCatching { liveCacheFile.delete() }
         runCatching { liveCacheStampFile.delete() }
         if (url.isBlank()) {
+            // 回到点播配置里的直播：内联分组直接可用；数组形态要等 loadLive 去拉
             liveGroups = inlineLiveGroups
             defaultEpg = inlineLiveEpg
         }
@@ -151,6 +183,9 @@ class DesktopConfigRepository(val dataDir: File) {
         inlineLiveGroups = emptyList()
         inlineLiveEpg = ""
         inlineLiveUrl = ""
+        inlineLiveSources = emptyList()
+        // 新配置的 lives 数组跟旧的下标未必对得上，重置到第一个源
+        KV.put(KVKeys.LIVE_GROUP_INDEX, 0)
         resolvedUrl = ""
         DesktopParseConfig.beans = emptyList()
         runCatching { cacheFile.delete() }
@@ -244,6 +279,8 @@ class DesktopConfigRepository(val dataDir: File) {
         inlineLiveGroups = live.groups
         inlineLiveEpg = live.defaultEpg
         inlineLiveUrl = resolveLiveUrl(live.url)
+        // 数组形态的直播源（`{name,type,url}`）同样要补成绝对地址
+        inlineLiveSources = live.sources.map { it.copy(url = resolveLiveUrl(it.url)) }
         liveGroups = inlineLiveGroups
         defaultEpg = inlineLiveEpg
         val parsed = ConfigParser.parseSites(root)
@@ -302,8 +339,9 @@ class DesktopConfigRepository(val dataDir: File) {
     /**
      * 解析并刷新直播源：
      * 1. 独立直播源（`live_api_url`）优先；没有则用点播配置的 `lives.url`；
-     * 2. 都没有时直接用点播配置内联的 `lives`；
-     * 3. 远程源支持磁盘缓存，失败时退回缓存/内联数据，不阻断点播。
+     * 2. 再退到 `lives` 数组里的「直播源定义」（`{name,type,url,epg}`，需要远程拉 m3u/txt）；
+     * 3. 都没有时直接用点播配置内联的 `lives` 频道分组；
+     * 4. 远程源支持磁盘缓存，失败时退回缓存/内联数据，不阻断点播。
      */
     private suspend fun refreshLive(useCache: Boolean) {
         val source = liveSourceUrl()
@@ -312,16 +350,31 @@ class DesktopConfigRepository(val dataDir: File) {
             defaultEpg = inlineLiveEpg
             return
         }
+        // 只有真正在用「配置内联的直播源定义」时，才带它的 epg/ua/header
+        val inline = liveApiUrl.isEmpty() && inlineLiveUrl.isEmpty()
+        val defined = if (inline) activeLiveSource() else null
+        val sourceEpg = defined?.epg.orEmpty()
+        if (defined != null && defined.type != 0) {
+            // type=3 是直播 spider（jar 反射），桌面端没有这条链路
+            AppLog.e("echo-desktop live unsupported type=" + defined.type + " source=" + defined.name)
+            liveGroups = inlineLiveGroups
+            defaultEpg = inlineLiveEpg
+            return
+        }
         if (useCache) {
             readLiveCache(source)?.let { parsed ->
                 liveGroups = parsed.groups
-                defaultEpg = parsed.defaultEpg.ifEmpty { inlineLiveEpg }
+                defaultEpg = parsed.defaultEpg.ifEmpty { sourceEpg }.ifEmpty { inlineLiveEpg }
                 return
             }
         }
         try {
             val text = if (source.startsWith("http", true)) {
-                ConfigFetcher.fetchText(source)
+                ConfigFetcher.fetchText(
+                    source,
+                    defined?.ua?.takeIf { it.isNotEmpty() } ?: ConfigFetcher.DEFAULT_UA,
+                    liveHeaders(defined),
+                )
             } else {
                 File(source).readText()
             }
@@ -331,20 +384,35 @@ class DesktopConfigRepository(val dataDir: File) {
                 defaultEpg = inlineLiveEpg
             } else {
                 liveGroups = parsed.groups
-                defaultEpg = parsed.defaultEpg.ifEmpty { inlineLiveEpg }
+                defaultEpg = parsed.defaultEpg.ifEmpty { sourceEpg }.ifEmpty { inlineLiveEpg }
                 if (source.startsWith("http", true)) writeLiveCache(source, text)
             }
-            AppLog.i("echo-desktop live ok: " + liveGroups.size + " groups from " + source)
+            AppLog.i(
+                "echo-desktop live ok: " + liveGroups.size + " groups / " +
+                    liveGroups.sumOf { it.liveChannels?.size ?: 0 } + " channels from " + source,
+            )
         } catch (t: Throwable) {
             AppLog.e("echo-desktop live load failed: " + t.message)
             readLiveCache(source)?.let { parsed ->
                 liveGroups = parsed.groups
-                defaultEpg = parsed.defaultEpg.ifEmpty { inlineLiveEpg }
+                defaultEpg = parsed.defaultEpg.ifEmpty { sourceEpg }.ifEmpty { inlineLiveEpg }
             } ?: run {
                 liveGroups = inlineLiveGroups
                 defaultEpg = inlineLiveEpg
             }
         }
+    }
+
+    /** 直播源定义里的 referer / header（已按 HeaderGuard 过滤），用于拉列表时带上。 */
+    private fun liveHeaders(source: DesktopLiveParser.LiveSource?): Map<String, String> {
+        if (source == null) return emptyMap()
+        val headers = LinkedHashMap<String, String>()
+        if (source.referer.isNotEmpty()) headers["Referer"] = source.referer
+        for ((key, value) in source.header) {
+            if (key.equals("User-Agent", true)) continue
+            headers.putIfAbsent(key, value)
+        }
+        return headers
     }
 
     private fun readLiveCache(source: String): DesktopLiveListParser.Parsed? {

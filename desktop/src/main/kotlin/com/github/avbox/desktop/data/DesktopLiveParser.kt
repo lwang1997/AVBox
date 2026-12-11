@@ -21,22 +21,46 @@ import java.util.HashMap
 object DesktopLiveParser {
 
     /**
+     * `lives` 数组里的一项「直播源定义」（不是频道分组）。
+     *
+     * 配置常见写法：`"lives": [{"name":"Guovin","type":0,"url":"…/result.m3u","epg":"…"}]`，
+     * 手机端把它当「直播线路/直播源」列表（`LIVE_GROUP_INDEX` 记住选中项），
+     * 与内联 `{group, channels}` 分组是两种完全不同的形态。
+     */
+    data class LiveSource(
+        val name: String,
+        val url: String,
+        val epg: String = "",
+        val type: Int = 0,
+        val ua: String = "",
+        val referer: String = "",
+        val header: Map<String, String> = emptyMap(),
+    )
+
+    /**
      * `lives` 解析结果：分组频道 + 全局默认 EPG 地址（对象形式的 `lives.epg`），
      * 以及远程直播列表地址（`lives.url` 或直接 `"lives": "http://…/live.txt"`）。
+     * [sources] 是数组形态里的「直播源定义」，有值时 [groups] 通常为空、要走远程拉取。
      */
     data class Result(
         val groups: List<LiveChannelGroup>,
         val defaultEpg: String,
         val url: String = "",
+        val sources: List<LiveSource> = emptyList(),
     )
 
     fun parse(root: JsonObject?): Result {
         val lives = root?.get("lives") ?: return Result(emptyList(), "")
         if (lives.isJsonPrimitive) {
             // "lives": "http://…/live.txt"（m3u/txt 列表）
-            return Result(emptyList(), "", lives.asString.trim())
+            val url = lives.asString.trim()
+            return Result(emptyList(), "", url, listOf(LiveSource(name = "直播", url = url)))
         }
-        if (lives.isJsonArray) return Result(parseArray(lives.asJsonArray), "")
+        if (lives.isJsonArray) {
+            val sources = ArrayList<LiveSource>()
+            val groups = parseArray(lives.asJsonArray, sources)
+            return Result(groups, "", "", sources)
+        }
         if (!lives.isJsonObject) return Result(emptyList(), "")
         val obj = lives.asJsonObject
         val defaultEpg = DefaultConfig.safeJsonString(obj, "epg", "").trim()
@@ -57,16 +81,52 @@ object DesktopLiveParser {
             }
             else -> emptyList()
         }
-        return Result(groups, defaultEpg, url)
+        val sources = if (groups.isEmpty() && url.isNotEmpty()) {
+            listOf(
+                LiveSource(
+                    name = DefaultConfig.safeJsonString(obj, "name", "").trim().ifEmpty { "直播" },
+                    url = url,
+                    epg = defaultEpg,
+                    type = DefaultConfig.safeJsonInt(obj, "type", 0),
+                ),
+            )
+        } else {
+            emptyList()
+        }
+        return Result(groups, defaultEpg, url, sources)
     }
 
-    fun parseArray(livesArray: JsonArray): List<LiveChannelGroup> {
+    /**
+     * 逐项解析 `lives` 数组：有 `channels` 的是内联分组，没有的是「直播源定义」
+     * （写进 [sources]，由配置仓库去远程拉列表）。
+     */
+    fun parseArray(
+        livesArray: JsonArray,
+        sources: MutableList<LiveSource>? = null,
+    ): List<LiveChannelGroup> {
         val groups = ArrayList<LiveChannelGroup>()
         var groupIndex = 0
         var channelNum = 0
         for (groupElement in livesArray) {
             if (!groupElement.isJsonObject) continue
             val groupJson = groupElement.asJsonObject
+            val channelsJson = groupJson.get("channels")
+            if (channelsJson == null || !channelsJson.isJsonArray) {
+                val source = parseSource(groupJson)
+                if (source != null) {
+                    sources?.add(source)
+                } else {
+                    // 既没有 channels 也没有 url：保留空分组（与原行为一致，UI 显示「暂无频道」）
+                    groups.add(
+                        LiveChannelGroup().apply {
+                            this.groupIndex = groupIndex++
+                            liveChannels = ArrayList()
+                            groupName = DefaultConfig.safeJsonString(groupJson, "group", "").trim()
+                        },
+                    )
+                }
+                continue
+            }
             val group = LiveChannelGroup().apply {
                 this.groupIndex = groupIndex++
                 liveChannels = ArrayList()
@@ -77,11 +137,6 @@ object DesktopLiveParser {
             group.groupName = parts[0]
             group.groupPassword = parts.getOrElse(1) { "" }
 
-            val channelsJson = groupJson.get("channels")
-            if (channelsJson == null || !channelsJson.isJsonArray) {
-                groups.add(group)
-                continue
-            }
             var channelIndex = 0
             for (channelElement in channelsJson.asJsonArray) {
                 if (!channelElement.isJsonObject) continue
@@ -141,6 +196,33 @@ object DesktopLiveParser {
             groups.add(group)
         }
         return groups
+    }
+
+    /** 数组元素里的「直播源定义」；既没有 `url` 也没有 `api` 时返回 null。 */
+    private fun parseSource(json: JsonObject): LiveSource? {
+        val url = DefaultConfig.safeJsonString(json, "url", "").trim()
+            .ifEmpty { DefaultConfig.safeJsonString(json, "api", "").trim() }
+        if (url.isEmpty()) return null
+        val header = HashMap<String, String>()
+        val headerJson = json.get("header")?.takeIf { it.isJsonObject }?.asJsonObject
+        if (headerJson != null) {
+            for ((key, value) in headerJson.entrySet()) {
+                if (value == null || !value.isJsonPrimitive) continue
+                val raw = value.asString
+                if (!HeaderGuard.isSendable(key, raw)) continue
+                header[key] = raw
+            }
+        }
+        val type = runCatching { json.get("type")?.asInt ?: 0 }.getOrDefault(0)
+        return LiveSource(
+            name = DefaultConfig.safeJsonString(json, "name", "").trim().ifEmpty { "直播" },
+            url = url,
+            epg = DefaultConfig.safeJsonString(json, "epg", "").trim(),
+            type = type,
+            ua = DefaultConfig.safeJsonString(json, "ua", "").trim(),
+            referer = DefaultConfig.safeJsonString(json, "referer", "").trim(),
+            header = header,
+        )
     }
 
     /** 同名频道合并线路；返回 true 表示这是新频道。 */

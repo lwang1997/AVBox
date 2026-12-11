@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -48,6 +49,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.desktop.data.DesktopLiveEpg
+import com.github.avbox.desktop.data.DesktopLiveParser
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.osc.bean.LiveChannelGroup
 import com.github.avbox.osc.bean.LiveChannelItem
@@ -99,6 +101,9 @@ fun DesktopLivePage(
     val bottomPad = contentPadding.calculateBottomPadding()
 
     var groups by remember { mutableStateOf(repo.liveGroups()) }
+    // 配置 `lives` 数组里的多个直播源（如 [{name:"A",url},{name:"B",url}]），多于一个时左侧显示切换
+    var liveSources by remember { mutableStateOf(repo.liveSources()) }
+    var liveSourceIndex by remember { mutableStateOf(repo.liveSourceIndex) }
     var selectedIndex by remember { mutableStateOf(groups.firstOrNull()?.groupIndex ?: -1) }
     var refreshing by remember { mutableStateOf(false) }
     var confirmedGroups by remember { mutableStateOf<Set<Int>>(emptySet()) }
@@ -124,6 +129,8 @@ fun DesktopLivePage(
         scope.launch {
             val result = repo.load(useCache = !forceNetwork)
             groups = repo.liveGroups()
+            liveSources = repo.liveSources()
+            liveSourceIndex = repo.liveSourceIndex
             if (selectedIndex !in groups.map { it.groupIndex }) {
                 selectedIndex = groups.firstOrNull()?.groupIndex ?: -1
             }
@@ -210,6 +217,13 @@ fun DesktopLivePage(
                 groups = groups,
                 selectedIndex = selectedIndex,
                 confirmedGroups = confirmedGroups,
+                sources = liveSources,
+                activeSourceIndex = liveSourceIndex,
+                onSelectSource = { index ->
+                    repo.switchLiveSource(index)
+                    liveSourceIndex = repo.liveSourceIndex
+                    reload(forceNetwork = true)
+                },
                 onSelect = { group ->
                     val password = group.groupPassword.orEmpty()
                     if (password.isNotEmpty() && group.groupIndex !in confirmedGroups) {
@@ -514,6 +528,9 @@ private fun LiveGroupList(
     groups: List<LiveChannelGroup>,
     selectedIndex: Int,
     confirmedGroups: Set<Int>,
+    sources: List<DesktopLiveParser.LiveSource> = emptyList(),
+    activeSourceIndex: Int = 0,
+    onSelectSource: (Int) -> Unit = {},
     onSelect: (LiveChannelGroup) -> Unit,
 ) {
     LazyColumn(
@@ -523,6 +540,49 @@ private fun LiveGroupList(
             .padding(vertical = 8.dp, horizontal = 8.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
     ) {
+        if (sources.size > 1) {
+            item(key = "__live_sources__") {
+                Column(Modifier.padding(bottom = 4.dp)) {
+                    Text(
+                        text = "直播源",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp),
+                    )
+                    sources.forEachIndexed { index, source ->
+                        val active = index == activeSourceIndex
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(
+                                    if (active) {
+                                        MaterialTheme.colorScheme.primaryContainer
+                                    } else {
+                                        Color.Transparent
+                                    },
+                                )
+                                .clickable { onSelectSource(index) }
+                                .padding(horizontal = 12.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(
+                                text = source.name.ifBlank { "直播源 " + (index + 1) },
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (active) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                    HorizontalDivider(Modifier.padding(vertical = 6.dp))
+                }
+            }
+        }
         items(groups, key = { it.groupIndex }) { group ->
             val selected = group.groupIndex == selectedIndex
             val locked = group.groupPassword.orEmpty().isNotEmpty() &&

@@ -199,6 +199,13 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 直播链路自检：AVBox --selftest-live（配置里的 lives 数组 → 远程 m3u/txt → 频道）
+    if (args.contains("--selftest-live")) {
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.live(dataDir)
+        println("[selftest-live] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     // libmpv 播放内核自检：AVBox --selftest-mpv [url] [--mpv-dir <dll目录>]
     if (args.contains("--selftest-mpv")) {
         val rest = args.dropWhile { it != "--selftest-mpv" }.drop(1)

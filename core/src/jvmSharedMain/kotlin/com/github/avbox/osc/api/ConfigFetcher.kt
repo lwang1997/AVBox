@@ -27,16 +27,27 @@ object ConfigFetcher {
     /**
      * 取回 [url] 的文本内容（UTF-8）。
      *
+     * @param userAgent 覆盖默认 UA（直播源里常自带 ua）
+     * @param headers 额外请求头（referer / 自定义 header 等），不允许发送的头请先经 HeaderGuard 过滤
      * @throws IOException 非 2xx、网络不可达、响应体为空。
      */
     @JvmStatic
     @JvmOverloads
-    fun fetchText(url: String, userAgent: String = DEFAULT_UA): String {
-        val request = Request.Builder()
+    fun fetchText(
+        url: String,
+        userAgent: String = DEFAULT_UA,
+        headers: Map<String, String> = emptyMap(),
+    ): String {
+        val builder = Request.Builder()
             .url(url)
             .header("User-Agent", userAgent)
             .header("Accept", "application/json,text/plain,*/*")
-            .build()
+        for ((key, value) in headers) {
+            if (key.isBlank() || value.isBlank()) continue
+            if (key.equals("User-Agent", true) || key.equals("Accept", true)) continue
+            runCatching { builder.header(key, value) }
+        }
+        val request = builder.build()
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) throw IOException("HTTP " + response.code + " " + response.message)
