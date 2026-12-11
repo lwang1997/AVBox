@@ -106,14 +106,36 @@ class DesktopConfigRepository(val dataDir: File) {
         if (key.isNullOrEmpty()) null else sites.firstOrNull { it.key == key }
 
     /**
-     * 首页源：优先 `indexs == 1`（配置里显式指定的首页源），否则取第一个非隐藏源。
-     * 与手机端 `ApiConfig.homeSourceBean()` 的选择顺序保持一致。
+     * 首页源的选择顺序：
+     * 1. 上次在首页源抽屉里选中的站点（KV `desktop_home_source`）——桌面端专属，
+     *    站点被删掉/隐藏后自动失效，回落到下面的配置规则；
+     * 2. `indexs == 1`（配置里显式指定的首页源）；
+     * 3. 第一个非隐藏源 / 第一个源。
+     * 2、3 与手机端 `ApiConfig.homeSourceBean()` 完全一致。
      */
     fun homeSource(): SourceBean? {
         if (sites.isEmpty()) return null
+        val remembered = rememberedSourceKey()
+        if (remembered.isNotEmpty()) {
+            sites.firstOrNull { it.key == remembered && !it.isHidden() }?.let { return it }
+        }
         return sites.firstOrNull { it.isIndexSource && !it.isHidden() }
             ?: sites.firstOrNull { !it.isHidden() }
             ?: sites.first()
+    }
+
+    /** 上次选中站点的 key，未选过或读不到时为空串。 */
+    fun rememberedSourceKey(): String =
+        runCatching { KV.get<String>(KVKeys.DESKTOP_HOME_SOURCE, "").orEmpty().trim() }.getOrDefault("")
+
+    /** 记住用户切换后的站点；传空表示清除（下次回到配置默认首页源）。 */
+    fun rememberSource(key: String?) {
+        val normalized = key?.trim().orEmpty()
+        if (normalized.isEmpty()) {
+            KV.delete(KVKeys.DESKTOP_HOME_SOURCE)
+        } else {
+            KV.put(KVKeys.DESKTOP_HOME_SOURCE, normalized)
+        }
     }
 
     fun searchableSites(): List<SourceBean> = sites.filter { it.isSearchable() && !it.isHidden() }
@@ -121,6 +143,8 @@ class DesktopConfigRepository(val dataDir: File) {
     /** 切换配置地址：写入 KV（`api_url`），并清掉内存/磁盘缓存。 */
     fun switchTo(url: String) {
         KV.put(KVKeys.API_URL, url)
+        // 换订阅配置后旧的站点 key 没有意义（往往会在新配置里撞到同名源），回到新配置的首页源。
+        rememberSource(null)
         sites = emptyList()
         liveGroups = emptyList()
         defaultEpg = ""

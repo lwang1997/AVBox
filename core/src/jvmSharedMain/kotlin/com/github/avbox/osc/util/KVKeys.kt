@@ -153,6 +153,8 @@ object KVKeys {
     const val ANIME4K_DEBLUR = "anime4k_deblur"
     /** 桌面端 GPU 渲染开关（默认开；失败自动回退软件渲染）。 */
     const val DESKTOP_GPU_RENDER = "desktop_gpu_render"
+    /** 桌面端上次选中的站点 key（首页默认打开它；站点被删/隐藏时自动回退到配置首页源）。 */
+    const val DESKTOP_HOME_SOURCE = "desktop_home_source"
     const val TMDB_ENABLE = "tmdb_enable"
     const val TMDB_POSTER_STYLE = "tmdb_poster_style"
     const val TMDB_LOGO_ENABLED = "tmdb_logo_enabled"

@@ -593,6 +593,8 @@ class DesktopBrowseController(
     fun selectSource(site: SourceBean) {
         if (source?.key == site.key) return
         source = site
+        // 记住这次选择：下次启动首页直接打开这个站点（站点被删/隐藏时 repo 会自动回退）
+        repo.rememberSource(site.key)
         sorts = emptyList()
         partitions = emptyList()
         activeSortId = null
