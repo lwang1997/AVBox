@@ -223,6 +223,33 @@ jobs:
           if (-not (Test-Path $iscc)) { throw "ISCC.exe 未安装成功" }
           Write-Host "ISCC: $iscc"
 
+      # 播放内核随包分发。仓库里没有（123MB 不入库），CI 必须自己取，
+      # 否则发出去的安装包能启动但 mpv 内核空转，等于不能播放。
+      - name: Fetch libmpv (播放内核)
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hdr = @{ 'User-Agent' = 'AVBox-CI'; 'Accept' = 'application/vnd.github+json'; 'Authorization' = "Bearer $env:GH_TOKEN" }
+          $rels = Invoke-RestMethod -Headers $hdr -Uri 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases?per_page=5'
+          $asset = $null
+          foreach ($r in $rels) {
+            $a = $r.assets | Where-Object { $_.name -like 'mpv-dev-x86_64-*.7z' } | Select-Object -First 1
+            if ($a) { $asset = $a; break }
+          }
+          if (-not $asset) { throw "shinchiro release 里找不到 mpv-dev-x86_64-*.7z" }
+          Write-Host "下载 $($asset.name) ($([math]::Round($asset.size/1MB,1)) MB)"
+          $tmp = Join-Path $env:RUNNER_TEMP 'mpv.7z'
+          curl.exe -L --retry 3 --retry-delay 5 -o $tmp $asset.browser_download_url
+          if ($LASTEXITCODE -ne 0) { throw "下载 mpv 失败" }
+          & "C:\Program Files\7-Zip\7z.exe" x $tmp "-o$env:RUNNER_TEMP\mpv" -y | Out-Null
+          $dll = Get-ChildItem "$env:RUNNER_TEMP\mpv" -Recurse -Filter 'libmpv-2.dll' | Select-Object -First 1
+          if (-not $dll) { throw "7z 包里没有 libmpv-2.dll" }
+          New-Item -ItemType Directory -Force -Path 'desktop/mpv' | Out-Null
+          Copy-Item $dll.FullName 'desktop/mpv/libmpv-2.dll' -Force
+          Write-Host "libmpv-2.dll $([math]::Round((Get-Item 'desktop/mpv/libmpv-2.dll').Length/1MB,1)) MB"
+
       # tag 里的 v 前缀和预发布后缀都要剥掉（Inno 的 VersionInfoVersion 只吃数字段）
       - name: Resolve desktop version
         id: ver
