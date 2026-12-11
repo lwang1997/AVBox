@@ -58,7 +58,7 @@ object DesktopWebSniffer {
             val collected = onFxCall {
                 runCatching { webEngine.executeScript(JS_COLLECT) as? String }.getOrNull()
             }.orEmpty()
-            pick(collected.lineSequence().filter { it.isNotBlank() }.toList())?.let { return it }
+            selectMedia(collected.lineSequence().filter { it.isNotBlank() }.toList())?.let { return it }
 
             // video 元素还没出现时，从整页 HTML 里兜底扫一遍
             val html = onFxCall {
@@ -69,7 +69,7 @@ object DesktopWebSniffer {
                 }.getOrNull()
             }.orEmpty()
             if (html.isNotBlank()) {
-                pick(MEDIA_REGEX.findAll(html).map { it.value }.toList())?.let { return it }
+                selectMedia(MEDIA_REGEX.findAll(html).map { it.value }.toList())?.let { return it }
             }
         }
         return null
@@ -99,7 +99,7 @@ object DesktopWebSniffer {
     }
 
     /** 与 `DesktopSourceClient.pickMedia` 同口径：优先 m3u8，排除广告/预告。 */
-    private fun pick(candidates: List<String>): String? = candidates
+    internal fun selectMedia(candidates: List<String>): String? = candidates
         .asSequence()
         .map { it.trim().replace("\\/", "/") }
         .filter { it.startsWith("http", ignoreCase = true) }
@@ -114,7 +114,7 @@ object DesktopWebSniffer {
                 ?: list.firstOrNull { it.contains(".mp4", ignoreCase = true) }
         }
 
-    private val MEDIA_REGEX = Regex(
+    internal val MEDIA_REGEX = Regex(
         """https?://[^\s"'<>\\]+?\.(?:m3u8|mp4|flv|mkv)(?:\?[^\s"'<>\\]*)?""",
         RegexOption.IGNORE_CASE,
     )

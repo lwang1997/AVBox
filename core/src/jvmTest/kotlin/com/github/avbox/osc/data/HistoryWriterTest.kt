@@ -1,8 +1,8 @@
 package com.github.avbox.osc.data
 
 import com.github.avbox.osc.bean.VodInfo
-import org.junit.Assert.assertEquals
-import org.junit.Test
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 class HistoryWriterTest {
 

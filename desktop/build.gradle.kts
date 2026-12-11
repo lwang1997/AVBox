@@ -64,6 +64,10 @@ dependencies {
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.sqlite.bundled)
     ksp(libs.androidx.room.compiler)
+
+    // 纯函数单测（嗅探正则 / HLS 判定）：不启动窗口、不联网
+    testImplementation(kotlin("test"))
+    testImplementation(libs.junit)
 }
 
 // Anime4K 用户着色器与手机端共用同一份源文件：构建期拷进 desktop resources，

@@ -704,19 +704,8 @@ class DesktopSourceClient(
         runCatching { java.net.URI(pageUrl).resolve(raw).toString() }.getOrNull()
 
     /** 播放头（result.header）与站点 header 合并，站点配置兜底；key 忽略大小写去重（重复 UA 会被服务器拒）。 */
-    private fun mergedHeaders(source: SourceBean, playHeaders: Map<String, String>): Map<String, String> {
-        val merged = LinkedHashMap<String, String>()
-        fun putUnique(key: String, value: String) {
-            if (key.isBlank()) return
-            val existing = merged.keys.firstOrNull { it.equals(key, ignoreCase = true) }
-            if (existing == null) merged[key] = value
-        }
-        playHeaders.forEach { (key, value) -> putUnique(key, value) }
-        source.header.orEmpty().forEach { (key, value) -> putUnique(key, value) }
-        // mpv 需要一个 UA 兜底（部分站点校验 Referer/UA）
-        putUnique("User-Agent", DEFAULT_UA)
-        return merged
-    }
+    private fun mergedHeaders(source: SourceBean, playHeaders: Map<String, String>): Map<String, String> =
+        mergePlayHeaders(playHeaders, source.header.orEmpty())
 
     private fun JsonObject.str(name: String): String? {
         val element = get(name) ?: return null
@@ -779,5 +768,30 @@ class DesktopSourceClient(
     companion object {
         private const val DEFAULT_UA =
             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+
+        /**
+         * 合并播放头与站点 header：先出现的胜出（播放头 > 站点配置），
+         * key 忽略大小写去重，空 key 丢弃，末尾补一个差异化的默认 UA 兜底。
+         *
+         * 为什么必须去重：站点写 `User-Agent`、解析接口回 `user-agent` 时，
+         * OkHttp/mpv 会同时发出两个同名头，部分 CDN 直接 400。
+         */
+        internal fun mergePlayHeaders(
+            playHeaders: Map<String, String>,
+            siteHeaders: Map<String, String>,
+            defaultUserAgent: String = DEFAULT_UA,
+        ): Map<String, String> {
+            val merged = LinkedHashMap<String, String>()
+            fun putUnique(key: String, value: String) {
+                if (key.isBlank()) return
+                val existing = merged.keys.firstOrNull { it.equals(key, ignoreCase = true) }
+                if (existing == null) merged[key] = value
+            }
+            playHeaders.forEach { (key, value) -> putUnique(key, value) }
+            siteHeaders.forEach { (key, value) -> putUnique(key, value) }
+            // mpv 需要一个 UA 兜底（部分站点校验 Referer/UA）
+            putUnique("User-Agent", defaultUserAgent)
+            return merged
+        }
     }
 }

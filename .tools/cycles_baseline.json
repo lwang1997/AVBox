@@ -1,0 +1,30 @@
+{
+  "scc_full": {
+    "mutual": 5,
+    "clusters": 4,
+    "cyclic_nodes": 15,
+    "largest": 5,
+    "pairs": [
+      [
+        "com.github.avbox.osc.api",
+        "com.github.avbox.osc.player"
+      ],
+      [
+        "com.github.avbox.osc.base",
+        "com.github.catvod.crawler"
+      ],
+      [
+        "com.github.avbox.osc.net",
+        "com.github.avbox.osc.util"
+      ],
+      [
+        "com.github.avbox.osc.subtitle.format",
+        "com.github.avbox.osc.subtitle.model"
+      ],
+      [
+        "com.github.catvod.crawler",
+        "com.undcover.freedom.pyramid"
+      ]
+    ]
+  }
+}

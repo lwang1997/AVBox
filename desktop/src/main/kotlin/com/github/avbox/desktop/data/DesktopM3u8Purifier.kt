@@ -72,13 +72,13 @@ object DesktopM3u8Purifier {
                 if (k.isNotBlank() && v.isNotBlank()) builder.addHeader(k.trim(), v.trim())
             }
             client.newCall(builder.build()).execute().use { resp ->
-                if (!resp.isSuccessful) null else resp.body?.string()
+                if (!resp.isSuccessful) null else resp.body.string()
             }
         }.getOrNull()
     }
 
     /** 主清单里挑画质最高的一档：先比分辨率面积，再比码率。相对地址按主清单地址解析。 */
-    private fun pickBestVariant(masterUrl: String, content: String): String? {
+    internal fun pickBestVariant(masterUrl: String, content: String): String? {
         val lines = content.replace("\r\n", "\n").split("\n")
         var bestUrl: String? = null
         var bestArea = -1L
@@ -110,7 +110,7 @@ object DesktopM3u8Purifier {
         return bestUrl
     }
 
-    private fun resolve(baseUrl: String, ref: String): String {
+    internal fun resolve(baseUrl: String, ref: String): String {
         if (ref.startsWith("http://", true) || ref.startsWith("https://", true)) return ref
         return runCatching { URI(baseUrl).resolve(ref).toString() }.getOrDefault(ref)
     }
