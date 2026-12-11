@@ -43,6 +43,11 @@ dependencies {
     implementation(libs.jsoup)
     // 代理订阅：解析 Clash / Mihomo YAML 的 proxies 列表
     implementation(libs.snakeyaml)
+    // 动态 jar 的加密兼容：Android 的 JCE 内置 BouncyCastle，jar 源会直接写
+    // `AES/CBC/PKCS7Padding` 这类只有 BC 认得的转换名；桌面 JDK 只有 SunJCE（PKCS5），
+    // 缺少就会抛 "Cannot find any provider supporting AES/ECB/PKCS7Padding"。
+    // 见 AndroidCryptoCompat（只在桌面端挂，Android 侧本来就有系统 BC）。
+    implementation("org.bouncycastle:bcprov-jdk18on:1.80.2")
     // T8：JavaFX WebView（JFXPanel 嵌入 SwingPanel），与上游 DesktopWebHost 同实现路线
     val javafxVersion = "21.0.4"
     val javafxClassifier = when {

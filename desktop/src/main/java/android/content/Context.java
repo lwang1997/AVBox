@@ -11,10 +11,17 @@ import java.util.Map;
 public class Context {
     public static final int MODE_PRIVATE = 0;
     public static final String CONNECTIVITY_SERVICE = "connectivity";
+    public static final String WIFI_SERVICE = "wifi";
+    public static final String CLIPBOARD_SERVICE = "clipboard";
+    public static final String TELEPHONY_SERVICE = "phone";
 
     private final File baseDir;
     private final Map<String, SharedPreferences> prefs = new HashMap<>();
     private final PackageManager packageManager = new PackageManager();
+    private final ContentResolver contentResolver = new ContentResolver();
+    private final ClipboardManager clipboardManager = new ClipboardManager();
+    private final android.telephony.TelephonyManager telephonyManager = new android.telephony.TelephonyManager();
+    private final android.content.res.Resources resources = new android.content.res.Resources();
 
     public Context(File baseDir) {
         this.baseDir = baseDir;
@@ -75,6 +82,26 @@ public class Context {
 
     public Object getSystemService(String name) {
         if (CONNECTIVITY_SERVICE.equals(name)) return new android.net.ConnectivityManager();
+        if (WIFI_SERVICE.equals(name)) return new android.net.wifi.WifiManager();
+        if (CLIPBOARD_SERVICE.equals(name)) return clipboardManager;
+        if (TELEPHONY_SERVICE.equals(name)) return telephonyManager;
+        return null;
+    }
+
+    public ContentResolver getContentResolver() {
+        return contentResolver;
+    }
+
+    public android.content.res.Resources getResources() {
+        return resources;
+    }
+
+    public Object getSystemService(Class<?> serviceClass) {
+        if (serviceClass == android.net.ConnectivityManager.class) return new android.net.ConnectivityManager();
+        if (serviceClass == android.net.wifi.WifiManager.class) return new android.net.wifi.WifiManager();
+        if (serviceClass == ClipboardManager.class) return clipboardManager;
+        if (serviceClass == android.telephony.TelephonyManager.class) return telephonyManager;
+        if (serviceClass == android.content.res.Resources.class) return resources;
         return null;
     }
 
