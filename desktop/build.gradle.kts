@@ -105,7 +105,7 @@ compose.desktop {
             targetFormats(TargetFormat.AppImage)
             // LWJGL 的 MemoryUtil 走 sun.misc.Unsafe；jpackage 默认精简运行时不含该模块，
             // 缺了会在 glfwInit/createCapabilities 处抛 NoClassDefFoundError。
-            modules("jdk.unsupported")
+            modules("jdk.unsupported", "jdk.httpserver", "jdk.zipfs")
             packageName = "AVBox"
             packageVersion = project.findProperty("desktopVersion") as String? ?: "1.4.6"
             description = "AVBox Desktop"

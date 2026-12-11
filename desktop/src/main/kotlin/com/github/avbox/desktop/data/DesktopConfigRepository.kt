@@ -207,8 +207,13 @@ class DesktopConfigRepository(val dataDir: File) {
     /** 只解析已有文本（诊断页/测试用）。 */
     fun parse(apiUrl: String, text: String): List<SourceBean> {
         resolvedUrl = ConfigParser.configUrl(apiUrl, Supplier { "" }).url
-        lastLoadBytes = text.toByteArray(Charsets.UTF_8).size
-        val root = JsonParser.parseString(ConfigParser.trimJsonObject(text)).asJsonObject
+        // 与手机端 ConfigLoader 对齐：`./xxx.json` / `../yyy` 这类**相对配置地址**的字段值先补成绝对地址。
+        // 否则 jar 源的 ext 会停在 `./XBPQ/雪糕影视.json`，csp_XBPQ.init 会按「name:value」内联格式解析 →
+        // StringIndexOutOfBoundsException: Range [0, -1)；py 源的 api 也会因相对路径下载失败。
+        val fixed = runCatching { ConfigParser.fixContentPath(resolvedUrl, text, Supplier { "" }) }
+            .getOrDefault(text)
+        lastLoadBytes = fixed.toByteArray(Charsets.UTF_8).size
+        val root = JsonParser.parseString(ConfigParser.trimJsonObject(fixed)).asJsonObject
         spiderJar = resolveSpider(DefaultConfig.safeJsonString(root, "spider", ""))
         DesktopParseConfig.beans = parseParseBeans(root)
         val live = DesktopLiveParser.parse(root)

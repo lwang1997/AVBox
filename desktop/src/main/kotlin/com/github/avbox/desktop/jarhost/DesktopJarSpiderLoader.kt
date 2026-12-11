@@ -27,7 +27,10 @@ import java.util.zip.ZipFile
  *
  * 只支持“纯 HTTP + JSON”的 jar：依赖 WebView / Android UI 的爬虫在桌面上仍不可用。
  */
-class DesktopJarSpiderLoader {
+class DesktopJarSpiderLoader(
+    /** 配置地址：用于把 `./jar/x.jar` 这类**相对** jar 路径解析成绝对地址。 */
+    private val baseUrl: () -> String = { "" },
+) {
 
     private val root = File(System.getProperty("user.home"), ".avbox/jar")
     private val appContext: Application by lazy {
@@ -68,19 +71,35 @@ class DesktopJarSpiderLoader {
         val lock = locks.computeIfAbsent(cacheKey) { Any() }
         synchronized(lock) {
             spiders[cacheKey]?.let { return it }
+            var step = "start"
             try {
+                // jar 里常见 `AES/.../PKCS7Padding`：桌面 JDK 只有 PKCS5，先补上 BC 兼容层
+                step = "crypto"
+                AndroidCryptoCompat.install()
+                step = "loader"
                 val loader = loaderFor(source, jar)
                 val name = className(source.api.orEmpty())
+                step = "loadClass($name)"
                 val spiderClass = loader.loadClass("com.github.catvod.spider.$name")
+                step = "newInstance"
                 val spider = spiderClass.getDeclaredConstructor().newInstance() as Spider
                 spider.siteKey = source.key.orEmpty()
+                step = "initApi"
                 spider.initApi(SpiderApi())
+                step = "init"
                 spider.init(appContext, source.ext.orEmpty())
                 spiders[cacheKey] = spider
                 AppLog.i("desktop jar spider ready key=" + source.key + " api=" + source.api)
                 return spider
             } catch (t: Throwable) {
                 val cause = t.message ?: t.javaClass.simpleName
+                val frames = t.stackTrace
+                AppLog.e(
+                    "JarLoader",
+                    "spider failed key=" + source.key + " api=" + source.api + " step=" + step +
+                        " cause=" + t.javaClass.name + " frames=" + frames.size + "\n" +
+                        frames.take(20).joinToString("\n") { "    at " + it },
+                )
                 throw IllegalStateException(
                     "动态 jar 加载失败：" + cause + "（jar 可能不完整，或依赖 WebView/Android UI）",
                     t,
@@ -122,7 +141,8 @@ class DesktopJarSpiderLoader {
     }
 
     private fun resolveJar(raw: String): File {
-        val (source, rawMd5) = splitMd5(raw)
+        val (rawSource, rawMd5) = splitMd5(raw)
+        val source = absolutize(rawSource)
         val expectedMd5 = if (rawMd5.startsWith("http", ignoreCase = true)) {
             readText(rawMd5).trim()
         } else {
@@ -152,6 +172,27 @@ class DesktopJarSpiderLoader {
             else -> File(source).also {
                 if (!it.isFile) throw IllegalArgumentException("jar 不存在: " + it.absolutePath)
             }
+        }
+    }
+
+    /**
+     * 单个源可以在配置里写自己的 `jar`（如 `./jar/XBPQ.jar`），这是**相对配置地址**的路径。
+     * 不解析就只有相对当前工作目录一条路（`desktop/.jar/XBPQ.jar`），必然「jar 不存在」。
+     */
+    private fun absolutize(path: String): String {
+        if (path.isBlank()) return path
+        if (path.startsWith("http", true) || path.startsWith("file:", true) ||
+            path.startsWith("clan://", true) || path.startsWith("assets", true)
+        ) {
+            return path
+        }
+        if (path.startsWith("/") || Regex("^[A-Za-z]:[\\\\/]").containsMatchIn(path)) return path
+        val base = baseUrl().trim()
+        if (base.isEmpty()) return path
+        return if (base.startsWith("http", true)) {
+            com.github.avbox.osc.util.UriUtils.resolve(base, path)
+        } else {
+            File(File(base).parentFile, path.removePrefix("./")).absolutePath
         }
     }
 
@@ -265,6 +306,22 @@ class DesktopJarSpiderLoader {
                 }
                 return super.loadClass(name, resolve)
             }
+        }
+
+        /**
+         * 自定义 findClass：dex2jar 的「merge 系」转译缺陷靠 [JarBytecodeFixer] 在 defineClass
+         * 之前就地修掉（详见该类的注释）。修不了的原样加载，不影响正常类。
+         */
+        override fun findClass(name: String): Class<*> {
+            val resource = name.replace('.', '/') + ".class"
+            val url = findResource(resource) ?: throw ClassNotFoundException(name)
+            val bytes = url.openStream().use { it.readBytes() }
+            val fixed = if (name.startsWith("com.github.catvod.spider.")) {
+                JarBytecodeFixer.fix(name, bytes)
+            } else {
+                bytes
+            }
+            return defineClass(name, fixed, 0, fixed.size)
         }
     }
 }
