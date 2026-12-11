@@ -308,14 +308,12 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
-    // 网盘登录界面渲染自检：AVBox --selftest-pan-ui [quark|uc|baidu] [--out <png>]
-    // 真起 Compose 窗口 → 页面里嵌 JavaFX WebView → Robot 截屏。
-    // 用来盯「进页面白屏/卡死」：SwingPanel 的 update 一旦写成「每次重组都 load」，
-    // 就会形成加载死循环，engine 报 SUCCEEDED 但屏幕永远空白。
+    // 网盘登录界面渲染自检：AVBox --selftest-pan-ui [list|quark|uc|baidu] [--out <png>]
+    // 真起 Compose 窗口 → Robot 截屏。传具体网盘 id 时会连带弹出「粘贴 Cookie」对话框。
     if (args.contains("--selftest-pan-ui")) {
         val rest = args.dropWhile { it != "--selftest-pan-ui" }.drop(1)
         var out = ""
-        var id = "quark"
+        var id = "list"
         var i = 0
         while (i < rest.size) {
             when {
@@ -327,7 +325,7 @@ fun main(args: Array<String>) {
         val png = if (out.isNotBlank()) File(out) else File(dataDir, "log/pan-ui.png")
         val targetId = if (id == "list") null else com.github.avbox.desktop.data.DesktopPanLogin.target(id)?.id
         Thread {
-            Thread.sleep(22_000)
+            Thread.sleep(9_000)
             runCatching {
                 png.parentFile?.mkdirs()
                 val shot = java.awt.Robot().createScreenCapture(
@@ -345,6 +343,7 @@ fun main(args: Array<String>) {
                 onCloseRequest = {},
                 state = rememberWindowState(size = DpSize(1180.dp, 760.dp)),
                 decoration = WindowDecoration.SystemDefault,
+                alwaysOnTop = true,
             ) {
                 val back = remember { PlatformBackDispatcher() }
                 CompositionLocalProvider(LocalPlatformBackDispatcher provides back) {
