@@ -113,6 +113,8 @@ compose.desktop {
 
         nativeDistributions {
             // AppImage 给 Linux（CI 上不出），Msi 给 Windows —— 更新器只认 exe/msi 附件。
+            // 注意：Msi 只是本地产物，正式发布走 packageExe（Inno Setup），原因见
+            // installer/avbox.iss 顶部注释：jpackage 的 MSI 没有向导页，选不了安装目录。
             targetFormats(TargetFormat.AppImage, TargetFormat.Msi)
             // LWJGL 的 MemoryUtil 走 sun.misc.Unsafe；jpackage 默认精简运行时不含该模块，
             // 缺了会在 glfwInit/createCapabilities 处抛 NoClassDefFoundError。
@@ -126,6 +128,7 @@ compose.desktop {
                 iconFile.set(project.file("icons/app.ico"))
                 menu = false
                 shortcut = false
+                // 仅对 exe 目标有效，MSI 会忽略（jpackage 的 msi 模板不带 WixUI，无向导页）
                 dirChooser = true
                 perUserInstall = true
                 // MSI 的 UpgradeCode 必须跨版本固定，否则新版本是「并存安装」而不是升级覆盖。
@@ -182,4 +185,57 @@ tasks.matching {
     it.name in setOf("createDistributable", "packageAppImage", "packageReleaseAppImage")
 }.configureEach {
     doLast { copyMpvDllIfPresent() }
+}
+
+// ---------- Windows EXE 安装包（Inno Setup） ----------
+// jpackage 的 MSI 模板不引 WixUI，没有向导页面，--win-dir-chooser 对 MSI 无效，
+// 安装位置被写死成 per-user 的 %LOCALAPPDATA%\AVBox（C 盘），用户改不了。
+// 正式发布改用 Inno Setup 把 createDistributable 的产物打成 EXE：
+// 安装向导里能选目录（默认给 D:\AVBox）、能选「仅为我/为所有用户」安装。
+val winAppImageDir = layout.buildDirectory.dir("compose/binaries/main/app/AVBox")
+val winExeDir = layout.buildDirectory.dir("compose/binaries/main/exe")
+
+/** ISCC.exe 查找顺序：INNO_SETUP_HOME → 本机工具目录 → 官方安装器的默认路径。 */
+fun isccExecutable(): File? = buildList {
+    System.getenv("INNO_SETUP_HOME")?.takeIf { it.isNotBlank() }?.let { add(File(it, "ISCC.exe")) }
+    add(File("C:/Users/${System.getProperty("user.name")}/tools/inno6/ISCC.exe"))
+    add(File("C:/Program Files (x86)/Inno Setup 6/ISCC.exe"))
+    add(File("C:/Program Files/Inno Setup 6/ISCC.exe"))
+}.firstOrNull { it.isFile }
+
+tasks.register<Exec>("packageExe") {
+    group = "compose desktop"
+    description = "打包 Windows EXE 安装器（Inno Setup，安装时可自选目录）"
+    dependsOn("createDistributable")
+
+    val iscc = isccExecutable()
+    val iss = file("installer/avbox.iss")
+    val srcDir = winAppImageDir.get().asFile
+    val outDir = winExeDir.get().asFile
+    val target = outDir.resolve("AVBox_${desktopVersion}_windows-x64_setup.exe")
+
+    inputs.property("desktopVersion", desktopVersion)
+    inputs.file(iss)
+    inputs.files(fileTree("installer"))
+    inputs.files(fileTree(srcDir))
+    outputs.file(target)
+
+    doFirst {
+        if (iscc == null || !iscc.isFile) {
+            throw GradleException(
+                "找不到 Inno Setup 的 ISCC.exe（也可用环境变量 INNO_SETUP_HOME 指定安装目录）。\n" +
+                    "  安装: winget install JRSoftware.InnoSetup 或 choco install innosetup\n" +
+                    "  便携: 官方安装器 /VERYSILENT /CURRENTUSER /DIR=<目录> 后可指向该目录",
+            )
+        }
+        require(srcDir.resolve("AVBox.exe").isFile) { "app-image 不完整：$srcDir 缺少 AVBox.exe" }
+        outDir.mkdirs()
+    }
+    commandLine(
+        iscc?.absolutePath ?: "ISCC.exe",
+        iss.absolutePath,
+        "/DAppVersion=$desktopVersion",
+        "/DSourceDir=${srcDir.absolutePath}",
+        "/DOutDir=${outDir.absolutePath}",
+    )
 }
