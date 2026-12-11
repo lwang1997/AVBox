@@ -144,7 +144,12 @@ object DesktopSelfTest {
      * 不给 url 时自动从 ffzy 取一个真实剧集地址。全程 vo=null/ao=null（无头），
      * 验证「dll 加载 → init → loadfile → PREPARED → playback-time 前进 → 暂停/恢复 → release」。
      */
-    fun runMpv(dataDir: File, mpvDir: String?, url: String?): Int = runBlocking {
+    fun runMpv(
+        dataDir: File,
+        mpvDir: String?,
+        url: String?,
+        headers: Map<String, String> = emptyMap(),
+    ): Int = runBlocking {
         val dirCandidates = listOfNotNull(mpvDir, System.getenv("AVBOX_MPV_DIR"), dataDir.absolutePath)
         val dll = dirCandidates.map { File(it, "libmpv-2.dll") }.firstOrNull { it.exists() }
         if (dll != null) {
@@ -159,7 +164,9 @@ object DesktopSelfTest {
         }
         println("[selftest-mpv] libmpv 加载成功")
 
-        val target: Triple<String, Map<String, String>, Boolean> = url?.let { Triple(it, emptyMap(), false) }
+        val target: Triple<String, Map<String, String>, Boolean> = url?.let {
+            Triple(it, headers, it.contains(".m3u8", ignoreCase = true))
+        }
             ?: firstPlayableUrl(dataDir) ?: run {
                 println("[selftest-mpv] FAIL 取不到可播放地址")
                 return@runBlocking 2
@@ -263,7 +270,9 @@ object DesktopSelfTest {
             return@runBlocking 1
         }
 
-        val target: Triple<String, Map<String, String>, Boolean> = url?.let { Triple(it, emptyMap(), false) }
+        val target: Triple<String, Map<String, String>, Boolean> = url?.let {
+            Triple(it, emptyMap(), false)
+        }
             ?: firstPlayableUrl(dataDir) ?: run {
                 println("[selftest-render] FAIL 取不到可播放地址")
                 return@runBlocking 2
@@ -539,7 +548,57 @@ object DesktopSelfTest {
      * 打印**未解析的原文**（经 SourceRedactor 脱敏），用来判断「jar 源返回空列表」到底
      * 是站点没数据，还是解析/桩类出问题。
      */
-    fun runRaw(dataDir: File, key: String, action: String, tid: String?): Int = runBlocking {
+    /**
+     * 单集播放解析自检：`AVBox --selftest-play <源key> <剧集id> [flag]`。
+     *
+     * 走生产同一条 [DesktopSourceClient.play] 路径（含 play 接口 JSON 归一化、
+     * 本地代理地址还原），打印最终交给播放器的地址与请求头，并探一次直链可达性。
+     */
+    fun runPlay(dataDir: File, key: String, episodeId: String, flag: String?, playInMpv: Boolean = false): Int = runBlocking {
+        val repo = DesktopConfigRepository(dataDir)
+        DesktopPyBridge.apiBase = { repo.apiUrl }
+        val client = DesktopSourceClient(
+            globalJar = { repo.spiderJar },
+            pySource = { DesktopPyBridge.get() },
+            configUrl = { repo.apiUrl },
+        )
+        val sites = repo.load(useCache = true).getOrElse {
+            println("[selftest-play] FAIL 配置加载: " + it.message)
+            return@runBlocking 1
+        }
+        val site = sites.firstOrNull { it.key == key }
+        if (site == null) {
+            println("[selftest-play] FAIL 没有 key=" + key + " 的源")
+            return@runBlocking 4
+        }
+        when (val outcome = client.play(site, episodeId, flag)) {
+            is DesktopSourceClient.Outcome.Err -> {
+                println("[selftest-play] FAIL " + outcome.message)
+                return@runBlocking 3
+            }
+            is DesktopSourceClient.Outcome.Ok -> {
+                val result = outcome.value
+                println("[selftest-play] url=" + result.url.take(300))
+                println("[selftest-play] hls=" + result.isHls + " needParse=" + result.needParse +
+                    " headers=" + result.headers.keys.joinToString(","))
+                println("[selftest-play] danmaku=" + (result.danmaku ?: "-"))
+                if (result.needParse) {
+                    println("[selftest-play] WARN 仍需二级解析，桌面端播放会失败")
+                    return@runBlocking 5
+                }
+                val reachable = probePlayable(result.url, result.headers)
+                println("[selftest-play] 直链可达=" + reachable)
+                if (!reachable) return@runBlocking 6
+                if (playInMpv) {
+                    println("[selftest-play] 交给 mpv 起播验证")
+                    return@runBlocking runMpv(dataDir, null, result.url, result.headers)
+                }
+                0
+            }
+        }
+    }
+
+    fun runRaw(dataDir: File, key: String, action: String, tid: String?, flag: String? = null): Int = runBlocking {
         val repo = DesktopConfigRepository(dataDir)
         DesktopPyBridge.apiBase = { repo.apiUrl }
         val client = DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { DesktopPyBridge.get() }, configUrl = { repo.apiUrl })
@@ -555,10 +614,21 @@ object DesktopSelfTest {
             println("[selftest-raw] FAIL 未知动作 " + action)
             return@runBlocking 5
         }
-        val result = DesktopSourceDebugger.execute(
-            client,
-            DesktopDebugRequest(source = site, action = act, tid = tid.orEmpty()),
-        )
+        // 位置参数按动作落到对应字段：分类/搜索吃 tid、详情吃 ids、播放吃 flag+id
+        val arg = tid.orEmpty()
+        val request = when (act) {
+            DesktopDebugAction.CATEGORY -> DesktopDebugRequest(source = site, action = act, tid = arg)
+            DesktopDebugAction.SEARCH -> DesktopDebugRequest(source = site, action = act, key = arg)
+            DesktopDebugAction.DETAIL -> DesktopDebugRequest(source = site, action = act, ids = arg)
+            DesktopDebugAction.PLAY -> DesktopDebugRequest(
+                source = site,
+                action = act,
+                flag = flag.orEmpty(),
+                id = arg,
+            )
+            else -> DesktopDebugRequest(source = site, action = act, tid = arg)
+        }
+        val result = DesktopSourceDebugger.execute(client, request)
         println("[selftest-raw] ok=" + result.ok + " engine=" + result.engine + " error=" + (result.error ?: "-"))
         result.steps.forEach { println("[selftest-raw]   " + it.name + " " + it.elapsedMs + "ms " + it.detail) }
         println("[selftest-raw] raw(" + (result.raw?.length ?: 0) + "):")

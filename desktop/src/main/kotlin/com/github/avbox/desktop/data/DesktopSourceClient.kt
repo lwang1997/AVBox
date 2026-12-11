@@ -321,24 +321,26 @@ class DesktopSourceClient(
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         if (episodeUrl.isBlank()) return@withContext Outcome.Err("播放地址为空")
         try {
-            if (isPySource(source)) {
-                val body = pyBody(source, "play", mapOf(
-                    "flag" to playFlag, "id" to episodeUrl, "vipFlags" to emptyList<String>(),
-                )).orEmpty()
-                normalizePlayResult(source, body, playFlag)
-            } else if (source.type == 3) {
-                val body = jarLoader.getSpider(source, globalJar())
-                    .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
-                    .orEmpty()
-                normalizePlayResult(source, body, playFlag)
-            } else if (source.type == 4) {
-                val extend = SourceJsonParser.extendParam(source)
-                val body = Http.get(api(source), siteClient) {
-                    headers(source.header.orEmpty())
-                    params("play", episodeUrl)
-                    params("flag", playFlag.orEmpty())
-                    if (extend.isNotEmpty()) params("extend", extend)
+            if (source.type == 3 || source.type == 4 || isPySource(source)) {
+                AppLog.i("desktop play req " + source.key + " flag=" + playFlag + " id=" + episodeUrl.take(160))
+                val body = when {
+                    isPySource(source) -> pyBody(source, "play", mapOf(
+                        "flag" to playFlag, "id" to episodeUrl, "vipFlags" to emptyList<String>(),
+                    )).orEmpty()
+                    source.type == 3 -> jarLoader.getSpider(source, globalJar())
+                        .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
+                        .orEmpty()
+                    else -> {
+                        val extend = SourceJsonParser.extendParam(source)
+                        Http.get(api(source), siteClient) {
+                            headers(source.header.orEmpty())
+                            params("play", episodeUrl)
+                            params("flag", playFlag.orEmpty())
+                            if (extend.isNotEmpty()) params("extend", extend)
+                        }
+                    }
                 }
+                AppLog.i("desktop play resp " + source.key + " len=" + body.length + " body=" + body.take(600))
                 normalizePlayResult(source, body, playFlag)
             } else {
                 if (DefaultConfig.isVideoFormat(episodeUrl)) {
@@ -529,9 +531,11 @@ class DesktopSourceClient(
 
                 DesktopDebugAction.LOAD -> ""
             }
+            if (action == DesktopDebugAction.PLAY) {
+                AppLog.i("desktop raw play resp " + source.key + " len=" + body.length + " body=" + body.take(600))
+            }
             Outcome.Ok(body)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
+        } catch (e: kotlinx.coroutines.CancellationException) {            throw e
         } catch (t: Throwable) {
             AppLog.e("desktop debug raw failed " + source.key + " action=" + action + ": " + t.message)
             Outcome.Err(t.message ?: t.javaClass.simpleName)
@@ -550,7 +554,9 @@ class DesktopSourceClient(
         val obj = JsonParser.parseString(body).asJsonObjectOrNull()
             ?: return Outcome.Err("play 接口响应不是 JSON（" + body.take(60) + "…）")
         val playUrl = obj.str("playUrl")
-        val rawUrl = obj.str("url").orEmpty()
+        // `url` 允许是数组：TVBox 的写法是 ["线路名","地址","线路名","地址"] 或纯地址列表，
+        // 桌面端只取第一条能播的（多线路切换暂不做）。
+        val rawUrl = obj.playUrlField()
         val headers = obj.headerMap() ?: emptyMap()
         val danmaku = obj.str("danmaku")?.takeIf { it.isNotBlank() }
         val lyric = obj.str("lyric")?.takeIf { it.isNotBlank() }
@@ -610,6 +616,25 @@ class DesktopSourceClient(
                 // 手机端会改写成内置 /proxy 服务；桌面端没有该服务，去掉前缀取真实地址
                 url = url.removePrefix("proxy://")
             }
+        }
+        // 指向手机侧本地代理的 B 站地址（do=bili…）桌面端没这个服务，改走内置解析取 mp4 直链
+        if (DesktopBiliResolver.isProxyUrl(url)) {
+            val resolved = try {
+                DesktopBiliResolver.resolve(url, mergedHeaders(source, headers), siteClient)
+            } catch (t: Throwable) {
+                AppLog.e("desktop bili proxy failed " + source.key + ": " + t.message)
+                return Outcome.Err("B 站直链解析失败：" + (t.message ?: t.javaClass.simpleName))
+            }
+            return Outcome.Ok(
+                PlayResult(
+                    url = resolved.url,
+                    headers = mergedHeaders(source, resolved.headers),
+                    danmaku = danmaku,
+                    lyric = lyric,
+                    stSeconds = stSeconds,
+                    etSeconds = etSeconds,
+                ),
+            )
         }
         // 部分 jar 对直链也标 parse=1；地址本身是视频格式时直接播（等价于嗅探到同一条地址）
         if (DefaultConfig.isVideoFormat(url)) parse = 0
@@ -764,6 +789,31 @@ class DesktopSourceClient(
     /** 播放头（result.header）与站点 header 合并，站点配置兜底；key 忽略大小写去重（重复 UA 会被服务器拒）。 */
     private fun mergedHeaders(source: SourceBean, playHeaders: Map<String, String>): Map<String, String> =
         mergePlayHeaders(playHeaders, source.header.orEmpty())
+
+    /**
+     * 取 `url` 字段：可能是字符串，也可能是数组。
+     *
+     * 数组是 TVBox 的多线路写法，两种形态都存在：`["线路名","地址",…]`（B 站系 jar 就是这种）
+     * 与纯地址列表。这里只取第一条「像地址」的元素，其余线路暂不暴露。
+     */
+    private fun JsonObject.playUrlField(): String {
+        val element = get("url") ?: return ""
+        if (element.isJsonPrimitive) return str("url").orEmpty()
+        if (!element.isJsonArray) return ""
+        for (item in element.asJsonArray) {
+            val text = item.takeIf { it.isJsonPrimitive }?.asString?.trim().orEmpty()
+            if (text.isEmpty()) continue
+            if (text.startsWith("http", ignoreCase = true) ||
+                text.startsWith("proxy://", ignoreCase = true) ||
+                text.startsWith("video://", ignoreCase = true) ||
+                text.startsWith("pics://", ignoreCase = true) ||
+                (text.startsWith("[") && text.endsWith("]"))
+            ) {
+                return text
+            }
+        }
+        return ""
+    }
 
     private fun JsonObject.str(name: String): String? {
         val element = get(name) ?: return null

@@ -209,11 +209,28 @@ fun main(args: Array<String>) {
     if (args.contains("--selftest-raw")) {
         val rest = args.dropWhile { it != "--selftest-raw" }.drop(1).filter { !it.startsWith("-") }
         if (rest.size < 2) {
-            println("[selftest-raw] 用法: --selftest-raw <源key> <LOAD|HOME|CATEGORY|SEARCH|DETAIL|PLAY> [tid]")
+            println("[selftest-raw] 用法: --selftest-raw <源key> <LOAD|HOME|CATEGORY|SEARCH|DETAIL|PLAY> [tid|ids|id] [flag]")
             kotlin.system.exitProcess(2)
         }
-        val code = com.github.avbox.desktop.data.DesktopSelfTest.runRaw(dataDir, rest[0], rest[1], rest.getOrNull(2))
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runRaw(
+            dataDir, rest[0], rest[1], rest.getOrNull(2), rest.getOrNull(3),
+        )
         println("[selftest-raw] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
+    // 单集播放解析自检：AVBox --selftest-play <源key> <剧集id> [flag] [--mpv]
+    if (args.contains("--selftest-play")) {
+        val withMpv = args.contains("--mpv")
+        val rest = args.dropWhile { it != "--selftest-play" }.drop(1).filter { !it.startsWith("-") }
+        if (rest.size < 2) {
+            println("[selftest-play] 用法: --selftest-play <源key> <剧集id> [flag] [--mpv]")
+            kotlin.system.exitProcess(2)
+        }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runPlay(
+            dataDir, rest[0], rest[1], rest.getOrNull(2), withMpv,
+        )
+        println("[selftest-play] exit=" + code)
         kotlin.system.exitProcess(code)
     }
 
