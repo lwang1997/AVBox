@@ -342,6 +342,89 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 浏览器残留实例诊断：AVBox --selftest-pan-clean
+    // 打印能否读到命令行、命中几个占用登录配置目录的进程、清理结果。
+    if (args.contains("--selftest-pan-clean")) {
+        val profile = com.github.avbox.desktop.data.DesktopPanCookieGrabber.profileDir()
+        println("[pan-clean] profile=" + profile.absolutePath)
+        var total = 0
+        var empty = 0
+        var matched = 0
+        ProcessHandle.allProcesses().forEach { ph ->
+            val cmd = runCatching { ph.info().commandLine().orElse("") }.getOrDefault("")
+            if (cmd.contains("msedge", ignoreCase = true) || cmd.contains("chrome", ignoreCase = true)) {
+                total++
+                if (cmd.isEmpty()) empty++
+                if (cmd.contains("browser-profile", ignoreCase = true)) {
+                    matched++
+                    println("[pan-clean] hit pid=" + ph.pid() + " alive=" + ph.isAlive + " cmd=" + cmd.take(150))
+                }
+            }
+        }
+        println("[pan-clean] edge/chrome processes=" + total + " emptyCmd=" + empty + " matched=" + matched)
+        val killed = com.github.avbox.desktop.data.DesktopPanCookieGrabber.cleanStale(profile)
+        println("[pan-clean] cleanStale returned " + killed)
+        Thread.sleep(1_500)
+        val after = ProcessHandle.allProcesses()
+            .filter { ph ->
+                runCatching { ph.info().commandLine().orElse("") }.getOrDefault("")
+                    .contains("browser-profile", ignoreCase = true)
+            }
+            .count()
+        println("[pan-clean] remaining matched=" + after)
+        kotlin.system.exitProcess(0)
+    }
+
+    // 自动登录链路自检（走真实 UI 协程，等价于点「登录」）：
+    // AVBox --selftest-pan-grab-ui quark [--out png] [--secs 12]
+    if (args.contains("--selftest-pan-grab-ui")) {
+        val rest = args.dropWhile { it != "--selftest-pan-grab-ui" }.drop(1)
+        var out = ""
+        var id = "quark"
+        var secs = 12
+        var i = 0
+        while (i < rest.size) {
+            when {
+                rest[i] == "--out" -> { out = rest.getOrNull(i + 1).orEmpty(); i += 2 }
+                rest[i] == "--secs" -> { secs = rest.getOrNull(i + 1)?.toIntOrNull() ?: 12; i += 2 }
+                rest[i].startsWith("-") -> i++
+                else -> { id = rest[i]; i++ }
+            }
+        }
+        val png = if (out.isNotBlank()) File(out) else File(dataDir, "log/pan-grab-ui.png")
+        Thread {
+            Thread.sleep(secs * 1000L)
+            runCatching {
+                png.parentFile?.mkdirs()
+                val shot = java.awt.Robot().createScreenCapture(
+                    java.awt.Rectangle(java.awt.Toolkit.getDefaultToolkit().screenSize),
+                )
+                javax.imageio.ImageIO.write(shot, "png", png)
+                println("[selftest-pan-grab-ui] shot=" + png.absolutePath)
+            }.onFailure { println("[selftest-pan-grab-ui] shot failed: " + it) }
+            println("[selftest-pan-grab-ui] exit=0")
+            kotlin.system.exitProcess(0)
+        }.apply { isDaemon = true }.start()
+        application(exitProcessOnExit = false) {
+            Window(
+                title = "AVBox-Desktop",
+                onCloseRequest = {},
+                state = rememberWindowState(size = DpSize(1180.dp, 760.dp)),
+                decoration = WindowDecoration.SystemDefault,
+                alwaysOnTop = true,
+            ) {
+                val back = remember { PlatformBackDispatcher() }
+                CompositionLocalProvider(LocalPlatformBackDispatcher provides back) {
+                    com.github.avbox.desktop.page.DesktopPanLoginPage(
+                        onBack = {},
+                        autoGrabTargetId = id,
+                    )
+                }
+            }
+        }
+        return
+    }
+
     // 网盘登录界面渲染自检：AVBox --selftest-pan-ui [list|quark|uc|baidu] [--out <png>]
     // 真起 Compose 窗口 → Robot 截屏。传具体网盘 id 时会连带弹出「粘贴 Cookie」对话框。
     if (args.contains("--selftest-pan-ui")) {

@@ -20,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -59,7 +60,11 @@ import org.jetbrains.compose.resources.stringResource
  * 会把 Compose 布局搅乱），所以这里零 AWT 组件。
  */
 @Composable
-fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
+fun DesktopPanLoginPage(
+    onBack: () -> Unit,
+    initialTargetId: String? = null,
+    autoGrabTargetId: String? = null,
+) {
     // 登录/退出后重算「已登录 / 未登录」
     var version by remember { mutableStateOf(0) }
     val dataRoot = remember { DesktopPanLogin.dataRoot().absolutePath }
@@ -106,6 +111,9 @@ fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
                 )
             }
             grabTarget = null
+            com.github.avbox.osc.util.AppLog.i(
+                "echo-desktop pan login result ok=" + result.ok + " cookies=" + result.cookieCount + " " + result.message,
+            )
             browseHint = target.name + "：" + result.message
             if (result.ok) {
                 version++
@@ -113,6 +121,15 @@ fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
                 PlatformToast.show(result.message)
             }
         }
+    }
+
+    // 自检用：直接触发一次自动登录，走和点「登录」完全相同的链路（含协程/IO 调度）。
+    var autoStarted by remember { mutableStateOf(false) }
+    LaunchedEffect(autoGrabTargetId) {
+        val id = autoGrabTargetId ?: return@LaunchedEffect
+        if (autoStarted) return@LaunchedEffect
+        autoStarted = true
+        DesktopPanLogin.target(id)?.let { startGrab(it) }
     }
 
     AppTopBarScaffold(
