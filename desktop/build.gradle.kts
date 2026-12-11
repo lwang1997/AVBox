@@ -11,6 +11,9 @@ kotlin {
     jvmToolchain(21)
 }
 
+/** 单一版本来源：`gradle.properties` 的 `desktopVersion`。打包与运行时都读它。 */
+val desktopVersion: String = providers.gradleProperty("desktopVersion").getOrElse("1.4.6")
+
 dependencies {
     // 共享业务层（纯 JVM）：bean / net / data / proxy 及 AppLog、KV 门面
     implementation(project(":core"))
@@ -90,8 +93,15 @@ sourceSets {
     }
 }
 
-tasks.named("processResources") {
+tasks.named<ProcessResources>("processResources") {
     dependsOn(copyAnime4kShaders)
+    // 版本号参与资源生成，必须声明成 input，否则改 desktopVersion 会命中 UP-TO-DATE
+    // 而留下旧版本号的 avbox-version.properties。
+    inputs.property("desktopVersion", desktopVersion)
+    // 把版本号写进 resources，`DesktopVersion` 从 classpath 读，代码里不再硬编码一份。
+    filesMatching("avbox-version.properties") {
+        expand("version" to desktopVersion)
+    }
 }
 
 compose.desktop {
@@ -102,12 +112,13 @@ compose.desktop {
         jvmArgs += listOf("-Xverify:none")
 
         nativeDistributions {
-            targetFormats(TargetFormat.AppImage)
+            // AppImage 给 Linux（CI 上不出），Msi 给 Windows —— 更新器只认 exe/msi 附件。
+            targetFormats(TargetFormat.AppImage, TargetFormat.Msi)
             // LWJGL 的 MemoryUtil 走 sun.misc.Unsafe；jpackage 默认精简运行时不含该模块，
             // 缺了会在 glfwInit/createCapabilities 处抛 NoClassDefFoundError。
             modules("jdk.unsupported", "jdk.httpserver", "jdk.zipfs")
             packageName = "AVBox"
-            packageVersion = project.findProperty("desktopVersion") as String? ?: "1.4.6"
+            packageVersion = desktopVersion
             description = "AVBox Desktop"
             vendor = "AVBox"
             windows {
@@ -117,6 +128,10 @@ compose.desktop {
                 shortcut = false
                 dirChooser = true
                 perUserInstall = true
+                // MSI 的 UpgradeCode 必须跨版本固定，否则新版本是「并存安装」而不是升级覆盖。
+                upgradeUuid = "B7A1C3D5-2E4F-4A6B-9C8D-0E1F2A3B4C5D"
+                // MSI 的 ProductVersion 只允许 major.minor.build（均需为数字），与 app 版本分开给。
+                msiPackageVersion = desktopVersion
             }
         }
     }

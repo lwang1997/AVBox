@@ -195,6 +195,75 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
+  # 桌面端 Windows 安装包：更新器（DesktopUpdateChecker.installerAsset）只认 exe/msi 附件，
+  # 没有这个 job，设置页「检查更新」永远只能退回「打开发布页」。
+  desktop:
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      # jpackage 生成 msi 必须有 WiX 3.x（candle/light 要在 PATH 上）
+      - name: Install WiX Toolset 3.x
+        run: |
+          choco install wixtoolset --no-progress -y
+          echo "C:\Program Files (x86)\WiX Toolset v3.14\bin" >> $env:GITHUB_PATH
+
+      # MSI 的 ProductVersion 只接受纯数字 major.minor.build，tag 里的 v 前缀和预发布后缀都要剥掉
+      - name: Resolve desktop version
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG='${{ github.event.inputs.version }}'
+          V="$(echo "$TAG" | sed -E 's/^[vV]//' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || true)"
+          if [ -z "$V" ]; then
+            echo "::error::tag $TAG 无法解析出 major.minor.build，MSI 打不了"
+            exit 1
+          fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+          echo "::notice::desktop version = $V"
+
+      - name: Build MSI
+        run: >
+          ./gradlew :desktop:packageMsi
+          -PdesktopVersion=${{ steps.ver.outputs.version }}
+          --no-daemon --stacktrace
+
+      - name: Rename MSI
+        id: msi
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC=$(ls desktop/build/compose/binaries/main/msi/*.msi | head -n1)
+          [ -n "$SRC" ] || { echo "::error::未生成 msi"; exit 1; }
+          V='${{ steps.ver.outputs.version }}'
+          OUT="AVBox_${V}_windows-x64_setup.msi"
+          cp "$SRC" "$OUT"
+          echo "size: $(du -h "$OUT" | cut -f1)"
+          echo "path=$OUT" >> "$GITHUB_OUTPUT"
+
+      # 同版本重跑时只覆盖 msi 附件，正文与 APK 保持不动
+      - name: Upload MSI to Release
+        uses: softprops/action-gh-release@v3
+        with:
+          tag_name: ${{ github.event.inputs.version }}
+          files: ${{ steps.msi.outputs.path }}
+          fail_on_unmatched_files: true
+          generate_release_notes: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   # 用 GITHUB_TOKEN 创建的 release 不会触发 notify.yml 的 release 事件，故在此显式调用
   notify:
     needs: build

@@ -74,17 +74,6 @@ import java.io.File
 
 private enum class SettingsRoute { Home, Theme, Play, Preference, Config, SourceTools, Log, Local, CloudSync, Proxy }
 
-private fun formatUpdateSize(bytes: Long): String = when {
-    bytes <= 0 -> "0 B"
-    bytes >= 1024L * 1024 * 1024 ->
-        String.format(java.util.Locale.US, "%.2f GB", bytes / 1073741824.0)
-    bytes >= 1024L * 1024 ->
-        String.format(java.util.Locale.US, "%.1f MB", bytes / 1048576.0)
-    bytes >= 1024 ->
-        String.format(java.util.Locale.US, "%.0f KB", bytes / 1024.0)
-    else -> "$bytes B"
-}
-
 /**
  * 桌面端「我的」：设置中心。
  *
@@ -199,9 +188,12 @@ private fun DesktopPreferenceExtras() {
     var closeToTray by remember {
         mutableStateOf(runCatching { KV.get("desktop_close_to_tray", true) }.getOrDefault(true))
     }
+    var autoCheckUpdate by remember {
+        mutableStateOf(runCatching { KV.get("desktop_auto_check_update", true) }.getOrDefault(true))
+    }
     Spacer(Modifier.height(28.dp))
     SettingsGroup(title = null) {
-        SettingsCard(SettingsCardPosition.SINGLE) {
+        SettingsCard(SettingsCardPosition.FIRST) {
             SettingsSwitchRow(
                 title = "关闭 / 最小化到托盘",
                 subtitle = "窗口关闭或最小化时隐藏到系统托盘，可从托盘图标恢复",
@@ -210,6 +202,18 @@ private fun DesktopPreferenceExtras() {
                 onCheckedChange = {
                     closeToTray = it
                     KV.put("desktop_close_to_tray", it)
+                },
+            )
+        }
+        SettingsCard(SettingsCardPosition.LAST) {
+            SettingsSwitchRow(
+                title = "启动时检查更新",
+                subtitle = "启动后静默查询 GitHub Releases，发现新版本才提示；关闭后仍可在「关于」里手动检查",
+                leadingIconRes = Res.drawable.ic_settings_preference,
+                checked = autoCheckUpdate,
+                onCheckedChange = {
+                    autoCheckUpdate = it
+                    KV.put("desktop_auto_check_update", it)
                 },
             )
         }
@@ -238,8 +242,6 @@ private fun SettingsHome(
     var showRestartPrompt by remember { mutableStateOf(false) }
     var updateInfo by remember { mutableStateOf<DesktopUpdateInfo?>(null) }
     var checkingUpdate by remember { mutableStateOf(false) }
-    var updateBusy by remember { mutableStateOf(false) }
-    var updateProgress by remember { mutableStateOf<Pair<Long, Long>?>(null) }
 
     // 原版 SettingsPageUi：历史条数与 DOH 选项都在进入页面时格式化好，直接喂给下拉行。
     val historyOptions = (0..2).map { index ->
@@ -570,88 +572,10 @@ private fun SettingsHome(
     }
 
     updateInfo?.let { info ->
-        val installer = info.installerAsset()
-        AVBoxAlertDialog(
-            onDismissRequest = { if (!updateBusy) updateInfo = null },
-            title = { Text("发现新版本 " + info.tag) },
-            text = {
-                Column(
-                    Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                ) {
-                    Text(
-                        text = info.notes.ifBlank { "本次更新暂无说明" },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                    )
-                    updateProgress?.let { (done, total) ->
-                        val percent = if (total > 0) (done * 100 / total) else 0
-                        Text(
-                            text = "正在下载安装包：$percent%  " +
-                                formatUpdateSize(done) + " / " + formatUpdateSize(total),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.padding(top = 12.dp),
-                        )
-                    }
-                    TextButton(
-                        onClick = {
-                            runCatching {
-                                java.awt.Desktop.getDesktop().browse(java.net.URI(info.pageUrl))
-                            }
-                        },
-                        modifier = Modifier.padding(top = 4.dp),
-                    ) { Text("打开发布页") }
-                }
-            },
-            confirmButton = {
-                TextButton(
-                    enabled = !updateBusy,
-                    onClick = {
-                        if (updateBusy) return@TextButton
-                        if (installer == null) {
-                            updateInfo = null
-                            runCatching {
-                                java.awt.Desktop.getDesktop().browse(java.net.URI(info.pageUrl))
-                            }
-                            return@TextButton
-                        }
-                        updateBusy = true
-                        updateProgress = 0L to installer.size
-                        scope.launch {
-                            val file = DesktopUpdateChecker.downloadInstaller(
-                                asset = installer,
-                                dir = File(repo.dataDir, "updates"),
-                            ) { done, total -> updateProgress = done to total }
-                            updateBusy = false
-                            updateProgress = null
-                            if (file == null) {
-                                PlatformToast.show("下载失败，请打开发布页手动下载")
-                            } else {
-                                val launched = DesktopUpdateChecker.launchInstaller(file)
-                                updateInfo = null
-                                PlatformToast.show(
-                                    if (launched) "安装程序已启动" else "安装包已保存：" + file.absolutePath,
-                                )
-                            }
-                        }
-                    },
-                ) {
-                    Text(
-                        when {
-                            updateBusy -> "下载中…"
-                            installer != null -> "下载并安装"
-                            else -> "打开发布页"
-                        },
-                    )
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { if (!updateBusy) updateInfo = null }) {
-                    Text(stringResource(Res.string.common_cancel))
-                }
-            },
+        DesktopUpdateDialog(
+            info = info,
+            dataDir = repo.dataDir,
+            onDismiss = { updateInfo = null },
         )
     }
 

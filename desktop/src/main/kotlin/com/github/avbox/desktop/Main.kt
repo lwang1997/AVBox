@@ -69,6 +69,7 @@ import com.github.avbox.desktop.page.DesktopPlayerLauncher
 import com.github.avbox.desktop.page.DesktopPlayerPage
 import com.github.avbox.desktop.page.DesktopRecordsPage
 import com.github.avbox.desktop.page.DesktopSettingsPage
+import com.github.avbox.desktop.page.DesktopUpdateDialog
 import com.github.avbox.desktop.page.PlayerLaunch
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.net.HttpClients
@@ -152,6 +153,15 @@ fun main(args: Array<String>) {
     // 手动代理配置在 HttpClients 初始化之后注入，未启用时保持系统代理行为
     com.github.avbox.desktop.data.DesktopProxy.applyNow()
     AppLog.i("echo-desktop boot dataDir=" + dataDir.absolutePath)
+
+    // AVBox --version：打印版本号后退出。打包产物是 GUI 子系统，stdout 可能被吞，
+    // 所以同时写进 ~/.avbox/log/avbox.log，CI/本地都用这条核对版本注入是否生效。
+    if (args.contains("--version")) {
+        val v = DesktopVersion.current
+        println("[version] " + v)
+        AppLog.i("echo-desktop version=" + v)
+        kotlin.system.exitProcess(0)
+    }
 
     // 云同步：开了「启动时自动上传」就在后台补一次上传，不阻塞窗口创建
     if (com.github.avbox.desktop.data.DesktopSyncConfig.autoEnabled &&
@@ -553,6 +563,24 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
             com.github.avbox.desktop.data.DesktopNotifier.notify("追剧更新", text)
         }
     }
+    // 启动静默检查更新：等首屏稳定再查，只在「发现更高版本」时弹窗；设置里可关。
+    // 手动入口仍在设置页顶部（点版本号）。
+    var startupUpdate by remember {
+        mutableStateOf<com.github.avbox.desktop.data.DesktopUpdateInfo?>(null)
+    }
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.delay(8_000L)
+        val enabled = runCatching {
+            com.github.avbox.osc.util.KV.get("desktop_auto_check_update", true)
+        }.getOrDefault(true)
+        if (!enabled) return@LaunchedEffect
+        val info = runCatching {
+            com.github.avbox.desktop.data.DesktopUpdateChecker.fetchLatest()
+        }.getOrNull() ?: return@LaunchedEffect
+        if (com.github.avbox.desktop.data.DesktopUpdateChecker.isNewer(info, DesktopVersion.current)) {
+            startupUpdate = info
+        }
+    }
     if (debugUi) {
         DebugShell(repo, client, dataDir)
     } else {
@@ -573,6 +601,14 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
             contentTopInset = if (detailOpen || (inlineSession != null && inlineFullscreen)) 0.dp else 36.dp,
         ) {
         Box(Modifier.fillMaxSize()) {
+        // 启动检查到的新版本：弹窗与设置页共用一套（下载/进度/拉起安装器都在里面）
+        startupUpdate?.let { info ->
+            DesktopUpdateDialog(
+                info = info,
+                dataDir = repo.dataDir,
+                onDismiss = { startupUpdate = null },
+            )
+        }
         // 产品壳：与手机端同一个 MainShell（:ui 共享代码），tab 顺序与 app 完全一致
         MainShell(
             tabs = listOf(
