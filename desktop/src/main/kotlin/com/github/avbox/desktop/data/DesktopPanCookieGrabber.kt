@@ -150,14 +150,27 @@ object DesktopPanCookieGrabber {
                     log("poll#" + rounds + " raw=" + cookies.size + " site=" + filtered + " up=" + up + " alive=" + process.isAlive)
                 }
                 if (DesktopPanLogin.looksLoggedIn(target, header)) {
-                    log("logged in raw=" + cookies.size + " saved=" + filtered)
-                    val saved = DesktopPanLogin.save(target, header)
-                    return GrabResult(
-                        saved,
-                        header,
-                        filtered,
-                        if (saved) "登录成功，已保存 " + filtered + " 条 Cookie" else "取到 Cookie 但写入失败，请检查目录权限",
-                    )
+                    // 夸克/UC 的凭证文件还要求 nickname + member_type（jar 的「已登录」判据是三者都非空），
+                    // 所以这里必须顺着 Cookie 再把账号信息查回来，否则存下去等于没登录。
+                    val account = DesktopPanLogin.fetchAccount(target, header)
+                    if (account == null && target.memberApi != null) {
+                        if (rounds % 4 == 1) log("cookie ready but account api rejected round=" + rounds)
+                        onStatus("已拿到登录 Cookie，正在校验账号信息…")
+                    } else {
+                        log("logged in raw=" + cookies.size + " saved=" + filtered)
+                        val saved = DesktopPanLogin.save(target, header, account)
+                        val nickname = account?.nickname.orEmpty()
+                        return GrabResult(
+                            saved,
+                            header,
+                            filtered,
+                            when {
+                                !saved -> "取到 Cookie 但写入失败，请检查目录权限"
+                                nickname.isNotEmpty() -> "登录成功（" + nickname + "），已保存 " + filtered + " 条 Cookie"
+                                else -> "登录成功，已保存 " + filtered + " 条 Cookie"
+                            },
+                        )
+                    }
                 }
                 if (filtered > 0) {
                     onStatus("已取到 " + filtered + " 条 Cookie，等待登录完成…")

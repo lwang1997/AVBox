@@ -617,6 +617,25 @@ class DesktopSourceClient(
                 url = url.removePrefix("proxy://")
             }
         }
+        // jar 给的是「手机端代理地址」（do=pan…）：桌面端没有内置代理，改调 jar 自己的解析拿直链
+        if (DesktopPanResolver.isProxyUrl(url)) {
+            val resolved = try {
+                DesktopPanResolver.resolve(url, jarLoader.classLoaderFor(source, globalJar()))
+            } catch (t: Throwable) {
+                AppLog.e("desktop pan play failed " + source.key + ": " + t.message)
+                return Outcome.Err("网盘直链解析失败：" + (t.message ?: t.javaClass.simpleName))
+            }
+            return Outcome.Ok(
+                PlayResult(
+                    url = resolved,
+                    headers = mergedHeaders(source, headers),
+                    danmaku = danmaku,
+                    lyric = lyric,
+                    stSeconds = stSeconds,
+                    etSeconds = etSeconds,
+                ),
+            )
+        }
         // 指向手机侧本地代理的 B 站地址（do=bili…）桌面端没这个服务，改走内置解析取 mp4 直链
         if (DesktopBiliResolver.isProxyUrl(url)) {
             val resolved = try {

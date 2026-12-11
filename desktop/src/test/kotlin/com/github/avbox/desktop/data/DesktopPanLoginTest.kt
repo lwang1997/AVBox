@@ -103,4 +103,41 @@ class DesktopPanLoginTest {
         // 只有凭证是 `{"cookie":"…"}` 的网盘才能在桌面用网页登录适配
         assertEquals(listOf("quark", "uc", "baidu"), DesktopPanLogin.targets.map { it.id })
     }
+
+    @Test
+    fun quarkCredentialCarriesNicknameAndMemberType() {
+        // jar 把夸克凭证反序列化成 merge.i.d，判据 d() 要求 cookie/nickname/member_type 三个都非空
+        assertTrue(DesktopPanLogin.save(quark, "__puus=1", DesktopPanLogin.Account("小明", "NORMAL")))
+        val text = File(root, "quark_cookie.txt").readText()
+        assertTrue(text.contains("\"cookie\":\"__puus=1\""))
+        assertTrue(text.contains("\"nickname\":\"小明\""))
+        assertTrue(text.contains("\"member_type\":\"NORMAL\""))
+        assertEquals("小明", DesktopPanLogin.savedAccount(quark)?.nickname)
+        assertEquals("NORMAL", DesktopPanLogin.savedAccount(quark)?.memberType)
+        assertFalse(DesktopPanLogin.needsRepair(quark))
+    }
+
+    @Test
+    fun cookieOnlyCredentialNeedsRepair() {
+        // v1.5.1 及更早写出来的就是这样：jar 会当成「未登录」，播放报「还未登录夸克账号」
+        DesktopPanLogin.save(quark, "__puus=1")
+        assertTrue(DesktopPanLogin.isLoggedIn(quark))
+        assertEquals(null, DesktopPanLogin.savedAccount(quark))
+        assertTrue(DesktopPanLogin.needsRepair(quark))
+    }
+
+    @Test
+    fun baiduDoesNotNeedNickname() {
+        val baidu = DesktopPanLogin.target("baidu")!!
+        DesktopPanLogin.save(baidu, "BDUSS=x; STOKEN=y")
+        assertFalse(DesktopPanLogin.needsRepair(baidu))
+        assertEquals(null, DesktopPanLogin.savedAccount(baidu))
+    }
+
+    @Test
+    fun repairSkipsPansWithoutStoredCookie() {
+        // 没登录过就不该去请求账号接口（离线/断网时也不该被这里拖住）
+        assertFalse(DesktopPanLogin.needsRepair(quark))
+        assertFalse(DesktopPanLogin.needsRepair(DesktopPanLogin.target("uc")!!))
+    }
 }

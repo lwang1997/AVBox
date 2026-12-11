@@ -108,6 +108,19 @@ class DesktopJarSpiderLoader(
         }
     }
 
+    /**
+     * 取某个源所用 jar 的类加载器（已 dex2jar + 已 `Init.init`）。
+     *
+     * 用于直接调用 jar 内部的工具方法：例如网盘播放时 jar 会把地址生成为
+     * `http://127.0.0.1:-1/proxy?do=pan…`（手机端由 App 的代理服务实现），
+     * 桌面端没有这个服务，就调 jar 自己的 `merge.F.a.c(…)` 拿真实直链。
+     */
+    fun classLoaderFor(source: SourceBean, fallbackJar: String = ""): ClassLoader {
+        val jar = source.jar?.takeIf { it.isNotBlank() } ?: fallbackJar
+        if (jar.isBlank()) throw IllegalStateException("该源未配置 jar，配置顶层也没有 spider")
+        return loaderFor(source, jar)
+    }
+
     private fun loaderFor(source: SourceBean, spiderJar: String): ClassLoader {
         val jarKey = md5(spiderJar)
         loaders[jarKey]?.let { return it }

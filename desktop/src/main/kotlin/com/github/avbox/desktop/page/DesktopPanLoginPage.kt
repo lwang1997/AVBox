@@ -73,6 +73,7 @@ fun DesktopPanLoginPage(
     }
     var pasteText by remember { mutableStateOf("") }
     var browseHint by remember { mutableStateOf("") }
+    var pasteSaving by remember { mutableStateOf(false) }
 
     // 一键登录（自动读 Cookie）的进度状态
     var grabTarget by remember { mutableStateOf<DesktopPanLogin.Target?>(null) }
@@ -121,6 +122,13 @@ fun DesktopPanLoginPage(
                 PlatformToast.show(result.message)
             }
         }
+    }
+
+    // 旧版只写了 Cookie 的夸克/UC 凭证在 jar 眼里是「未登录」（它要求 cookie+nickname+member_type），
+    // 进页面时静默补一次，用户不用重新登录。
+    LaunchedEffect(Unit) {
+        val fixed = withContext(Dispatchers.IO) { DesktopPanLogin.repairIncomplete() }
+        if (fixed > 0) version++
     }
 
     // 自检用：直接触发一次自动登录，走和点「登录」完全相同的链路（含协程/IO 调度）。
@@ -276,20 +284,47 @@ fun DesktopPanLoginPage(
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    val value = pasteText.trim()
-                    when {
-                        value.isEmpty() -> PlatformToast.show("Cookie 为空，未保存")
-                        !DesktopPanLogin.looksLoggedIn(target, value) ->
-                            PlatformToast.show("这段 Cookie 里没有登录态（缺 " + target.loginKeys.joinToString(" / ") + "）")
-                        DesktopPanLogin.save(target, value) -> {
-                            version++
-                            pasteTarget = null
-                            browseHint = "已保存 " + target.name + " Cookie，返回重进网盘分类即可。"
+                TextButton(
+                    enabled = !pasteSaving,
+                    onClick = {
+                        val value = pasteText.trim()
+                        when {
+                            value.isEmpty() -> PlatformToast.show("Cookie 为空，未保存")
+                            !DesktopPanLogin.looksLoggedIn(target, value) ->
+                                PlatformToast.show("这段 Cookie 里没有登录态（缺 " + target.loginKeys.joinToString(" / ") + "）")
+                            else -> {
+                                // 夸克/UC 还要拿昵称与会员类型，jar 才认这份凭证（网络请求，不能放主线程）
+                                pasteSaving = true
+                                browseHint = "正在校验 " + target.name + " 登录态…"
+                                scope.launch {
+                                    val account = withContext(Dispatchers.IO) {
+                                        DesktopPanLogin.fetchAccount(target, value)
+                                    }
+                                    val ok = withContext(Dispatchers.IO) {
+                                        if (target.memberApi != null && account == null) {
+                                            false
+                                        } else {
+                                            DesktopPanLogin.save(target, value, account)
+                                        }
+                                    }
+                                    pasteSaving = false
+                                    if (ok) {
+                                        version++
+                                        pasteTarget = null
+                                        browseHint = "已保存 " + target.name + " 凭证" +
+                                            (account?.nickname?.let { "（" + it + "）" } ?: "") +
+                                            "，返回重进网盘分类即可。"
+                                    } else if (target.memberApi != null && account == null) {
+                                        browseHint = ""
+                                        PlatformToast.show("账号接口不认这段 Cookie，请确认浏览器里已登录后再复制")
+                                    } else {
+                                        PlatformToast.show("保存失败，请检查数据目录权限")
+                                    }
+                                }
+                            }
                         }
-                        else -> PlatformToast.show("保存失败，请检查数据目录权限")
-                    }
-                }) { Text("保存") }
+                    },
+                ) { Text(if (pasteSaving) "校验中…" else "保存") }
             },
             dismissButton = {
                 TextButton(onClick = {
@@ -315,6 +350,10 @@ private fun PanCard(
     val loggedIn by produceState(initialValue = false, target, version) {
         value = withContext(Dispatchers.IO) { DesktopPanLogin.isLoggedIn(target) }
     }
+    val account by produceState<DesktopPanLogin.Account?>(initialValue = null, target, version) {
+        value = withContext(Dispatchers.IO) { DesktopPanLogin.savedAccount(target) }
+    }
+    val nickname = account?.nickname.orEmpty()
     val shape = RoundedCornerShape(28.dp)
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -338,7 +377,11 @@ private fun PanCard(
                 )
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = if (loggedIn) "已登录" else "未登录",
+                    text = when {
+                        !loggedIn -> "未登录"
+                        nickname.isNotEmpty() -> "已登录 · " + nickname
+                        else -> "已登录"
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = if (loggedIn) {
                         MaterialTheme.colorScheme.primary

@@ -241,6 +241,33 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(if (result.cookieCount > 0) 0 else 1)
     }
 
+    // 网盘凭证补全自检：AVBox --selftest-pan-repair [--check]
+    // --check 只打印现状（不写文件）；否则跑一次 repairIncomplete() 并核对结果。
+    if (args.contains("--selftest-pan-repair")) {
+        val checkOnly = args.contains("--check")
+        val login = com.github.avbox.desktop.data.DesktopPanLogin
+        for (t in login.targets) {
+            val cookie = login.savedCookie(t)
+            println(
+                "[selftest-pan-repair] " + t.id + " cookie=" + cookie.length + "B" +
+                    " needsRepair=" + login.needsRepair(t) +
+                    " account=" + (login.savedAccount(t)?.let { it.nickname + "/" + it.memberType } ?: "-"),
+            )
+        }
+        if (!checkOnly) {
+            val fixed = login.repairIncomplete()
+            println("[selftest-pan-repair] repaired=" + fixed)
+            for (t in login.targets) {
+                println(
+                    "[selftest-pan-repair] after " + t.id +
+                        " account=" + (login.savedAccount(t)?.let { it.nickname + "/" + it.memberType } ?: "-"),
+                )
+            }
+        }
+        println("[selftest-pan-repair] exit=0")
+        kotlin.system.exitProcess(0)
+    }
+
     // 直播链路自检：AVBox --selftest-live（配置里的 lives 数组 → 远程 m3u/txt → 频道）
     if (args.contains("--selftest-live")) {
         val code = com.github.avbox.desktop.data.DesktopSelfTest.live(dataDir)
@@ -781,6 +808,14 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
     val repo = remember { DesktopConfigRepository(dataDir) }
     com.github.avbox.desktop.data.DesktopPyBridge.apiBase = { repo.apiUrl }
     val client = remember { DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { com.github.avbox.desktop.data.DesktopPyBridge.get() }, configUrl = { repo.apiUrl }) }
+    // 网盘凭证补全：夸克/UC 的文件被 jar 解析成 {cookie, nickname, member_type}，
+    // 旧版本只写了 cookie，jar 会把这种文件当「未登录」→ 播放报「还未登录夸克账号」。
+    // 启动时静默补一次（失败不影响使用，重新登录会覆盖）。
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            runCatching { com.github.avbox.desktop.data.DesktopPanLogin.repairIncomplete() }
+        }
+    }
     // 追剧更新提醒：启动后后台核对一次；是否提醒由条目的更新日/更新时刻/开关决定
     LaunchedEffect(repo, client) {
         val updates = com.github.avbox.desktop.data.DesktopFollowReminder.checkOnLaunch(client, repo)
