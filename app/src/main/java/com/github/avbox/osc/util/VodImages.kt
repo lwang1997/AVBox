@@ -3,10 +3,7 @@ package com.github.avbox.osc.util
 import coil3.ImageLoader
 import coil3.SingletonImageLoader
 import coil3.request.crossfade
-import com.google.gson.Gson
-import com.google.gson.JsonObject
 import java.io.File
-import java.net.URLDecoder
 import java.util.concurrent.TimeUnit
 import okhttp3.Cache
 import okhttp3.Interceptor
@@ -41,7 +38,9 @@ object VodImages {
         .proxySelector(com.github.avbox.osc.net.HttpClients.proxySelector())
         .proxyAuthenticator(com.github.avbox.osc.net.HttpClients.proxyAuthenticator())
         .cache(picCache()?.let { Cache(it, PIC_HTTP_CACHE_MB * 1024L * 1024L) })
-        .addInterceptor(picHeaderInterceptor)
+        // 海报 URL 里的 @Referer/@Cookie/@Headers 尾巴统一由 :core 的 VodPicHeaders 剥离并转成请求头，
+        // 桌面端的 ImageLoader 也挂同一个拦截器，两端不会各写一份。
+        .addInterceptor(VodPicHeaders.interceptor)
         .addNetworkInterceptor(picForceCacheInterceptor)
         .connectTimeout(15, TimeUnit.SECONDS)
         .readTimeout(15, TimeUnit.SECONDS)
@@ -59,48 +58,6 @@ object VodImages {
         } else {
             response
         }
-    }
-
-    private val picHeaderInterceptor = Interceptor { chain ->
-        val request = chain.request()
-        val parsed = parseVodPicUrl(request.url.toString())
-        if (parsed == null) {
-            chain.proceed(request)
-        } else {
-            val (url, headers) = parsed
-            val newRequest = request.newBuilder().url(url).apply {
-                headers.forEach { (k, v) -> header(k, v) }
-            }.build()
-            chain.proceed(newRequest)
-        }
-    }
-
-    private fun parseVodPicUrl(raw: String): Pair<String, Map<String, String>>? {
-        if (raw.startsWith("data:") || !raw.contains('@')) return null
-
-        fun grab(key: String): String? =
-            if (raw.contains("$key=")) raw.split("$key=")[1].split("@")[0] else null
-
-        val url = raw.split("@")[0]
-        if (url.isEmpty()) return null
-
-        val headers = LinkedHashMap<String, String>()
-        fun put(k: String, v: String?) {
-            if (!v.isNullOrEmpty()) headers[k] = v
-        }
-        grab("@Headers")?.let { json ->
-            try {
-                val decoded = URLDecoder.decode(json, "UTF-8")
-                val obj = Gson().fromJson(decoded, JsonObject::class.java)
-                for (key in obj.keySet()) put(key, obj.get(key).asString)
-            } catch (ignored: Throwable) {
-                AppLog.d("VodImages", "pic url @Headers decode failed, skip extra headers")
-            }
-        }
-        put("Cookie", grab("@Cookie"))
-        put("User-Agent", grab("@User-Agent"))
-        put("Referer", grab("@Referer"))
-        return url to headers
     }
 
     // 纯字符串处理，实现在 :core 的 VodPicUrls（:ui 也要用）

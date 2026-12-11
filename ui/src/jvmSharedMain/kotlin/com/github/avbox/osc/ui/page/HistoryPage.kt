@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
@@ -35,6 +35,7 @@ import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.ui.WindowSize
+import com.github.avbox.osc.ui.uniqueLazyKeys
 import com.github.avbox.osc.ui.components.AVBoxOptionSheet
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
@@ -121,6 +122,8 @@ fun HistoryTab(
             } else {
                 BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val columns = WindowSize.rowColumns((maxWidth - 32.dp - navStart).value.toInt(), 3)
+                    // 同源同 id 的两条记录（不同集/不同线路）会撞 key，Lazy 网格遇到重复 key 直接抛异常
+                    val itemKeys = remember(content.items) { content.items.uniqueLazyKeys { vodKey(it) } }
                     LazyVerticalGrid(
                         state = listState,
                         columns = GridCells.Fixed(columns),
@@ -134,7 +137,7 @@ fun HistoryTab(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(content.items, key = { vodKey(it) }) { item ->
+                        itemsIndexed(content.items, key = { index, _ -> itemKeys[index] }) { _, item ->
                             val itemKey = vodKey(item)
                             HistoryRow(
                                 item = item,

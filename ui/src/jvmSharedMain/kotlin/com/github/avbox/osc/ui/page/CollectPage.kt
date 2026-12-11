@@ -22,12 +22,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -37,6 +38,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.WindowSize
+import com.github.avbox.osc.ui.uniqueLazyKeys
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.VodPoster
@@ -112,6 +114,8 @@ fun CollectTab(
                         availableWidthDp = (maxWidth - 32.dp - navStart).value.toInt(),
                         minColumns = columns,
                     )
+                    // 收藏列表按 id 当 key，重复 id 会让 Lazy 网格抛「Key was already used」
+                    val itemKeys = remember(list) { list.uniqueLazyKeys { it.id.toString() } }
                     LazyVerticalGrid(
                         state = listState,
                         columns = GridCells.Fixed(gridColumns),
@@ -125,7 +129,7 @@ fun CollectTab(
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        items(list, key = { it.id }) { item ->
+                        itemsIndexed(list, key = { index, _ -> itemKeys[index] }) { _, item ->
                             CollectCard(
                                 item = item,
                                 unavailable = item.sourceKey?.let { unavailableKeys.contains(it) } == true,

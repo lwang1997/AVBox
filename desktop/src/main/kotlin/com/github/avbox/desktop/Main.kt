@@ -58,6 +58,7 @@ import coil3.ImageLoader
 import coil3.memory.MemoryCache
 import coil3.network.okhttp.OkHttpNetworkFetcherFactory
 import coil3.request.crossfade
+import okhttp3.OkHttpClient
 import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.desktop.data.DesktopSourceClient
@@ -88,6 +89,7 @@ import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.PropertiesFileStore
 import com.github.avbox.osc.util.TmdbImageQuality
+import com.github.avbox.osc.util.VodPicHeaders
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.ic_tab_following
 import com.github.avbox.ui.resources.ic_tab_home
@@ -306,7 +308,11 @@ fun main(args: Array<String>) {
             }
 
             // 记录主窗口引用，供托盘菜单「显示主窗口」与关闭到托盘使用
-            LaunchedEffect(window) { mainWindow = window }
+            LaunchedEffect(window) {
+                mainWindow = window
+                // 渲染后端/窗口 alpha 的一次性快照：排查「能出窗口但播放黑」时先看这条
+                DesktopRenderDiagnostics.logOnce(window)
+            }
 
             // 系统托盘：左键/双击恢复窗口，右键菜单可退出
             DisposableEffect(window) {
@@ -344,11 +350,20 @@ fun main(args: Array<String>) {
                     windowState.isMinimized = false
                 }
             }
-            // Coil3 单例：JVM 上走 OkHttp 网络抓取 + 内存缓存（AsyncImage 直接可用）
+            // Coil3 单例：JVM 上走 OkHttp 网络抓取 + 内存缓存（AsyncImage 直接可用）。
+            // 复用 HttpClients.defaultClient（含代理 / DoH），再挂 VodPicHeaders —— 站点的 vod_pic
+            // 常把 @Referer / @Cookie / @Headers 塞在地址尾巴里，不剥离就是整串拿去请求，必然 404。
+            // 手机端 VodImages 挂的是同一个拦截器，两端行为一致。
+            val pictureClient = remember {
+                (HttpClients.defaultClient ?: OkHttpClient.Builder().build())
+                    .newBuilder()
+                    .addInterceptor(VodPicHeaders.interceptor)
+                    .build()
+            }
             setSingletonImageLoaderFactory { context ->
                 ImageLoader.Builder(context)
                     .components {
-                        add(OkHttpNetworkFetcherFactory())
+                        add(OkHttpNetworkFetcherFactory(callFactory = { pictureClient }))
                     }
                     .crossfade(true)
                     .build()

@@ -26,7 +26,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -56,6 +56,7 @@ import com.github.avbox.osc.bean.TmdbPosterCache
 import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.ui.WindowSize
+import com.github.avbox.osc.ui.uniqueLazyKeys
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.ui.components.LoadState
@@ -228,6 +229,8 @@ fun FollowingScreen(
 
                 else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val columns = WindowSize.rowColumns((maxWidth - 32.dp - navStart).value.toInt(), 3)
+                    // 追更列表按 follow.id 当 key，重复 id 会让 Lazy 网格抛「Key was already used」
+                    val itemKeys = remember(visible) { visible.uniqueLazyKeys { it.follow.id.toString() } }
                     WithTmdbPosterLookup(posterCache) {
                         LazyVerticalGrid(
                             state = listState,
@@ -249,7 +252,7 @@ fun FollowingScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            items(visible, key = { it.follow.id }) { entry ->
+                            itemsIndexed(visible, key = { index, _ -> itemKeys[index] }) { _, entry ->
                                 val follow = entry.follow
                                 FollowRow(
                                     follow = follow,
