@@ -63,6 +63,10 @@ dependencies {
     implementation("org.openjfx:javafx-controls:$javafxVersion:$javafxClassifier")
     implementation("org.openjfx:javafx-web:$javafxVersion:$javafxClassifier")
     implementation("org.openjfx:javafx-swing:$javafxVersion:$javafxClassifier")
+    // javafx-web 的 WebEngine 静态初始化会直接引用 javafx.media 的
+    // com.sun.media.jfxmedia.events.PlayerStateListener；不显式依赖 media 时 gradle 只拉到
+    // 空壳 jar（MANIFEST-only），发行版里 new WebView() 必抛 NoClassDefFoundError。
+    implementation("org.openjfx:javafx-media:$javafxVersion:$javafxClassifier")
     implementation(compose.material3)
     implementation(compose.materialIconsExtended)
     // lifecycle-compose 的 collectAsStateWithLifecycle/repeatOnLifecycle 内部用 Dispatchers.Main，
