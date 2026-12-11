@@ -213,13 +213,17 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      # jpackage 生成 msi 必须有 WiX 3.x（candle/light 要在 PATH 上）
-      - name: Install WiX Toolset 3.x
+      # 安装器用 Inno Setup 打：jpackage 的 MSI 模板不带 WixUI，没有向导页，
+      # --win-dir-chooser 对 MSI 无效，安装位置被写死成 %LOCALAPPDATA%\AVBox（C 盘）。
+      - name: Install Inno Setup
+        shell: pwsh
         run: |
-          choco install wixtoolset --no-progress -y
-          echo "C:\Program Files (x86)\WiX Toolset v3.14\bin" >> $env:GITHUB_PATH
+          choco install innosetup --no-progress -y
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe 未安装成功" }
+          Write-Host "ISCC: $iscc"
 
-      # MSI 的 ProductVersion 只接受纯数字 major.minor.build，tag 里的 v 前缀和预发布后缀都要剥掉
+      # tag 里的 v 前缀和预发布后缀都要剥掉（Inno 的 VersionInfoVersion 只吃数字段）
       - name: Resolve desktop version
         id: ver
         shell: bash
@@ -228,37 +232,37 @@ jobs:
           TAG='${{ github.event.inputs.version }}'
           V="$(echo "$TAG" | sed -E 's/^[vV]//' | grep -oE '^[0-9]+\.[0-9]+\.[0-9]+' || true)"
           if [ -z "$V" ]; then
-            echo "::error::tag $TAG 无法解析出 major.minor.build，MSI 打不了"
+            echo "::error::tag $TAG 无法解析出 major.minor.build，安装包打不了"
             exit 1
           fi
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "::notice::desktop version = $V"
 
-      - name: Build MSI
+      - name: Build EXE installer
         run: >
-          ./gradlew :desktop:packageMsi
+          ./gradlew :desktop:packageExe
           -PdesktopVersion=${{ steps.ver.outputs.version }}
           --no-daemon --stacktrace
 
-      - name: Rename MSI
-        id: msi
+      - name: Collect installer
+        id: inst
         shell: bash
         run: |
           set -euo pipefail
-          SRC=$(ls desktop/build/compose/binaries/main/msi/*.msi | head -n1)
-          [ -n "$SRC" ] || { echo "::error::未生成 msi"; exit 1; }
+          SRC=$(ls desktop/build/compose/binaries/main/exe/*setup.exe | head -n1)
+          [ -n "$SRC" ] || { echo "::error::未生成 exe 安装包"; exit 1; }
           V='${{ steps.ver.outputs.version }}'
-          OUT="AVBox_${V}_windows-x64_setup.msi"
+          OUT="AVBox_${V}_windows-x64_setup.exe"
           cp "$SRC" "$OUT"
           echo "size: $(du -h "$OUT" | cut -f1)"
           echo "path=$OUT" >> "$GITHUB_OUTPUT"
 
-      # 同版本重跑时只覆盖 msi 附件，正文与 APK 保持不动
-      - name: Upload MSI to Release
+      # 同版本重跑时只覆盖安装包附件，正文与 APK 保持不动
+      - name: Upload installer to Release
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.event.inputs.version }}
-          files: ${{ steps.msi.outputs.path }}
+          files: ${{ steps.inst.outputs.path }}
           fail_on_unmatched_files: true
           generate_release_notes: false
         env:
