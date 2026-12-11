@@ -68,6 +68,7 @@ internal object JarBytecodeFixer {
         ClassReader(bytes).accept(node, 0)
         var changed = false
         if (rewireSuperCalls(node)) changed = true
+        if (rewireJsonGetString(node)) changed = true
         for (method in node.methods) {
             if (method.instructions.size() == 0) continue
             if (!hasNewObject(method)) continue
@@ -153,6 +154,44 @@ internal object JarBytecodeFixer {
         }
         if (changed) {
             com.github.avbox.osc.util.AppLog.i("JarFixer: 修正 d2j super 调用退化成自递归 " + node.name)
+        }
+        return changed
+    }
+
+    /**
+     * 第三类修补：把 jar 里的 `org.json.*.getString` 改成 [JsonCompat.getString]。
+     *
+     * Android 的 org.json 会把数字/布尔转成字符串，Maven 的 org.json:json 严格版抛
+     * `JSONObject["aid"] is not a string (class java.lang.Integer : ...)`；分类不读该字段
+     * 所以能加载，详情页一读就炸（csp_BiliYS.detail 的 aid 就是 Integer）。
+     *
+     * 改成 `invokestatic JsonCompat.getString(X, key)` 时栈布局与原来的 `invokevirtual`
+     * 完全一致（接收者和参数顺序不变），因此 major=50 的无栈帧类也不需要重算 frames。
+     */
+    private fun rewireJsonGetString(node: ClassNode): Boolean {
+        var changed = false
+        for (method in node.methods) {
+            for (insn in method.instructions) {
+                if (insn !is MethodInsnNode || insn.opcode != Opcodes.INVOKEVIRTUAL) continue
+                val newDesc = when {
+                    insn.owner == "org/json/JSONObject" && insn.name == "getString" &&
+                        insn.desc == "(Ljava/lang/String;)Ljava/lang/String;" ->
+                        "(Lorg/json/JSONObject;Ljava/lang/String;)Ljava/lang/String;"
+                    insn.owner == "org/json/JSONArray" && insn.name == "getString" &&
+                        insn.desc == "(I)Ljava/lang/String;" ->
+                        "(Lorg/json/JSONArray;I)Ljava/lang/String;"
+                    else -> continue
+                }
+                insn.opcode = Opcodes.INVOKESTATIC
+                insn.owner = "com/github/avbox/desktop/jarhost/JsonCompat"
+                insn.name = "getString"
+                insn.desc = newDesc
+                insn.itf = false
+                changed = true
+            }
+        }
+        if (changed) {
+            com.github.avbox.osc.util.AppLog.i("JarFixer: 宽松化 org.json.getString " + node.name)
         }
         return changed
     }

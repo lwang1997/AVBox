@@ -1,5 +1,6 @@
 package com.github.avbox.desktop.jarhost
 
+import org.json.JSONObject
 import org.objectweb.asm.ClassWriter
 import org.objectweb.asm.Opcodes
 import kotlin.test.Test
@@ -111,6 +112,54 @@ class JarBytecodeFixerTest {
         )
         loader.loadClass("com.github.catvod.spider.Bad").getMethod("run").invoke(null)
         assertEquals(1, loader.loadClass("com.github.catvod.spider.Target").getField("hit").getInt(null))
+    }
+
+    /**
+     * 第三类修补：jar 里的 `getString("aid")` 读到数字时，Android 版 org.json 会转字符串，
+     * Maven 严格版抛 JSONException（哔哩视频详情页打不开）。修补后应返回 "641107054"。
+     */
+    @Test
+    fun rewritesStrictJsonGetStringToAndroidSemantics() {
+        val user = classOf("com/github/catvod/spider/JsonUser", "java/lang/Object") { cw ->
+            cw.visitMethod(
+                Opcodes.ACC_PUBLIC or Opcodes.ACC_STATIC,
+                "read",
+                "(Lorg/json/JSONObject;)Ljava/lang/String;",
+                null,
+                null,
+            ).apply {
+                visitCode()
+                visitVarInsn(Opcodes.ALOAD, 0)
+                visitLdcInsn("aid")
+                visitMethodInsn(
+                    Opcodes.INVOKEVIRTUAL,
+                    "org/json/JSONObject",
+                    "getString",
+                    "(Ljava/lang/String;)Ljava/lang/String;",
+                    false,
+                )
+                visitInsn(Opcodes.ARETURN)
+                visitMaxs(2, 1)
+                visitEnd()
+            }
+        }
+        val obj = JSONObject("{\"aid\":641107054}")
+        val broken = runCatching {
+            MapLoader(mapOf("com/github/catvod/spider/JsonUser" to user))
+                .loadClass("com.github.catvod.spider.JsonUser")
+                .getMethod("read", JSONObject::class.java)
+                .invoke(null, obj)
+        }
+        println("[JarFixerTest] 未修补: " + (broken.exceptionOrNull()?.cause?.javaClass?.name ?: "居然没炸"))
+        assertTrue(broken.isFailure, "严格 org.json 的 getString 读数字应当抛异常")
+
+        val fixed = JarBytecodeFixer.fix("com.github.catvod.spider.JsonUser", user)
+        assertTrue(!fixed.contentEquals(user), "修补器应改写 getString 调用")
+        val result = MapLoader(mapOf("com/github/catvod/spider/JsonUser" to fixed))
+            .loadClass("com.github.catvod.spider.JsonUser")
+            .getMethod("read", JSONObject::class.java)
+            .invoke(null, obj) as String
+        assertEquals("641107054", result, "修补后数字应按 Android 语义转成字符串")
     }
 
     /** 造一个 major=50（无 StackMapTable）的类，顺带补上默认构造器。 */
