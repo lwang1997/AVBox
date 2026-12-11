@@ -195,6 +195,40 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 单源原始响应：AVBox --selftest-raw <源key> <动作> [tid]（看未解析原文，定位空列表）
+    if (args.contains("--selftest-raw")) {
+        val rest = args.dropWhile { it != "--selftest-raw" }.drop(1).filter { !it.startsWith("-") }
+        if (rest.size < 2) {
+            println("[selftest-raw] 用法: --selftest-raw <源key> <LOAD|HOME|CATEGORY|SEARCH|DETAIL|PLAY> [tid]")
+            kotlin.system.exitProcess(2)
+        }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runRaw(dataDir, rest[0], rest[1], rest.getOrNull(2))
+        println("[selftest-raw] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
+    // 封面图自检：AVBox --selftest-images [源key] [--out <目录>]（验证 vod_pic 抓取+解码+落盘）
+    if (args.contains("--selftest-images")) {
+        val rest = args.dropWhile { it != "--selftest-images" }.drop(1)
+        var only: String? = null
+        var out: String? = null
+        var i = 0
+        while (i < rest.size) {
+            when {
+                rest[i] == "--out" -> { out = rest.getOrNull(i + 1); i += 2 }
+                rest[i].startsWith("-") -> i++
+                else -> { only = rest[i]; i++ }
+            }
+        }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runImages(
+            dataDir,
+            only,
+            File(out ?: ".temp/out/covers"),
+        )
+        println("[selftest-images] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     // sw 渲染链自检：AVBox --selftest-render [url]（render host → sink → Skia 位图非黑）
     if (args.contains("--selftest-render")) {
         val rest = args.dropWhile { it != "--selftest-render" }.drop(1)
@@ -508,7 +542,8 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
 private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () -> Unit) {
     // 数据层单例：配置仓库（KV api_url + 磁盘缓存）+ 源访问客户端（type=1/4 纯 HTTP）
     val repo = remember { DesktopConfigRepository(dataDir) }
-    val client = remember { DesktopSourceClient(globalJar = { repo.spiderJar }) }
+    com.github.avbox.desktop.data.DesktopPyBridge.apiBase = { repo.apiUrl }
+    val client = remember { DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { com.github.avbox.desktop.data.DesktopPyBridge.get() }, configUrl = { repo.apiUrl }) }
     // 追剧更新提醒：启动后后台核对一次；是否提醒由条目的更新日/更新时刻/开关决定
     LaunchedEffect(repo, client) {
         val updates = com.github.avbox.desktop.data.DesktopFollowReminder.checkOnLaunch(client, repo)

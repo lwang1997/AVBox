@@ -17,7 +17,8 @@ object DesktopSelfTest {
 
     fun run(dataDir: File, onlyKey: String? = null): Int = runBlocking {
         val repo = DesktopConfigRepository(dataDir)
-        val client = DesktopSourceClient(globalJar = { repo.spiderJar })
+        DesktopPyBridge.apiBase = { repo.apiUrl }
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { DesktopPyBridge.get() }, configUrl = { repo.apiUrl })
         println("[selftest] dataDir=" + dataDir.absolutePath + " api_url=" + repo.apiUrl)
 
         val loaded = repo.load(useCache = true)
@@ -356,7 +357,7 @@ object DesktopSelfTest {
      */
     fun runSources(dataDir: File): Int = runBlocking {
         val repo = DesktopConfigRepository(dataDir)
-        val client = DesktopSourceClient(globalJar = { repo.spiderJar })
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { com.github.avbox.desktop.data.DesktopPyBridge.get() }, configUrl = { repo.apiUrl })
         val sites = repo.load(useCache = true).getOrElse {
             println("[selftest-sources] FAIL 配置加载: " + it.message)
             return@runBlocking 1
@@ -413,12 +414,168 @@ object DesktopSelfTest {
         if (ok == 0) 2 else 0
     }
 
+    /**
+     * 封面图自检（无 GUI）：`AVBox --selftest-images [源key] [--out <目录>]`。
+     *
+     * 走**和 UI 完全相同**的图片链路：`HttpClients.defaultClient` + `VodPicHeaders.interceptor`
+     * （站点常把 `@Referer`/`@Cookie`/`@Headers` 塞在 vod_pic 尾巴上，不剥离就是整串拿去请求）。
+     * 每条都把原始字节落盘成文件，能直接用看图工具确认「抓到的是不是真海报」。
+     */
+    fun runImages(dataDir: File, onlyKey: String?, outDir: File): Int = runBlocking {
+        val repo = DesktopConfigRepository(dataDir)
+        DesktopPyBridge.apiBase = { repo.apiUrl }
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { DesktopPyBridge.get() }, configUrl = { repo.apiUrl })
+        outDir.mkdirs()
+        outDir.listFiles()?.forEach { it.delete() }
+        println("[selftest-images] out=" + outDir.absolutePath)
+
+        val sites = repo.load(useCache = true).getOrElse {
+            println("[selftest-images] FAIL 配置加载: " + it.message)
+            return@runBlocking 1
+        }
+        val supported = sites.filter { client.supports(it) }
+        val candidates = if (onlyKey != null) {
+            supported.filter { it.key == onlyKey }.ifEmpty {
+                println("[selftest-images] FAIL 没有 key=" + onlyKey + " 的源")
+                return@runBlocking 4
+            }
+        } else {
+            supported
+        }
+
+        // 收集带封面的条目：最多看 6 个源的首页，凑够 12 张就停
+        val targets = mutableListOf<Pair<String, String>>() // 条目名 to 原始 vod_pic
+        for (site in candidates) {
+            if (targets.size >= 12) break
+            val name = site.key ?: site.name ?: "?"
+            val sorts = (client.sorts(site) as? DesktopSourceClient.Outcome.Ok)?.value ?: continue
+            val first = sorts.classes?.sortList.orEmpty().firstOrNull()
+            val movie = if (first != null) {
+                (client.category(site, first.id.orEmpty(), 1) as? DesktopSourceClient.Outcome.Ok)?.value?.movie
+            } else {
+                sorts.list
+            }
+            val videos = movie?.videoList.orEmpty()
+            val withPic = videos.filter { !it.pic.isNullOrBlank() }
+            println("[selftest-images] $name 首页 " + videos.size + " 条，带封面 " + withPic.size + " 条")
+            for (v in withPic) {
+                if (targets.size >= 12) break
+                targets += (v.name ?: "?") to v.pic.orEmpty()
+            }
+        }
+        if (targets.isEmpty()) {
+            println("[selftest-images] FAIL 没有取到任何 vod_pic")
+            return@runBlocking 2
+        }
+
+        val picClient = (com.github.avbox.osc.net.HttpClients.defaultClient
+            ?: okhttp3.OkHttpClient.Builder().build())
+            .newBuilder()
+            .addInterceptor(com.github.avbox.osc.util.VodPicHeaders.interceptor)
+            .build()
+
+        var ok = 0
+        targets.forEachIndexed { index, (name, raw) ->
+            val parsed = com.github.avbox.osc.util.VodPicHeaders.parse(raw)
+            val url = parsed?.first ?: raw
+            val headers = parsed?.second.orEmpty()
+            val started = System.currentTimeMillis()
+            val result = runCatching {
+                val request = okhttp3.Request.Builder().url(url).apply {
+                    headers.forEach { (k, v) -> header(k, v) }
+                }.build()
+                picClient.newCall(request).execute().use { resp ->
+                    val bytes = resp.body?.bytes() ?: ByteArray(0)
+                    Triple(resp.code, resp.header("Content-Type").orEmpty(), bytes)
+                }
+            }
+            val elapsed = System.currentTimeMillis() - started
+            result.fold(
+                onSuccess = { (code, type, bytes) ->
+                    // 站点常常返回 application/octet-stream（尤其带防盗链的图床），按魔数兜底更准
+                    val ext = when {
+                        type.contains("png", true) -> "png"
+                        type.contains("webp", true) -> "webp"
+                        type.contains("gif", true) -> "gif"
+                        type.contains("jpeg", true) || type.contains("jpg", true) -> "jpg"
+                        bytes.startsWith(0xFF, 0xD8) -> "jpg"
+                        bytes.startsWith(0x89, 0x50, 0x4E, 0x47) -> "png"
+                        bytes.size > 12 && String(bytes, 0, 4, Charsets.US_ASCII) == "RIFF" -> "webp"
+                        bytes.size > 3 && String(bytes, 0, 3, Charsets.US_ASCII) == "GIF" -> "gif"
+                        else -> "bin"
+                    }
+                    val file = File(outDir, "%02d.%s".format(index, ext))
+                    file.writeBytes(bytes)
+                    var dims = "解码失败"
+                    var decoded = false
+                    runCatching {
+                        val image = org.jetbrains.skia.Image.makeFromEncoded(bytes)
+                        dims = image.width.toString() + "x" + image.height
+                        decoded = image.width >= 100 && image.height >= 100
+                        image.close()
+                    }
+                    if (code in 200..299 && decoded) ok++
+                    println(
+                        "[selftest-images] " + (if (code in 200..299 && decoded) "OK  " else "FAIL")
+                            + " #" + index + " " + name + " http=" + code + " " + type
+                            + " " + bytes.size + "B " + dims + " " + elapsed + "ms → " + file.name
+                    )
+                    if (headers.isNotEmpty()) {
+                        println("[selftest-images]      headers=" + headers.keys + " url=" + url.take(110))
+                    }
+                },
+                onFailure = { e ->
+                    println("[selftest-images] FAIL #" + index + " " + name + " " + (e.message ?: e.javaClass.simpleName) + " " + elapsed + "ms url=" + url.take(110))
+                },
+            )
+        }
+        println("[selftest-images] 可显示 " + ok + "/" + targets.size + " 张")
+        if (ok == 0) 3 else 0
+    }
+
+    /**
+     * 单源原始响应诊断：`AVBox --selftest-raw <源key> <LOAD|HOME|CATEGORY|SEARCH|DETAIL|PLAY> [tid]`。
+     *
+     * 打印**未解析的原文**（经 SourceRedactor 脱敏），用来判断「jar 源返回空列表」到底
+     * 是站点没数据，还是解析/桩类出问题。
+     */
+    fun runRaw(dataDir: File, key: String, action: String, tid: String?): Int = runBlocking {
+        val repo = DesktopConfigRepository(dataDir)
+        DesktopPyBridge.apiBase = { repo.apiUrl }
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { DesktopPyBridge.get() }, configUrl = { repo.apiUrl })
+        val sites = repo.load(useCache = true).getOrElse {
+            println("[selftest-raw] FAIL 配置加载: " + it.message)
+            return@runBlocking 1
+        }
+        val site = sites.firstOrNull { it.key == key } ?: run {
+            println("[selftest-raw] FAIL 没有 key=" + key + " 的源")
+            return@runBlocking 4
+        }
+        val act = runCatching { DesktopDebugAction.valueOf(action.uppercase()) }.getOrElse {
+            println("[selftest-raw] FAIL 未知动作 " + action)
+            return@runBlocking 5
+        }
+        val result = DesktopSourceDebugger.execute(
+            client,
+            DesktopDebugRequest(source = site, action = act, tid = tid.orEmpty()),
+        )
+        println("[selftest-raw] ok=" + result.ok + " engine=" + result.engine + " error=" + (result.error ?: "-"))
+        result.steps.forEach { println("[selftest-raw]   " + it.name + " " + it.elapsedMs + "ms " + it.detail) }
+        println("[selftest-raw] raw(" + (result.raw?.length ?: 0) + "):")
+        println(result.raw ?: "-")
+        if (result.ok) 0 else 3
+    }
+
+    /** 字节前缀判定（封面图自检用，图床常把 jpg 报成 octet-stream）。 */
+    private fun ByteArray.startsWith(vararg prefix: Int): Boolean =
+        size >= prefix.size && prefix.withIndex().all { (i, v) -> this[i].toInt() and 0xFF == v }
+
     /** 自动找一个真实可播的剧集：ffzy 首个分类 → 第 1 条 → 详情 → play 接口解析首集直链。 */
     private suspend fun firstPlayableUrl(
         dataDir: File,
     ): Triple<String, Map<String, String>, Boolean>? {
         val repo = DesktopConfigRepository(dataDir)
-        val client = DesktopSourceClient(globalJar = { repo.spiderJar })
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { com.github.avbox.desktop.data.DesktopPyBridge.get() }, configUrl = { repo.apiUrl })
         val sites = repo.load(useCache = true).getOrNull() ?: return null
         // 优先 ffzy（历史验证源），其余站点按序兜底——单个源被 CDN 地域封锁时自动换源
         val candidates = sites.filter { client.supports(it) }

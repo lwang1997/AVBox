@@ -55,7 +55,7 @@ fun DesktopLocalPage(
     onBack: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val client = remember { DesktopSourceClient(globalJar = { repo.spiderJar }) }
+    val client = remember { DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { com.github.avbox.desktop.data.DesktopPyBridge.get() }, configUrl = { repo.apiUrl }) }
     var folder by remember { mutableStateOf(KV.get(KEY_FOLDER, "")) }
     var files by remember { mutableStateOf<List<File>>(emptyList()) }
     var loading by remember { mutableStateOf(false) }

@@ -1,5 +1,6 @@
 package com.github.avbox.desktop.data
 
+import com.github.avbox.desktop.DesktopPySource
 import com.github.avbox.desktop.jarhost.DesktopJarSpiderLoader
 import com.github.avbox.osc.bean.AbsSortXml
 import com.github.avbox.osc.bean.AbsXml
@@ -38,9 +39,49 @@ class DesktopSourceClient(
     private val gson: Gson = Gson(),
     /** 配置顶层的全局 `spider` jar；站点自身没配 jar 时用它。 */
     private val globalJar: () -> String = { "" },
+    /** Python 子进程爬虫宿主；由桌面启动层在运行时装配，测试时可留空。 */
+    private val pySource: () -> DesktopPySource? = { null },
+    /** 配置顶层地址：用于解析站点自带的相对 jar 路径（`./jar/XBPQ.jar`）。 */
+    private val configUrl: () -> String = { "" },
 ) {
 
-    private val jarLoader = DesktopJarSpiderLoader()
+    private val jarLoader = DesktopJarSpiderLoader(configUrl)
+
+    /** 是否 .py 脚本源（type=3 且 api 以 .py 结尾）。 */
+    private fun isPySource(source: SourceBean): Boolean =
+        source.type == 3 && source.api?.trim()?.let {
+            it.endsWith(".py", true) || it.contains(".py?", true)
+        } == true
+
+    /**
+     * 走 Python 桥执行一个 spider 操作，返回原始 JSON 字符串。
+     * 非 py 源返回 null，由调用方走原有 HTTP/jar 分支。
+     */
+    private fun pyBody(source: SourceBean, op: String, args: Map<String, Any?>): String? {
+        if (!isPySource(source)) return null
+        val host = pySource()?.get(source) ?: run {
+            AppLog.e("desktop py host unavailable: " + source.key, "python bridge not ready")
+            return null
+        }
+        return when (op) {
+            "home" -> host.home(args["filter"] as? Boolean ?: true)
+            "homeVideo" -> host.homeVideo()
+            "category" -> host.category(
+                args["tid"] as? String,
+                args["pg"] as? String ?: "1",
+                args["filter"] as? Boolean ?: true,
+                @Suppress("UNCHECKED_CAST") args["extend"] as? HashMap<String, String>,
+            )
+            "detail" -> host.detail(args["ids"] as? List<String> ?: emptyList())
+            "search" -> host.search(args["wd"] as? String, args["quick"] as? Boolean ?: false)
+            "play" -> host.play(
+                args["flag"] as? String,
+                args["id"] as? String ?: "",
+                @Suppress("UNCHECKED_CAST") args["vipFlags"] as? List<String>,
+            )
+            else -> null
+        }
+    }
 
     /**
      * 站点交互专用短超时通道：从默认 client 派生（保留代理/DNS/SSL 行为），
@@ -63,13 +104,13 @@ class DesktopSourceClient(
     /** 桌面端支持的源类型（与 TVBox 约定一致）。 */
     fun supports(source: SourceBean): Boolean =
         source.type == 0 || source.type == 1 || source.type == 4 ||
-            (source.type == 3 && jarLoader.supports(source, globalJar()))
+            (source.type == 3 && (isPySource(source) || jarLoader.supports(source, globalJar())))
 
     fun unsupportedReason(source: SourceBean): String = when (source.type) {
         3 -> when {
+            isPySource(source) -> "Python 源桥未就绪（缺 python 运行时或 runner）"
+            source.api?.endsWith(".js", true) == true -> "JS 脚本源（type=3）桌面端暂未支持"
             source.jar.isNullOrBlank() && globalJar().isBlank() -> "该源未配置 jar，配置顶层也没有 spider"
-            source.api?.endsWith(".js", true) == true || source.api?.endsWith(".py", true) == true ->
-                "JS/Python 脚本源（type=3）桌面端暂未支持"
             else -> "动态 jar 源（type=3）缺少 api 或 jar 字段"
         }
         else -> "未知源类型 type=" + source.type
@@ -81,9 +122,10 @@ class DesktopSourceClient(
         val t0 = System.currentTimeMillis()
         val outcome = try {
             AppLog.i("desktop sorts req " + source.key)
-            val body = when (source.type) {
-                3 -> jarLoader.getSpider(source, globalJar()).homeContent(true).orEmpty()
-                4 -> Http.get(api(source), siteClient) {
+            val body = when {
+                isPySource(source) -> pyBody(source, "home", mapOf("filter" to true)).orEmpty()
+                source.type == 3 -> jarLoader.getSpider(source, globalJar()).homeContent(true).orEmpty()
+                source.type == 4 -> Http.get(api(source), siteClient) {
                     headers(source.header.orEmpty())
                     params("filter", "true")
                     val extend = SourceJsonParser.extendParam(source)
@@ -122,7 +164,12 @@ class DesktopSourceClient(
     ): Outcome<AbsXml?> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         try {
-            val body = if (source.type == 3) {
+            val pyCat = if (isPySource(source)) pyBody(source, "category", mapOf(
+                "tid" to sortId, "pg" to page.toString(), "filter" to true, "extend" to HashMap(filterSelect),
+            )) else null
+            val body = if (pyCat != null) {
+                pyCat
+            } else if (source.type == 3) {
                 jarLoader.getSpider(source, globalJar())
                     .categoryContent(sortId, page.toString(), true, HashMap(filterSelect))
                     .orEmpty()
@@ -166,7 +213,10 @@ class DesktopSourceClient(
         withContext(Dispatchers.IO) {
             if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
             try {
-                val body = if (source.type == 3) {
+                val pySearch = if (isPySource(source)) pyBody(source, "search", mapOf("wd" to wd, "quick" to false)) else null
+                val body = if (pySearch != null) {
+                    pySearch
+                } else if (source.type == 3) {
                     val spider = jarLoader.getSpider(source, globalJar())
                     if (page == null) spider.searchContent(wd, false).orEmpty()
                     else spider.searchContent(wd, false, page.toString()).orEmpty()
@@ -201,7 +251,10 @@ class DesktopSourceClient(
         try {
             val t0 = System.currentTimeMillis()
             AppLog.i("desktop detail req " + source.key + " ids=" + id)
-            val body = if (source.type == 3) {
+            val pyDetail = if (isPySource(source)) pyBody(source, "detail", mapOf("ids" to listOf(id))) else null
+            val body = if (pyDetail != null) {
+                pyDetail
+            } else if (source.type == 3) {
                 jarLoader.getSpider(source, globalJar()).detailContent(listOf(id)).orEmpty()
             } else {
                 Http.get(api(source), siteClient) {
@@ -268,7 +321,12 @@ class DesktopSourceClient(
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         if (episodeUrl.isBlank()) return@withContext Outcome.Err("播放地址为空")
         try {
-            if (source.type == 3) {
+            if (isPySource(source)) {
+                val body = pyBody(source, "play", mapOf(
+                    "flag" to playFlag, "id" to episodeUrl, "vipFlags" to emptyList<String>(),
+                )).orEmpty()
+                normalizePlayResult(source, body, playFlag)
+            } else if (source.type == 3) {
                 val body = jarLoader.getSpider(source, globalJar())
                     .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
                     .orEmpty()

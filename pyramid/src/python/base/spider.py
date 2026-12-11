@@ -9,6 +9,21 @@ from abc import abstractmethod, ABCMeta
 from importlib.util import spec_from_file_location, module_from_spec
 from base.localProxy import Proxy
 
+_PLUGIN_ROOT = None
+
+
+def configurePluginRoot(root):
+    global _PLUGIN_ROOT
+    _PLUGIN_ROOT = root or None
+
+
+def _pluginDir():
+    if _PLUGIN_ROOT:
+        return _PLUGIN_ROOT
+    baseDir = os.path.dirname(os.path.abspath(__file__))
+    return os.path.join(os.path.dirname(baseDir), 'plugin')
+
+
 class Spider(metaclass=ABCMeta):
     _instance = None
 
@@ -78,10 +93,7 @@ class Spider(metaclass=ABCMeta):
         if fileName:
             path = fileName
         else:
-            # BugReview P3:原硬编码相对路径 "../plugin",Chaquopy 环境 CWD 不符必 FileNotFoundError;
-            # 改为以当前文件为锚点的绝对路径(插件目录 = base/spider.py 同级上一层的 plugin/)
-            baseDir = os.path.dirname(os.path.abspath(__file__))
-            path = os.path.join(os.path.dirname(baseDir), 'plugin', f'{name}.py')
+            path = os.path.join(_pluginDir(), f'{name}.py')
         # 2026-09-12:同 app.loadFromDisk —— 原 load_module() 在 CPython 3.12 已移除,
         # 且会复用同一 module 字典;改为每次加载新 module 对象并登记 sys.modules
         spec = spec_from_file_location(name, path)
