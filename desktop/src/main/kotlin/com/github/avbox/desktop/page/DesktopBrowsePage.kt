@@ -110,6 +110,7 @@ fun DesktopBrowsePage(
     var searchOpen by remember { mutableStateOf(false) }
     var searchPartitionTarget by remember { mutableStateOf<SearchPartitionTarget?>(null) }
     var configOpen by remember { mutableStateOf(false) }
+    var panLoginOpen by remember { mutableStateOf(false) }
     var partitionTarget by remember { mutableStateOf<MovieSort.SortData?>(null) }
 
     val secondaryOpen = detailTarget != null || partitionTarget != null || searchOpen
@@ -152,9 +153,20 @@ fun DesktopBrowsePage(
         val source = sourceKey?.let { key -> controller.sources.firstOrNull { it.key == key } }
             ?: controller.source
             ?: return
+        // 「配置 • 中心」（csp_Config）的分类都是 Android 弹窗式配置项，桌面没有那套控件，
+        // 点进去只会 NoClassDefFoundError；直接转到桌面自己的网盘登录页。
+        if (isPanConfigSource(source)) {
+            panLoginOpen = true
+            return
+        }
         if (!id.isNullOrEmpty()) {
             detailTarget = DetailTarget(source, id, title.orEmpty(), pic)
         }
+    }
+
+    if (panLoginOpen) {
+        DesktopPanLoginPage(onBack = { panLoginOpen = false })
+        return
     }
 
     val target = detailTarget
@@ -288,6 +300,11 @@ fun DesktopBrowsePage(
 }
 
 private const val HOME_CONTINUE_SHOW_COUNT = 5
+
+/** 配置中心源（jar 里 `csp_Config`）：分类项全是 Android 弹窗式配置，桌面换自己的实现。 */
+private fun isPanConfigSource(site: SourceBean): Boolean =
+    site.api.orEmpty().substringBefore(';').substringBefore('?').trim()
+        .equals("csp_Config", ignoreCase = true)
 
 internal data class DetailTarget(
     val source: SourceBean,

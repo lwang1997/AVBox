@@ -1,0 +1,80 @@
+package com.github.avbox.desktop.data
+
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.nio.file.Files
+
+/**
+ * 网盘登录落盘：jar 读的是 `TVBox/quark_cookie.txt` 里的 `{"cookie":"…"}`，
+ * 这里保证写入格式、读取、登录态判断、清理四件事不跑偏。
+ */
+class DesktopPanLoginTest {
+
+    private lateinit var root: File
+    private val quark = DesktopPanLogin.target("quark")!!
+
+    @Before
+    fun setUp() {
+        root = Files.createTempDirectory("avbox-pan").toFile()
+        DesktopPanLogin.overrideRoot = root
+    }
+
+    @After
+    fun tearDown() {
+        DesktopPanLogin.overrideRoot = null
+        root.deleteRecursively()
+    }
+
+    @Test
+    fun savesCookieAsJarReadableJson() {
+        assertTrue(DesktopPanLogin.save(quark, " __puus=abc; b-user-id=u1 "))
+        val file = File(root, "quark_cookie.txt")
+        assertTrue(file.isFile)
+        // jar 用 new JSONObject(text).optString("cookie") 读，必须是 JSON 对象且 key 为 cookie
+        assertEquals("{\"cookie\":\"__puus=abc; b-user-id=u1\"}", file.readText())
+        assertEquals("__puus=abc; b-user-id=u1", DesktopPanLogin.savedCookie(quark))
+        assertTrue(DesktopPanLogin.isLoggedIn(quark))
+    }
+
+    @Test
+    fun rejectsBlankCookie() {
+        assertFalse(DesktopPanLogin.save(quark, "   "))
+        assertFalse(File(root, "quark_cookie.txt").exists())
+        assertFalse(DesktopPanLogin.isLoggedIn(quark))
+    }
+
+    @Test
+    fun looksLoggedInRequiresLoginKey() {
+        assertFalse(DesktopPanLogin.looksLoggedIn(quark, ""))
+        // 匿名访客夸克也会下发 ctoken / b-user-id，不能当成登录态
+        assertFalse(DesktopPanLogin.looksLoggedIn(quark, "ctoken=abc; b-user-id=99; isQuark.sig=x"))
+        assertTrue(DesktopPanLogin.looksLoggedIn(quark, "a=1; __pus=99"))
+        assertTrue(DesktopPanLogin.looksLoggedIn(quark, "__puus=xx"))
+    }
+
+    @Test
+    fun clearRemovesCookieFile() {
+        DesktopPanLogin.save(quark, "__puus=1")
+        assertTrue(DesktopPanLogin.clear(quark))
+        assertFalse(DesktopPanLogin.isLoggedIn(quark))
+    }
+
+    @Test
+    fun savedCookieToleratesBrokenJson() {
+        File(root, "quark_cookie.txt").writeText("not-json")
+        assertEquals("", DesktopPanLogin.savedCookie(quark))
+    }
+
+    @Test
+    fun ucUsesItsOwnFile() {
+        val uc = DesktopPanLogin.target("uc")!!
+        DesktopPanLogin.save(uc, "__puus=uc")
+        assertTrue(File(root, "uc_cookie.txt").isFile)
+        assertFalse(File(root, "quark_cookie.txt").exists())
+    }
+}

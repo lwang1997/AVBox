@@ -57,12 +57,22 @@ object DesktopWebHost {
     @Volatile
     private var loadingCallback: ((Boolean) -> Unit)? = null
 
+    @Volatile
+    private var userAgent: String? = null
+
+    /** 桌面浏览器 UA：JavaFX 默认 UA 带 "JavaFX"，网盘登录页会直接拦。 */
+    const val DESKTOP_UA =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 " +
+            "(KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36 Edg/126.0.0.0"
+
     /** 返回一个可直接放进 SwingPanel 的 JFXPanel，并导航到 url。 */
-    fun attach(url: String, onLoading: (Boolean) -> Unit = {}): JFXPanel {
+    fun attach(url: String, ua: String? = null, onLoading: (Boolean) -> Unit = {}): JFXPanel {
         loadingCallback = onLoading
+        userAgent = ua
         val target = url.ifBlank { BLANK_URL }
         val panel = fxPanel ?: createPanel().also { fxPanel = it }
         onFx {
+            userAgent?.let { engine?.userAgent = it }
             engine?.load(target)
         }
         return panel

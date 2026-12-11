@@ -199,6 +199,14 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 网盘登录链路自检：AVBox --selftest-pan <quark|uc>（JavaFX WebView 打开登录页）
+    if (args.contains("--selftest-pan")) {
+        val id = args.dropWhile { it != "--selftest-pan" }.drop(1).firstOrNull { !it.startsWith("-") } ?: "quark"
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runPan(id)
+        println("[selftest-pan] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     // 直播链路自检：AVBox --selftest-live（配置里的 lives 数组 → 远程 m3u/txt → 频道）
     if (args.contains("--selftest-live")) {
         val code = com.github.avbox.desktop.data.DesktopSelfTest.live(dataDir)
