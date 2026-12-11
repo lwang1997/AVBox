@@ -247,6 +247,13 @@ private fun PanWebLogin(
                 loading = true
                 DesktopWebHost.load(target.loginUrl)
             }) { Text("刷新") }
+            // 兜底：内嵌 WebView 万一加载不出来（企业网络/内核渲染问题），
+            // 直接用系统浏览器登录，再把 Cookie 粘回来（工具栏「粘贴 Cookie」）。
+            TextButton(onClick = {
+                runCatching {
+                    java.awt.Desktop.getDesktop().browse(java.net.URI.create(target.loginUrl))
+                }.onFailure { hint = "打不开系统浏览器：" + it.message }
+            }) { Text("系统浏览器") }
             TextButton(onClick = { manualOpen = true }) { Text("粘贴 Cookie") }
             TextButton(onClick = {
                 val cookie = DesktopPanLogin.webViewCookie(target.cookieUrl)
@@ -286,7 +293,15 @@ private fun PanWebLogin(
                 )
                 if (loading) {
                     Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                        PlatformLoadingIndicator(Modifier.size(40.dp))
+                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                            PlatformLoadingIndicator(Modifier.size(40.dp))
+                            Spacer(Modifier.height(12.dp))
+                            Text(
+                                text = "正在加载" + target.name + " 登录页…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                 }
             }

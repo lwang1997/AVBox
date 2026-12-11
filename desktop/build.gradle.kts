@@ -122,7 +122,14 @@ compose.desktop {
             targetFormats(TargetFormat.AppImage, TargetFormat.Msi)
             // LWJGL 的 MemoryUtil 走 sun.misc.Unsafe；jpackage 默认精简运行时不含该模块，
             // 缺了会在 glfwInit/createCapabilities 处抛 NoClassDefFoundError。
-            modules("jdk.unsupported", "jdk.httpserver", "jdk.zipfs")
+            // jdk.unsupported.desktop：JFXPanel（JavaFX WebView 嵌 Swing）依赖
+            // jdk.swing.interop.SwingInterOpUtils，缺了会 ClassNotFoundException → 登录页白屏。
+            // java.net.http：JavaFX WebEngine.load() 内部要 new HttpClient，缺了 FX 线程直接
+            // NoClassDefFoundError（页面加载不触发 → 空白）。
+            modules(
+                "jdk.unsupported", "jdk.unsupported.desktop", "jdk.httpserver", "jdk.zipfs",
+                "java.net.http", "java.sql", "java.naming", "java.scripting",
+            )
             packageName = "AVBox"
             packageVersion = desktopVersion
             description = "AVBox Desktop"

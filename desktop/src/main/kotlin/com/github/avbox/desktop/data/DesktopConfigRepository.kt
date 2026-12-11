@@ -283,10 +283,25 @@ class DesktopConfigRepository(val dataDir: File) {
         inlineLiveSources = live.sources.map { it.copy(url = resolveLiveUrl(it.url)) }
         liveGroups = inlineLiveGroups
         defaultEpg = inlineLiveEpg
-        val parsed = ConfigParser.parseSites(root)
+        val all = ConfigParser.parseSites(root)
+        // 桌面端跑不起来的源（配置中心）先摘掉：它的分类/详情在手机端全是 AlertDialog 弹窗，
+        // 桌面点进去必抛 NoClassDefFoundError，页面停在空白加载态 → 用户看到的是「白屏 + 卡死」。
+        val parsed = all.filterNot { isAndroidUiOnlySource(it) }
+        if (parsed.size != all.size) {
+            AppLog.i("echo-desktop skip android-ui-only sources: " + (all.size - parsed.size))
+        }
         sites = parsed
         return parsed
     }
+
+    /**
+     * 「配置 • 中心」（jar 里的 `csp_Config`）：分类项全是网盘扫码/重置配置这类 Android 弹窗，
+     * 桌面端没有那套控件，进不去也用不了。网盘登录改由「设置 → 网盘登录」直接提供，
+     * 所以这个源不再出现在源抽屉里。
+     */
+    private fun isAndroidUiOnlySource(site: SourceBean): Boolean =
+        site.api.orEmpty().substringBefore(';').substringBefore('?').trim()
+            .equals("csp_Config", ignoreCase = true)
 
     /** `spider` 支持 `./spider.jar` 这类相对地址；`;md5;` 后缀保留给加载器校验。 */
     private fun resolveSpider(raw: String): String {

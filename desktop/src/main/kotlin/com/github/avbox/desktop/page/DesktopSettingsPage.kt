@@ -72,7 +72,9 @@ import java.awt.FileDialog
 import java.awt.Frame
 import java.io.File
 
-private enum class SettingsRoute { Home, Theme, Play, Preference, Config, SourceTools, Log, Local, CloudSync, Proxy }
+private enum class SettingsRoute {
+    Home, Theme, Play, Preference, Config, SourceTools, Log, Local, CloudSync, Proxy, PanLogin,
+}
 
 /**
  * 桌面端「我的」：设置中心。
@@ -168,6 +170,12 @@ fun DesktopSettingsPage(
 
         SettingsRoute.Proxy -> SettingsPageFrame(startPad, bottomPad) {
             DesktopProxyPage(onBack = back)
+        }
+
+        // 网盘登录：桌面端的独立实现（内嵌浏览器登录 → Cookie 落进 jar 读的凭证文件）。
+        // 取代 jar 的「配置中心」源（那边全是 Android 弹窗，桌面跑不了）。
+        SettingsRoute.PanLogin -> SettingsPageFrame(startPad, bottomPad) {
+            DesktopPanLoginPage(onBack = back)
         }
     }
 }
@@ -382,9 +390,17 @@ private fun SettingsHome(
                 }
             }
 
-            // 桌面专属：本地文件
+            // 桌面专属：网盘登录 / 本地文件
             SettingsGroup(title = null) {
-                SettingsCard(SettingsCardPosition.SINGLE) {
+                SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsRow(
+                        title = "网盘登录",
+                        subtitle = "夸克 / UC / 百度：内嵌浏览器登录，Cookie 直接写入 jar 读取的凭证文件",
+                        iconRes = Res.drawable.ic_subscribe_source,
+                        onClick = { onOpen(SettingsRoute.PanLogin) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
                     SettingsRow(
                         title = "本地文件",
                         subtitle = "选择文件夹，直接播放本地视频",
