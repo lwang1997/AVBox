@@ -172,6 +172,15 @@ fun main(args: Array<String>) {
         }
     }
 
+    // 常驻本地服务（127.0.0.1:9978）：/cache /proxy /file 三类路由，源脚本的
+    // `http://127.0.0.1:9978/file/TVBox/bili_cookie.txt` 这类地址靠它才连得上。
+    runCatching {
+        com.github.avbox.desktop.DesktopLocalServer.ensure(
+            cacheRoot = File(dataDir, "py/cache"),
+            fileRoot = com.github.avbox.desktop.DesktopLocalServer.defaultFileRoot(dataDir),
+        )
+    }.onFailure { AppLog.e("echo-desktop local server start failed: " + it.message) }
+
     // 无 GUI 自检：AVBox --selftest [源key]（验证「配置 → 分类 → 列表 → 详情 → 搜索」整条链路）
     if (args.contains("--selftest")) {
         val only = args.dropWhile { it != "--selftest" }.drop(1).firstOrNull { !it.startsWith("-") }

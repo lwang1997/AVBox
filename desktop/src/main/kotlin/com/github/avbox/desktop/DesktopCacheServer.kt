@@ -15,7 +15,16 @@ import java.util.concurrent.Executors
 class DesktopCacheServer(
     private val root: File,
     private val preferredPort: Int = DEFAULT_PORT,
+    /**
+     * `/file/<相对路径>` 的根目录：手机端 TVBox 的本地文件服务就是这么放的
+     * （源配置里出现的 `http://127.0.0.1:9978/file/TVBox/bili_cookie.txt`）。
+     */
+    private val fileRoot: File = File(root.parentFile ?: root, "file"),
 ) : Closeable {
+
+    /** 常驻实例（见 [DesktopLocalServer]）：不随 py 进程关闭而停，9978 一直可用。 */
+    @Volatile
+    var shared: Boolean = false
 
     private val lock = Any()
 
@@ -37,6 +46,7 @@ class DesktopCacheServer(
     fun start(): Int {
         if (server != null) return port
         root.mkdirs()
+        fileRoot.mkdirs()
         val bindAddress = InetSocketAddress(InetAddress.getLoopbackAddress(), preferredPort)
         val instance = try {
             HttpServer.create(bindAddress, 0)
@@ -44,6 +54,7 @@ class DesktopCacheServer(
             HttpServer.create(InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0)
         }
         instance.createContext("/cache") { exchange -> handle(exchange) }
+        instance.createContext("/file") { exchange -> handleFile(exchange) }
         instance.createContext("/") { exchange -> handleProxy(exchange) }
         instance.executor = Executors.newFixedThreadPool(SERVER_THREADS) { runnable ->
             Thread(runnable, "desktop-cache").apply { isDaemon = true }
@@ -51,14 +62,139 @@ class DesktopCacheServer(
         instance.start()
         server = instance
         port = instance.address.port
+        // 源配置把 9978 写死在 ext 里，换了端口这些地址就连不上，必须显式叫出来
+        if (preferredPort != 0 && port != preferredPort) {
+            AppLog.e(TAG, "端口 $preferredPort 被占用，实际绑定 $port；源里写死的 127.0.0.1:$preferredPort 将不可用")
+        }
         return port
     }
 
     fun baseUrl(): String = "http://127.0.0.1:$port"
 
+    /** 本地文件服务的根地址，路径拼接规则与手机端一致：`/file/<相对路径>`。 */
+    fun fileBaseUrl(): String = "http://127.0.0.1:$port/file"
+
+    fun fileRoot(): File = fileRoot
+
     override fun close() {
+        // 常驻实例归 DesktopLocalServer 管，py 进程重启不能把它关掉
+        if (shared) return
         server?.stop(0)
         server = null
+    }
+
+    /* ---------------------------------------------------------- /file 静态文件 */
+
+    /**
+     * 给源脚本用的本地文件服务：`GET /file/<相对路径>` → [fileRoot] 下的文件。
+     *
+     * 只读、只认根目录以内的路径（canonicalFile 比对，挡 `../`），支持 HEAD 与单段 Range
+     * （播放本地大文件时播放器会发 Range）。
+     */
+    private fun handleFile(exchange: HttpExchange) {
+        try {
+            val rawPath = exchange.requestURI.path.orEmpty()
+            val suffix = rawPath.removePrefix("/file").trimStart('/')
+            if (suffix.isEmpty()) {
+                respondPlain(exchange, 404, "file service: GET /file/<相对路径>，根目录 " + fileRoot.absolutePath)
+                return
+            }
+            val decoded = decode(suffix)
+            val base = fileRoot.canonicalFile
+            val target = File(base, decoded).canonicalFile
+            if (target != base && !target.path.startsWith(base.path + File.separator)) {
+                AppLog.e(TAG, "file 越权请求已拦截: " + decoded)
+                respondPlain(exchange, 403, "forbidden")
+                return
+            }
+            if (!target.isFile) {
+                AppLog.i("echo-desktop file-miss: " + decoded + " root=" + base.absolutePath)
+                respondPlain(exchange, 404, "not found: " + decoded)
+                return
+            }
+            serveFile(exchange, target)
+            AppLog.i("echo-desktop file " + decoded + " " + target.length() + "B")
+        } catch (th: Throwable) {
+            AppLog.e(TAG, "file response failed", th)
+        } finally {
+            exchange.close()
+        }
+    }
+
+    private fun serveFile(exchange: HttpExchange, file: File) {
+        val length = file.length()
+        val head = exchange.requestMethod.equals("HEAD", ignoreCase = true)
+        exchange.responseHeaders.add("Content-Type", mimeOf(file))
+        exchange.responseHeaders.add("Accept-Ranges", "bytes")
+        exchange.responseHeaders.add("Cache-Control", "public, max-age=60")
+        val range = parseRange(exchange.requestHeaders.getFirst("Range"), length)
+        if (range == null) {
+            exchange.sendResponseHeaders(200, if (head) -1 else length)
+            if (head) return
+            file.inputStream().use { input ->
+                exchange.responseBody.use { output -> input.copyTo(output) }
+            }
+            return
+        }
+        val (start, end) = range
+        val count = end - start + 1
+        exchange.responseHeaders.add("Content-Range", "bytes " + start + "-" + end + "/" + length)
+        exchange.sendResponseHeaders(206, if (head) -1 else count)
+        if (head) return
+        java.io.RandomAccessFile(file, "r").use { raf ->
+            raf.seek(start)
+            exchange.responseBody.use { output ->
+                val buffer = ByteArray(64 * 1024)
+                var remaining = count
+                while (remaining > 0) {
+                    val read = raf.read(buffer, 0, minOf(buffer.size.toLong(), remaining).toInt())
+                    if (read <= 0) break
+                    output.write(buffer, 0, read)
+                    remaining -= read
+                }
+            }
+        }
+    }
+
+    /** 只支持单段 `bytes=a-b` / `bytes=a-` / `bytes=-n`；其余当整文件返回。 */
+    private fun parseRange(header: String?, length: Long): Pair<Long, Long>? {
+        if (header.isNullOrBlank() || length <= 0) return null
+        if (!header.startsWith("bytes=", ignoreCase = true)) return null
+        val spec = header.substring(6).substringBefore(',').trim()
+        val dash = spec.indexOf('-')
+        if (dash < 0) return null
+        val startText = spec.substring(0, dash).trim()
+        val endText = spec.substring(dash + 1).trim()
+        if (startText.isEmpty()) {
+            val tail = endText.toLongOrNull() ?: return null
+            if (tail <= 0) return null
+            return (length - tail).coerceAtLeast(0) to (length - 1)
+        }
+        val start = startText.toLongOrNull() ?: return null
+        if (start >= length) return null
+        val end = endText.toLongOrNull()?.coerceAtMost(length - 1) ?: (length - 1)
+        if (end < start) return null
+        return start to end
+    }
+
+    private fun mimeOf(file: File): String = when (file.extension.lowercase()) {
+        "txt", "log", "md" -> "text/plain; charset=utf-8"
+        "json" -> "application/json; charset=utf-8"
+        "js" -> "application/javascript; charset=utf-8"
+        "html", "htm" -> "text/html; charset=utf-8"
+        "css" -> "text/css; charset=utf-8"
+        "xml", "m3u8" -> "application/xml; charset=utf-8"
+        "png" -> "image/png"
+        "jpg", "jpeg" -> "image/jpeg"
+        "webp" -> "image/webp"
+        "gif" -> "image/gif"
+        "svg" -> "image/svg+xml"
+        "mp4" -> "video/mp4"
+        "mkv" -> "video/x-matroska"
+        "ts" -> "video/mp2t"
+        "apk" -> "application/vnd.android.package-archive"
+        "zip" -> "application/zip"
+        else -> "application/octet-stream"
     }
 
     private fun handleProxy(exchange: HttpExchange) {

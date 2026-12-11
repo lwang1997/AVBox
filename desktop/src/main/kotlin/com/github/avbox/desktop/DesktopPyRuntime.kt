@@ -11,6 +11,8 @@ class DesktopPyRuntime(
     val pluginRoot: File,
     val pluginCacheDir: File,
     val cacheServerRoot: File,
+    /** 本地文件服务根目录（`/file/<路径>`），与手机端 TVBox 的目录约定一致。 */
+    val fileRoot: File,
 ) {
 
     fun isAvailable(): Boolean = pythonExecutable.isFile && runnerScript.isFile
@@ -19,7 +21,8 @@ class DesktopPyRuntime(
         StreamPyProcess.spawn(pythonExecutable, runnerScript, workingDirectory, DesktopPyProcess.TAG)
     }
 
-    fun cacheServer(): DesktopCacheServer = DesktopCacheServer(cacheServerRoot)
+    // 与 GUI 共用同一个常驻服务：9978 只能有一个实例，py 源和 /file 共用
+    fun cacheServer(): DesktopCacheServer = DesktopLocalServer.ensure(cacheServerRoot, fileRoot)
 
     fun createProcess(sites: () -> List<Map<String, Any?>>): DesktopPyProcess {
         return DesktopPyProcess(launcher(), pluginCacheDir, pluginRoot, sites, cacheServer())
@@ -43,6 +46,7 @@ class DesktopPyRuntime(
                 pluginRoot = File(workingDirectory, "plugin"),
                 pluginCacheDir = File(dataRoot, "py/pycache"),
                 cacheServerRoot = File(dataRoot, "py/cache"),
+                fileRoot = DesktopLocalServer.defaultFileRoot(dataRoot),
             )
         }
 
