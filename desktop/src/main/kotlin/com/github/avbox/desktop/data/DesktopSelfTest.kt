@@ -784,63 +784,34 @@ object DesktopSelfTest {
     }
 
     /**
-     * 网盘登录链路自检：`AVBox --selftest-pan quark|uc`
+     * 网盘登录链路自检：`AVBox --selftest-pan quark|uc|baidu`
      *
-     * 用和 UI 完全相同的 JavaFX WebView 打开登录页，打印加载状态 / 页面标题 / 当前 Cookie，
-     * 用来确认「WebView 能起（javafx-media 齐全）+ 登录页能渲染 + CookieHandler 能读」。
+     * 走生产同一条链路：起带 DevTools 调试端口的浏览器 → CDP `Storage.getCookies` 读 Cookie。
+     * 未登录时会打印「取到 N 条但无登录态」，用于确认管道通不通（不依赖人工登录）。
      */
-    fun runPan(targetId: String, waitMs: Long = 20_000L): Int = runBlocking {
+    fun runPan(targetId: String, waitMs: Long = 20_000L): Int {
         val target = DesktopPanLogin.target(targetId)
         if (target == null) {
             println("[selftest-pan] 未知网盘 " + targetId + "，可选：" + DesktopPanLogin.targets.joinToString { it.id })
-            return@runBlocking 2
+            return 2
         }
         println("[selftest-pan] " + target.name + " url=" + target.loginUrl)
         println("[selftest-pan] cookie 文件=" + DesktopPanLogin.cookieFile(target))
-        val engineRef = java.util.concurrent.atomic.AtomicReference<javafx.scene.web.WebEngine?>()
-        try {
-            // JFXPanel 构造会隐式启动 JavaFX 平台（headless 环境会在这里抛异常）
-            val panel = javafx.embed.swing.JFXPanel()
-            javafx.application.Platform.runLater {
-                val view = javafx.scene.web.WebView()
-                view.engine.userAgent = com.github.avbox.desktop.page.DesktopWebHost.DESKTOP_UA
-                engineRef.set(view.engine)
-                panel.scene = javafx.scene.Scene(view)
-                view.engine.load(target.loginUrl)
-            }
-        } catch (t: Throwable) {
-            println("[selftest-pan] JavaFX 启动失败: " + t)
-            return@runBlocking 3
+        val browser = DesktopPanCookieGrabber.findBrowser()
+        if (browser == null) {
+            println("[selftest-pan] FAIL：没找到 Edge / Chrome")
+            return 3
         }
-        val deadline = System.currentTimeMillis() + waitMs
-        var lastState: String? = null
-        while (System.currentTimeMillis() < deadline) {
-            kotlinx.coroutines.delay(1500)
-            val engine = engineRef.get() ?: continue
-            // WebEngine 的所有 getter 都必须在 JavaFX 线程上调用（否则 IllegalStateException）
-            val state = fxCall { engine.loadWorker?.state?.name } ?: continue
-            val title = fxCall { engine.title }.orEmpty()
-            val cookie = DesktopPanLogin.webViewCookie(target.cookieUrl)
-            if (state != lastState) {
-                println("[selftest-pan] state=" + state + " title=" + title + " cookie=" + cookie.length + "B")
-                lastState = state
-            }
-            if (cookie.isNotEmpty()) {
-                println("[selftest-pan] cookie 头=" + cookie.take(160))
-            }
-            if (state == "SUCCEEDED") {
-                val bodyLen = fxCall {
-                    runCatching { engine.executeScript("document.body ? document.body.innerText.length : 0") }.getOrNull()
-                }
-                println("[selftest-pan] 页面正文长度=" + bodyLen)
-                println("[selftest-pan] PASS（WebView 可渲染，登录后 Cookie 会写进上面的文件）")
-                runCatching { javafx.application.Platform.exit() }
-                return@runBlocking 0
-            }
+        println("[selftest-pan] 浏览器=" + browser.name + " " + browser.exe.path)
+        val result = DesktopPanCookieGrabber.peek(target, headless = false, waitMs = waitMs)
+        println("[selftest-pan] " + result.message)
+        if (result.cookieCount > 0) {
+            println("[selftest-pan] cookie 头=" + result.cookie.take(160))
+            println("[selftest-pan] PASS（CDP 取 Cookie 可用）")
+            return 0
         }
-        println("[selftest-pan] FAIL：超时未加载完成（state=" + lastState + "）")
-        runCatching { javafx.application.Platform.exit() }
-        1
+        println("[selftest-pan] FAIL：没取到 Cookie")
+        return 1
     }
 
     /** 在 JavaFX 线程执行并同步取结果（WebEngine 的 getter 有线程检查）。 */

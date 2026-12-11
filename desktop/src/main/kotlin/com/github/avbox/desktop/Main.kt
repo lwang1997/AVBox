@@ -207,6 +207,40 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 网盘 Cookie 自动读取自检：AVBox --selftest-pan-grab [quark|uc|baidu] [--headful]
+    // 起一个带 CDP 调试端口的浏览器实例，读一次 Storage.getCookies 并打印结果（不保存）。
+    if (args.contains("--selftest-pan-grab")) {
+        val rest = args.dropWhile { it != "--selftest-pan-grab" }.drop(1)
+        val id = rest.firstOrNull { !it.startsWith("-") } ?: "quark"
+        val target = com.github.avbox.desktop.data.DesktopPanLogin.target(id)
+        if (target == null) {
+            println("[selftest-pan-grab] unknown target " + id)
+            kotlin.system.exitProcess(2)
+        }
+        val headless = !rest.contains("--headful")
+        if (rest.contains("--grab")) {
+            // 跑真实轮询链路（登录等待 → 判据 → 关闭浏览器），用 --timeout 控制时长
+            val index = rest.indexOf("--timeout")
+            val timeout = if (index >= 0) rest.getOrNull(index + 1)?.toLongOrNull() ?: 8_000L else 8_000L
+            println("[selftest-pan-grab] grab timeout=" + timeout)
+            val result = com.github.avbox.desktop.data.DesktopPanCookieGrabber.grab(
+                target = target,
+                timeoutMs = timeout,
+                onStatus = { text -> println("[selftest-pan-grab] status=" + text) },
+            )
+            println("[selftest-pan-grab] ok=" + result.ok + " msg=" + result.message + " cookies=" + result.cookieCount)
+            println("[selftest-pan-grab] exit=" + if (!result.ok && result.message.contains("超时")) 0 else 1)
+            kotlin.system.exitProcess(if (!result.ok && result.message.contains("超时")) 0 else 1)
+        }
+        println("[selftest-pan-grab] browser=" +
+            (com.github.avbox.desktop.data.DesktopPanCookieGrabber.findBrowser()?.let { it.name + " " + it.exe.path } ?: "NONE"))
+        val result = com.github.avbox.desktop.data.DesktopPanCookieGrabber.peek(target, headless)
+        println("[selftest-pan-grab] " + result.message)
+        println("[selftest-pan-grab] sample=" + result.cookie.take(200))
+        println("[selftest-pan-grab] exit=" + if (result.cookieCount > 0) 0 else 1)
+        kotlin.system.exitProcess(if (result.cookieCount > 0) 0 else 1)
+    }
+
     // 直播链路自检：AVBox --selftest-live（配置里的 lives 数组 → 远程 m3u/txt → 频道）
     if (args.contains("--selftest-live")) {
         val code = com.github.avbox.desktop.data.DesktopSelfTest.live(dataDir)

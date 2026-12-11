@@ -24,11 +24,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.github.avbox.desktop.data.DesktopPanCookieGrabber
 import com.github.avbox.desktop.data.DesktopPanLogin
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.RowLeadingIcon
@@ -40,17 +42,21 @@ import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.ic_arrow_left
 import com.github.avbox.ui.resources.ic_subscribe_source
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 /**
  * 网盘登录：桌面端自己的实现（不再经过 jar 的「配置中心」）。
  *
- * 登录方式**不内嵌浏览器**：JavaFX WebView 在桌面端要么因为 jpackage 精简 runtime
- * 缺模块、要么在独立窗口里画不出内容（实测多次白屏），还容易把 Compose 的布局搅乱
- * （`performMeasureAndLayout called during measure layout`）。
- * 因此走最稳的组合：用系统默认浏览器打开登录页 → 复制 Cookie → 粘回来落盘。
- * jar 侧每次调用都重读该文件，返回后重进网盘分类即刻生效。
+ * 两种取凭证方式：
+ * 1. **一键登录（默认）**：用独立配置目录起一个带 DevTools 调试端口的 Edge/Chrome，
+ *    用户在窗口里正常登录，后台通过 CDP 的 `Storage.getCookies` 直接把 HttpOnly 也读出来，
+ *    命中登录态自动落盘并关闭浏览器窗口 —— 不用手抄 Cookie；
+ * 2. **手动粘贴**：没有 Edge/Chrome 或调试端口起不来时的兜底。
+ *
+ * 内嵌 JavaFX WebView 已彻底放弃（jpackage runtime 缺模块 + JFXPanel 在本机画不出内容 +
+ * 会把 Compose 布局搅乱），所以这里零 AWT 组件。
  */
 @Composable
 fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
@@ -62,6 +68,52 @@ fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
     }
     var pasteText by remember { mutableStateOf("") }
     var browseHint by remember { mutableStateOf("") }
+
+    // 一键登录（自动读 Cookie）的进度状态
+    var grabTarget by remember { mutableStateOf<DesktopPanLogin.Target?>(null) }
+    var grabStatus by remember { mutableStateOf("") }
+    var grabCancelled by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    fun openManual(target: DesktopPanLogin.Target) {
+        pasteText = ""
+        pasteTarget = target
+        val opened = runCatching {
+            java.awt.Desktop.getDesktop().browse(java.net.URI.create(target.loginUrl))
+        }.isSuccess
+        browseHint = if (opened) {
+            "已在系统浏览器打开" + target.name + "，登录完成后按下面的步骤把 Cookie 粘回来。"
+        } else {
+            "打不开系统浏览器，请手动访问 " + target.loginUrl
+        }
+    }
+
+    fun startGrab(target: DesktopPanLogin.Target) {
+        if (DesktopPanCookieGrabber.findBrowser() == null) {
+            browseHint = "没找到 Edge / Chrome，已改用「手动粘贴」；也可以用浏览器登录后把 Cookie 粘回来。"
+            openManual(target)
+            return
+        }
+        grabCancelled = false
+        grabStatus = "正在启动浏览器…"
+        grabTarget = target
+        scope.launch {
+            val result = withContext(Dispatchers.IO) {
+                DesktopPanCookieGrabber.grab(
+                    target = target,
+                    onStatus = { text -> scope.launch { grabStatus = text } },
+                    cancelled = { grabCancelled },
+                )
+            }
+            grabTarget = null
+            browseHint = target.name + "：" + result.message
+            if (result.ok) {
+                version++
+            } else {
+                PlatformToast.show(result.message)
+            }
+        }
+    }
 
     AppTopBarScaffold(
         titleContent = {
@@ -91,8 +143,9 @@ fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
         ) {
             item {
                 Text(
-                    text = "点「登录」会用系统浏览器打开网盘官网，登录后把 Cookie 粘贴回来即可；" +
-                        "Cookie 写入 " + dataRoot + "，网盘类源重新进入即刻生效（无需重启）。",
+                    text = "点「登录」会弹出一个浏览器窗口，登录完成后自动读取 Cookie（含 HttpOnly，不用手抄）。" +
+                        "取到的 Cookie 写入 " + dataRoot + "，网盘类源重新进入即刻生效（无需重启）。" +
+                        "如果自动读取失败，可以点「手动」按步骤粘贴。",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -125,18 +178,8 @@ fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
                 PanCard(
                     target = target,
                     version = version,
-                    onLogin = {
-                        pasteText = ""
-                        pasteTarget = target
-                        val opened = runCatching {
-                            java.awt.Desktop.getDesktop().browse(java.net.URI.create(target.loginUrl))
-                        }.isSuccess
-                        browseHint = if (opened) {
-                            "已在系统浏览器打开" + target.name + "，登录完成后按下面的步骤把 Cookie 粘回来。"
-                        } else {
-                            "打不开系统浏览器，请手动访问 " + target.loginUrl
-                        }
-                    },
+                    onLogin = { startGrab(target) },
+                    onManual = { openManual(target) },
                     onLogout = {
                         DesktopPanLogin.clear(target)
                         version++
@@ -153,6 +196,37 @@ fun DesktopPanLoginPage(onBack: () -> Unit, initialTargetId: String? = null) {
                 )
             }
         }
+    }
+
+    // 自动读取进度
+    val grabbing = grabTarget
+    if (grabbing != null) {
+        AlertDialog(
+            onDismissRequest = { /* 只能点取消，避免误关后后台还在轮询 */ },
+            title = { Text("正在登录 " + grabbing.name) },
+            text = {
+                Column {
+                    Text(
+                        text = grabStatus,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                    )
+                    Spacer(Modifier.height(10.dp))
+                    Text(
+                        text = "登录成功后会自动保存 Cookie 并关闭这个浏览器窗口，不用手动复制。" +
+                            "浏览器用的是 AVBox 自己的配置目录，不影响你平时用的那个浏览器。",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    grabCancelled = true
+                    grabStatus = "正在取消…"
+                }) { Text("取消") }
+            },
+        )
     }
 
     val target = pasteTarget
@@ -217,6 +291,7 @@ private fun PanCard(
     target: DesktopPanLogin.Target,
     version: Int,
     onLogin: () -> Unit,
+    onManual: () -> Unit,
     onLogout: () -> Unit,
 ) {
     // 读文件放 IO 线程：Compose 的测量期间不该做磁盘 IO
@@ -258,6 +333,8 @@ private fun PanCard(
             Spacer(Modifier.width(8.dp))
             if (loggedIn) {
                 TextButton(onClick = onLogout) { Text("退出登录") }
+            } else {
+                TextButton(onClick = onManual) { Text("手动") }
             }
             TextButton(onClick = onLogin) { Text(if (loggedIn) "重新登录" else "登录") }
         }
