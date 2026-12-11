@@ -688,6 +688,52 @@ object DesktopSelfTest {
     }
 
     /** 无依赖直链探测：2xx 且 m3u8 内容里真的有 #EXTM3U（防错误页/限流页假 200）。 */
+    /**
+     * 托盘菜单渲染自检：`AVBox --selftest-tray [--out <png>]`。
+     *
+     * 专门用来盯「AWT 画中文变方块」这类只在特定 JRE 上出现的渲染问题：
+     * 弹出与托盘同一条代码路径的菜单，Robot 截屏落盘，人眼一看就知道中文是否正常。
+     */
+    fun runTray(outFile: File): Int = runBlocking {
+        if (java.awt.GraphicsEnvironment.isHeadless()) {
+            println("[selftest-tray] FAIL 当前环境 headless，无法弹菜单")
+            return@runBlocking 1
+        }
+        val screen = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+            .defaultScreenDevice.defaultConfiguration.bounds
+        val at = java.awt.Point(screen.x + screen.width / 2 - 80, screen.y + screen.height / 3)
+        com.github.avbox.desktop.DesktopTrayMenu.showAt(
+            at,
+            com.github.avbox.desktop.DesktopTrayMenu.items(
+                "显示主窗口" to {},
+                "" to {},
+                "退出 AVBox" to {},
+            ),
+        )
+        // showAt 走 invokeLater，窗口要等 AWT 线程建好才有尺寸
+        var bounds: java.awt.Rectangle? = null
+        for (round in 0 until 40) {
+            kotlinx.coroutines.delay(100)
+            bounds = com.github.avbox.desktop.DesktopTrayMenu.visibleBounds()
+            if (bounds != null) break
+        }
+        if (bounds == null) {
+            println("[selftest-tray] FAIL 菜单没弹出来")
+            com.github.avbox.desktop.DesktopTrayMenu.hide()
+            return@runBlocking 2
+        }
+        kotlinx.coroutines.delay(400)
+        val pad = 24
+        val shot = java.awt.Rectangle(bounds.x - pad, bounds.y - pad, bounds.width + pad * 2, bounds.height + pad * 2)
+        outFile.parentFile?.mkdirs()
+        val image = java.awt.Robot().createScreenCapture(shot)
+        javax.imageio.ImageIO.write(image, "png", outFile)
+        println("[selftest-tray] 菜单区域 " + bounds.width + "x" + bounds.height + " 截图=" + outFile.absolutePath)
+        println("[selftest-tray] PASS（中文是否正常请看截图）")
+        com.github.avbox.desktop.DesktopTrayMenu.hide()
+        0
+    }
+
     private fun probePlayable(url: String, headers: Map<String, String>): Boolean {
         return try {
             val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection

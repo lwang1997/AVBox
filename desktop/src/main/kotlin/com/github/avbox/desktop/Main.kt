@@ -181,6 +181,16 @@ fun main(args: Array<String>) {
         )
     }.onFailure { AppLog.e("echo-desktop local server start failed: " + it.message) }
 
+    // 托盘菜单渲染自检：AVBox --selftest-tray [--out <png>]
+    // 专门盯「AWT 画中文变方块」：走与托盘完全相同的菜单代码，截图落盘人工核看
+    if (args.contains("--selftest-tray")) {
+        val out = args.dropWhile { it != "--out" }.drop(1).firstOrNull { !it.startsWith("-") }
+        val png = if (out != null) File(out) else File(dataDir, "log/tray-menu.png")
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runTray(png)
+        println("[selftest-tray] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     // 无 GUI 自检：AVBox --selftest [源key]（验证「配置 → 分类 → 列表 → 详情 → 搜索」整条链路）
     if (args.contains("--selftest")) {
         val only = args.dropWhile { it != "--selftest" }.drop(1).firstOrNull { !it.startsWith("-") }
@@ -390,22 +400,32 @@ fun main(args: Array<String>) {
                 if (image == null) {
                     onDispose { }
                 } else {
-                    val popup = java.awt.PopupMenu()
-                    val showItem = java.awt.MenuItem("显示主窗口")
-                    showItem.addActionListener { showMainWindow(window) }
-                    popup.add(showItem)
-                    popup.addSeparator()
-                    val quitItem = java.awt.MenuItem("退出 AVBox")
-                    quitItem.addActionListener { quit() }
-                    popup.add(quitItem)
-                    val icon = java.awt.TrayIcon(image, "AVBox", popup).apply {
+                    // 菜单走 Swing（DesktopTrayMenu）：AWT 的 PopupMenu 在本机 JBR 21 上
+                    // 中文全是「口口」方块，换字体也没用，详见该文件注释
+                    val entries = DesktopTrayMenu.items(
+                        "显示主窗口" to { showMainWindow(window) },
+                        "" to {},
+                        "退出 AVBox" to { quit() },
+                    )
+                    val icon = java.awt.TrayIcon(image, "AVBox").apply {
                         isImageAutoSize = true
                         addActionListener { showMainWindow(window) }
+                        addMouseListener(object : java.awt.event.MouseAdapter() {
+                            override fun mousePressed(e: java.awt.event.MouseEvent) = popupIfNeeded(e)
+                            override fun mouseReleased(e: java.awt.event.MouseEvent) = popupIfNeeded(e)
+
+                            private fun popupIfNeeded(e: java.awt.event.MouseEvent) {
+                                if (!e.isPopupTrigger) return
+                                val point = java.awt.MouseInfo.getPointerInfo()?.location ?: return
+                                DesktopTrayMenu.showAt(point, entries)
+                            }
+                        })
                     }
                     val added = runCatching { java.awt.SystemTray.getSystemTray().add(icon) }.isSuccess
                     if (added) trayIcon = icon
                     com.github.avbox.desktop.data.DesktopNotifier.attach(if (added) icon else null)
                     onDispose {
+                        DesktopTrayMenu.hide()
                         runCatching { java.awt.SystemTray.getSystemTray().remove(icon) }
                         trayIcon = null
                         com.github.avbox.desktop.data.DesktopNotifier.attach(null)
