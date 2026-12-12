@@ -9,6 +9,7 @@ import com.github.avbox.osc.util.DefaultConfig
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.UriUtils
+import com.github.avbox.desktop.jarhost.DesktopJarHost
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
@@ -293,7 +294,7 @@ class DesktopConfigRepository(val dataDir: File) {
         inlineLiveEpg = live.defaultEpg
         inlineLiveUrl = resolveLiveUrl(live.url)
         // 数组形态的直播源（`{name,type,url}`）同样要补成绝对地址
-        inlineLiveSources = live.sources.map { it.copy(url = resolveLiveUrl(it.url)) }
+        inlineLiveSources = live.sources.map { it.copy(url = resolveLiveSourceUrl(it)) }
         liveGroups = inlineLiveGroups
         defaultEpg = inlineLiveEpg
         val all = ConfigParser.parseSites(root)
@@ -366,6 +367,16 @@ class DesktopConfigRepository(val dataDir: File) {
     }
 
     /**
+     * 数组形态直播源的 `url`：type=3 是 api 名（`csp_Xxx`），只有写死的相对路径
+     * （`./py/live.py`）才需要补成绝对地址，否则会被误拼成 `http://host/csp_Xxx`。
+     */
+    private fun resolveLiveSourceUrl(source: DesktopLiveParser.LiveSource): String {
+        val raw = source.url
+        if (source.type == 3 && !raw.startsWith("./") && !raw.startsWith("../")) return raw
+        return resolveLiveUrl(raw)
+    }
+
+    /**
      * 解析并刷新直播源：
      * 1. 独立直播源（`live_api_url`）优先；没有则用点播配置的 `lives.url`；
      * 2. 再退到 `lives` 数组里的「直播源定义」（`{name,type,url,epg}`，需要远程拉 m3u/txt）；
@@ -384,8 +395,13 @@ class DesktopConfigRepository(val dataDir: File) {
         val defined = if (inline) activeLiveSource() else null
         val sourceEpg = defined?.epg.orEmpty()
         if (defined != null && defined.type != 0) {
-            // type=3 是直播 spider（jar 反射），桌面端没有这条链路
-            AppLog.e("echo-desktop live unsupported type=" + defined.type + " source=" + defined.name)
+            if (defined.type == 3) {
+                // 直播 spider：jar / py 的 `liveContent(url)`，返回结构与手机端 `loadLives` 一致
+                if (refreshSpiderLive(defined, useCache)) return
+                AppLog.e("echo-desktop live spider failed, fallback inline: " + defined.name)
+            } else {
+                AppLog.e("echo-desktop live unsupported type=" + defined.type + " source=" + defined.name)
+            }
             liveGroups = inlineLiveGroups
             defaultEpg = inlineLiveEpg
             return
@@ -430,6 +446,69 @@ class DesktopConfigRepository(val dataDir: File) {
                 defaultEpg = inlineLiveEpg
             }
         }
+    }
+
+    /**
+     * type=3 直播源：交给 spider 的 `liveContent(url)` 取频道。
+     *
+     * 返回体与手机端 `ApiConfig.loadLives` 完全同一份契约
+     * （`[{group, channels:[{name, urls, logo, epg, ua, header…}]}]`），
+     * 因此直接复用 [DesktopLiveListParser] 的 JSON 分支，不另写一套映射。
+     */
+    private suspend fun refreshSpiderLive(
+        defined: DesktopLiveParser.LiveSource,
+        useCache: Boolean,
+    ): Boolean = withContext(Dispatchers.IO) {
+        val source = defined.url
+        if (useCache) {
+            readLiveCache(source)?.takeIf { it.groups.isNotEmpty() }?.let { parsed ->
+                liveGroups = parsed.groups
+                defaultEpg = parsed.defaultEpg.ifEmpty { defined.epg }.ifEmpty { inlineLiveEpg }
+                return@withContext true
+            }
+        }
+        val body = runCatching { spiderLiveBody(defined) }
+            .onFailure { AppLog.e("echo-desktop live spider error: " + it.message) }
+            .getOrNull()
+        if (body.isNullOrBlank()) {
+            AppLog.e("echo-desktop live spider empty: " + defined.name + " " + source)
+            return@withContext false
+        }
+        val parsed = DesktopLiveListParser.parse(body)
+        if (parsed.groups.isEmpty()) {
+            AppLog.e("echo-desktop live spider no groups: " + defined.name + " len=" + body.length)
+            return@withContext false
+        }
+        liveGroups = parsed.groups
+        defaultEpg = parsed.defaultEpg.ifEmpty { defined.epg }.ifEmpty { inlineLiveEpg }
+        writeLiveCache(source, body)
+        AppLog.i(
+            "echo-desktop live spider ok: " + liveGroups.size + " groups / " +
+                liveGroups.sumOf { it.liveChannels?.size ?: 0 } + " channels from " + defined.name,
+        )
+        true
+    }
+
+    /** 直播源的 spider 实例：`.py` 走 python 桥，其余走动态 jar 的 `liveContent`。 */
+    private fun spiderLiveBody(defined: DesktopLiveParser.LiveSource): String? {
+        val api = defined.url
+        val bean = SourceBean().apply {
+            key = "live:" + defined.name
+            name = defined.name
+            this.api = api
+            type = 3
+            ext = defined.ext
+        }
+        if (api.endsWith(".py", true) || api.contains(".py?", true)) {
+            return DesktopPyBridge.get()?.get(bean)?.live(api)
+        }
+        if (api.endsWith(".js", true)) return null
+        val loader = DesktopJarHost.shared { resolvedUrl }
+        if (!loader.supports(bean, spiderJar)) {
+            AppLog.e("echo-desktop live spider unsupported: " + defined.name + " api=" + api)
+            return null
+        }
+        return loader.getSpider(bean, spiderJar).liveContent(api)
     }
 
     /** 直播源定义里的 referer / header（已按 HeaderGuard 过滤），用于拉列表时带上。 */

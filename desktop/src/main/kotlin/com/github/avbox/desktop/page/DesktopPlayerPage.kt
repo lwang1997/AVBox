@@ -1868,6 +1868,7 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
 
 @Composable
 private fun PlayerErrorCard(message: String, url: String, onClose: () -> Unit) {
+    var browseFailed by remember { mutableStateOf(false) }
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surfaceContainerHigh,
@@ -1884,10 +1885,30 @@ private fun PlayerErrorCard(message: String, url: String, onClose: () -> Unit) {
             )
             Text(message, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                TextButton(onClick = {
-                    runCatching { Desktop.getDesktop().browse(URI(url)) }
-                }) { Text("用系统浏览器播放") }
+                // 只有真拿到 http(s) 地址才给这个入口：play 失败时 currentUrl 常常是空串，
+                // 点了 browse 会静默失败，看起来像「按钮坏了」。
+                if (url.startsWith("http", ignoreCase = true)) {
+                    TextButton(onClick = {
+                        browseFailed = !runCatching {
+                            if (!Desktop.isDesktopSupported() ||
+                                !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)
+                            ) {
+                                false
+                            } else {
+                                Desktop.getDesktop().browse(URI(url))
+                                true
+                            }
+                        }.getOrDefault(false)
+                    }) { Text("用系统浏览器播放") }
+                }
                 TextButton(onClick = onClose) { Text("返回") }
+            }
+            if (browseFailed) {
+                Text(
+                    "无法调用系统浏览器，请手动复制上面的地址",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
             }
         }
     }

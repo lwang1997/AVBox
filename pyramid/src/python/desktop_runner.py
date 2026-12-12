@@ -294,6 +294,21 @@ def op_live(req):
     return _encode(pyapp.liveContent(spider, req.get("url")))
 
 
+def op_action(req):
+    spider = _spider_of(req)
+    return _encode(pyapp.action(spider, req.get("action") or ""))
+
+
+def op_manual_video_check(req):
+    spider = _spider_of(req)
+    return pyapp.manualVideoCheck(spider)
+
+
+def op_is_video_format(req):
+    spider = _spider_of(req)
+    return pyapp.isVideoFormat(spider, req.get("url") or "")
+
+
 def op_proxy(req):
     spider = _spider_of(req)
     params = req.get("params")
@@ -323,6 +338,9 @@ _OPS = {
     "search": op_search,
     "play": op_play,
     "live": op_live,
+    "action": op_action,
+    "manualVideoCheck": op_manual_video_check,
+    "isVideoFormat": op_is_video_format,
     "proxy": op_proxy,
     "destroy": op_destroy,
 }

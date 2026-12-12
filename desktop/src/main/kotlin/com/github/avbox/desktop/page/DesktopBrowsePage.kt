@@ -52,6 +52,7 @@ import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.net.SearchSettings
 import com.github.avbox.osc.util.ApiLineSignal
+import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
@@ -68,6 +69,7 @@ import com.github.avbox.osc.ui.page.HomeScreenState
 import com.github.avbox.osc.ui.page.HomeSubscribeOption
 import com.github.avbox.osc.ui.page.Partition
 import com.github.avbox.osc.ui.page.PartitionState
+import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.ic_arrow_left
@@ -76,6 +78,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import org.jetbrains.compose.resources.stringResource
+import org.json.JSONObject
 
 /**
  * 桌面端「首页」：与手机端同一个 `:ui` [HomeScreen]（hero 轮播 + 分类 + 分区横滑，
@@ -165,6 +168,47 @@ fun DesktopBrowsePage(
         }
     }
 
+    /**
+     * 列表项带 `video.action` 时执行 jar 的 action（云盘配置卡「登入自己 / 清除缓存」、
+     * 备份、关于这类按钮），而不是进详情页。
+     *
+     * 与手机端一致：返回 JSON 只消费 `msg`（`HomeViewModel` 的 actionMessages），
+     * 执行完刷新当前列表（`PartitionListViewModel` 收到 actionResult 后 refresh）。
+     */
+    fun runAction(video: Movie.Video, refresh: () -> Unit) {
+        val action = video.action.orEmpty()
+        if (action.isEmpty()) return
+        val site = video.sourceKey?.let { key -> controller.sources.firstOrNull { it.key == key } }
+            ?: controller.source
+        if (site == null) {
+            PlatformToast.show("源未加载，无法执行该操作")
+            return
+        }
+        scope.launch {
+            when (val outcome = client.action(site, action)) {
+                is Outcome.Err -> PlatformToast.show(outcome.message)
+                is Outcome.Ok -> actionMessage(outcome.value)?.let { PlatformToast.show(it) }
+            }
+            refresh()
+        }
+    }
+
+    /** 卡片点击统一入口：`video.action` 优先，其余照旧进详情。 */
+    fun openVideo(video: Movie.Video, refresh: () -> Unit) {
+        val site = video.sourceKey?.let { key -> controller.sources.firstOrNull { it.key == key } }
+            ?: controller.source
+        // 配置中心源的设置项走原生配置页（由它转发 jar 的 detailContent），不在这里执行 action
+        if (site != null && isConfigCenterSource(site)) {
+            jarConfigSource = site
+            return
+        }
+        if (!video.action.isNullOrEmpty()) {
+            runAction(video, refresh)
+        } else {
+            openDetail(video.id, video.sourceKey, video.name, video.pic)
+        }
+    }
+
     jarConfigSource?.let { configSite ->
         DesktopJarConfigPage(
             repo = repo,
@@ -216,7 +260,9 @@ fun DesktopBrowsePage(
             title = searchPartition.title,
             contentPadding = contentPadding,
             onBack = { searchPartitionTarget = null },
-            onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name, video.pic) },
+            onCardClick = { video ->
+                openVideo(video) { searchController.search(searchController.searchedTitle) }
+            },
         )
         return
     }
@@ -226,7 +272,9 @@ fun DesktopBrowsePage(
             controller = searchController,
             contentPadding = contentPadding,
             onBack = { searchOpen = false },
-            onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name, video.pic) },
+            onCardClick = { video ->
+                openVideo(video) { searchController.search(searchController.searchedTitle) }
+            },
             onOpenPartition = { videos, name ->
                 searchPartitionTarget = SearchPartitionTarget(videos, name)
             },
@@ -241,7 +289,9 @@ fun DesktopBrowsePage(
             sort = partition,
             contentPadding = contentPadding,
             onBack = { partitionTarget = null },
-            onCardClick = { video -> openDetail(video.id, video.sourceKey, video.name, video.pic) },
+            onCardClick = { video ->
+                openVideo(video) { controller.refreshPartition(partition.id.orEmpty()) }
+            },
         )
         return
     }
@@ -299,7 +349,7 @@ fun DesktopBrowsePage(
             onOpenDetail = { id, sourceKey, title, picture -> openDetail(id, sourceKey, title, picture) },
             onOpenContinue = { vod -> openDetail(vod.id, vod.sourceKey, vod.name, vod.pic) },
             onCardClick = { video ->
-                openDetail(video.id, video.sourceKey, video.name, video.pic)
+                openVideo(video) { controller.refresh() }
             },
         ),
         contentPadding = contentPadding,
@@ -323,6 +373,13 @@ private const val HOME_CONTINUE_SHOW_COUNT = 5
 private fun isConfigCenterSource(site: SourceBean): Boolean =
     site.api.orEmpty().substringBefore(';').substringBefore('?').trim()
         .equals("csp_Config", ignoreCase = true)
+
+/** action 返回只取 `msg`；其余字段随 jar 版本漂移，宿主不解析。 */
+private fun actionMessage(body: String): String? = try {
+    JSONObject(body).optString("msg").takeIf { it.isNotEmpty() }
+} catch (t: Throwable) {
+    null
+}
 
 internal data class DetailTarget(
     val source: SourceBean,
@@ -650,6 +707,7 @@ class DesktopBrowseController(
                     if (list.isEmpty()) {
                         // 少数源只下发推荐位、没有分类：整份内容挂到推荐位（hero + 推荐区）
                         val rec = outcome.value.list?.videoList.orEmpty()
+                            .ifEmpty { homeVideoRec(current) }
                         if (rec.isEmpty()) {
                             sortLoadFailed = true
                             recState = PartitionState.Idle
@@ -706,6 +764,12 @@ class DesktopBrowseController(
         loadPartition(partition, Partition.FIRST_PAGE, replace = true)
     }
 
+    /** action 之后只重拉该分类（与手机端 actionResult → refresh 一致，不重建整个首页）。 */
+    fun refreshPartition(sortId: String) {
+        val partition = partitions.firstOrNull { it.sort.id == sortId } ?: return
+        retryPartition(partition)
+    }
+
     fun applyFilter(partition: Partition, selection: Map<String, String>) {
         partition.sort.filterSelect.clear()
         partition.sort.filterSelect.putAll(selection)
@@ -729,6 +793,7 @@ class DesktopBrowseController(
             )) {
                 is Outcome.Ok -> {
                     val videos = outcome.value?.movie?.videoList.orEmpty()
+                        .ifEmpty { homeVideoRec(current) }
                     recState = if (videos.isEmpty()) PartitionState.Empty else PartitionState.Ready
                     recVideos = videos
                 }
@@ -738,6 +803,17 @@ class DesktopBrowseController(
                 }
             }
         }
+    }
+
+    /**
+     * `homeContent` 没带推荐位时的补充：问 spider 的 `homeVideoContent()`。
+     * 与手机端 `ListLoader.homeRecList` 同口径，非 type=3 源返回空表。
+     */
+    private suspend fun homeVideoRec(source: SourceBean): List<Movie.Video> {
+        val outcome = client.homeVideo(source)
+        if (outcome is Outcome.Ok) return outcome.value.orEmpty()
+        AppLog.d("desktop", "homeVideo rec failed " + source.key + ": " + (outcome as Outcome.Err).message)
+        return emptyList()
     }
 
     private fun loadPartition(partition: Partition, page: Int, replace: Boolean) {

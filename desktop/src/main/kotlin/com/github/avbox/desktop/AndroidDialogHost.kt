@@ -13,6 +13,8 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ListAdapter
 import android.widget.TextView
+import android.webkit.CookieManager
+import android.webkit.WebView
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -60,7 +62,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.github.avbox.osc.util.AppLog
 import kotlinx.coroutines.flow.MutableStateFlow
+import java.awt.Desktop
+import java.net.URI
 
 /**
  * Compose 侧的 Android UI 宿主。
@@ -324,6 +329,7 @@ private fun AndroidViewNode(view: View?) {
         is EditText -> EditTextNode(view)
         is TextView -> TextViewNode(view)
         is ImageView -> ImageViewNode(view)
+        is WebView -> WebViewNode(view)
         is LinearLayout -> LinearLayoutNode(view)
         is ViewGroup -> ViewGroupNode(view)
         else -> PlainViewNode(view)
@@ -515,6 +521,124 @@ private fun ImageViewNode(view: ImageView) {
     } else {
         Box(sizeModifier.backgroundOf(view))
     }
+}
+
+/**
+ * jar 的「内置网页浏览器」登录（`merge/C0/j/k`）。
+ *
+ * 桌面端没有 WebView 内核：面板里给出登录地址、用系统浏览器打开、把 Cookie 粘回来。
+ * 粘贴的 Cookie 逐项写进 CookieManager 桩，jar 点「确定」时读到的就是这一份，
+ * 再拼成 `UA#Cookie$$$验证码` 交给 spider —— 与手机端同一套凭证格式。
+ */
+@Composable
+private fun WebViewNode(view: WebView) {
+    val url = view.url.orEmpty()
+    var cookie by remember(view) { mutableStateOf(view.loginCookieText) }
+    var savedCount by remember(view) { mutableStateOf(0) }
+    var openFailed by remember(view) { mutableStateOf(false) }
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .padding(vertical = 6.dp)
+            .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(10.dp))
+            .padding(12.dp),
+    ) {
+        Text(
+            text = "桌面版没有内嵌浏览器",
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.Medium,
+        )
+        Text(
+            text = "点下面的按钮用系统浏览器登录，登录完成后把该站点的 Cookie 粘贴进来，再点弹窗的「确定」。",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        if (url.isNotBlank()) {
+            Spacer(Modifier.height(4.dp))
+            Text(
+                text = url,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { openFailed = !openInBrowser(url) }) {
+                Text("用系统浏览器打开登录页")
+            }
+            if (openFailed) {
+                Text(
+                    text = "无法调用系统浏览器，请手动复制上面的地址",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        Surface(shape = RoundedCornerShape(8.dp), color = MaterialTheme.colorScheme.surface) {
+            BasicTextField(
+                value = cookie,
+                onValueChange = {
+                    cookie = it
+                    view.loginCookieText = it
+                    savedCount = applyLoginCookies(url, it)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                textStyle = LocalTextStyle.current.copy(fontSize = 12.sp),
+                singleLine = true,
+                decorationBox = { inner ->
+                    if (cookie.isEmpty()) {
+                        Text(
+                            text = "粘贴 Cookie，形如 token=xxx; uid=123",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    inner()
+                },
+            )
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = if (savedCount > 0) {
+                "已写入 " + savedCount + " 项 Cookie，点弹窗的「确定」完成登录"
+            } else {
+                "没有 Cookie 时登录会明确失败，不会静默"
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = if (savedCount > 0) {
+                MaterialTheme.colorScheme.primary
+            } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+            },
+        )
+    }
+}
+
+/** 把用户粘贴的 Cookie 逐项写进 CookieManager（Android 的 setCookie 一次只接受一项）。 */
+private fun applyLoginCookies(url: String, raw: String): Int {
+    if (url.isBlank() || raw.isBlank()) return 0
+    var count = 0
+    raw.split(';').forEach { part ->
+        val item = part.trim()
+        if (item.contains('=')) {
+            CookieManager.getInstance().setCookie(url, item)
+            count += 1
+        }
+    }
+    return count
+}
+
+/** 调系统默认浏览器；失败返回 false，由面板给出提示（不允许静默）。 */
+private fun openInBrowser(url: String): Boolean {
+    if (url.isBlank()) return false
+    if (!Desktop.isDesktopSupported() || !Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+        AppLog.e("desktop web login: 当前系统不支持打开浏览器")
+        return false
+    }
+    return runCatching { Desktop.getDesktop().browse(URI(url)) }
+        .onFailure { AppLog.e("desktop web login browse failed: " + it.javaClass.simpleName + ":" + it.message) }
+        .isSuccess
 }
 
 @Composable

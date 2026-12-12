@@ -35,6 +35,8 @@ object DesktopLiveParser {
         val ua: String = "",
         val referer: String = "",
         val header: Map<String, String> = emptyMap(),
+        /** spider 源（type=3）的 `ext`：对象/数组原样保留成 JSON 文本，对齐手机端 `SpiderLoader.liveExt`。 */
+        val ext: String = "",
     )
 
     /**
@@ -88,6 +90,7 @@ object DesktopLiveParser {
                     url = url,
                     epg = defaultEpg,
                     type = DefaultConfig.safeJsonInt(obj, "type", 0),
+                    ext = readExt(obj),
                 ),
             )
         } else {
@@ -222,7 +225,15 @@ object DesktopLiveParser {
             ua = DefaultConfig.safeJsonString(json, "ua", "").trim(),
             referer = DefaultConfig.safeJsonString(json, "referer", "").trim(),
             header = header,
+            ext = readExt(json),
         )
+    }
+
+    /** `ext` 可以是字符串（内联 "name:value"）或对象/数组（转成 JSON 文本交给 spider）。 */
+    private fun readExt(json: JsonObject): String {
+        val element = json.get("ext") ?: return ""
+        if (element.isJsonNull) return ""
+        return if (element.isJsonPrimitive) element.asString else element.toString()
     }
 
     /** 同名频道合并线路；返回 true 表示这是新频道。 */

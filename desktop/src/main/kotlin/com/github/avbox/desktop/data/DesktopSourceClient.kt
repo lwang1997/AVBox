@@ -109,6 +109,7 @@ class DesktopSourceClient(
                 args["id"] as? String ?: "",
                 @Suppress("UNCHECKED_CAST") args["vipFlags"] as? List<String>,
             )
+            "action" -> host.action(args["action"] as? String ?: "")
             else -> null
         }
     }
@@ -198,6 +199,31 @@ class DesktopSourceClient(
     } catch (t: Throwable) {
         AppLog.e("echo-desktop jar classloader failed: " + source.key + " " + t.message)
         null
+    }
+
+    /**
+     * 首屏视频推荐（`homeVideoContent()`），对齐手机端 `ListLoader.homeRecList` 的 type=3 分支。
+     *
+     * 只有 jar / py 源有这条接口；其他类型返回 `Ok(null)`，由调用方回退到 `homeContent.list`。
+     */
+    suspend fun homeVideo(source: SourceBean): Outcome<List<Movie.Video>?> = withContext(Dispatchers.IO) {
+        if (source.type != 3) return@withContext Outcome.Ok(null)
+        if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
+        try {
+            val body = if (isPySource(source)) {
+                pyBody(source, "homeVideo", emptyMap()).orEmpty()
+            } else {
+                jarLoader.getSpider(source, globalJar()).homeVideoContent().orEmpty()
+            }
+            if (body.isBlank()) return@withContext Outcome.Ok(null)
+            AppLog.i("desktop homeVideo resp " + source.key + " len=" + body.length)
+            Outcome.Ok(SourceJsonParser.parseList(gson, body)?.movie?.videoList)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (t: Throwable) {
+            AppLog.e("desktop homeVideo failed " + source.key + ": " + t.message)
+            Outcome.Err(t.message ?: t.javaClass.simpleName)
+        }
     }
 
     /** 分类树 + 首页推荐位。 */
@@ -329,6 +355,35 @@ class DesktopSourceClient(
             }
         }
 
+    /**
+     * 列表项携带的 `action`（云盘配置卡「登入自己 / 清除缓存」、备份、关于这类按钮）。
+     *
+     * 与手机端 `SourceViewModel.action` 同口径：只认 type=3 的动态 jar / py 源，
+     * 其余源返回空串（调用方无需区分，照常刷新列表即可）。
+     * 返回值是 jar 给的原始文本，语义由调用方按 `msg` 消费。
+     */
+    suspend fun action(source: SourceBean, action: String): Outcome<String> = withContext(Dispatchers.IO) {
+        if (action.isBlank()) return@withContext Outcome.Ok("")
+        if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
+        try {
+            val t0 = System.currentTimeMillis()
+            AppLog.i("desktop action req " + source.key + " action=" + action.take(160))
+            val body = when {
+                isPySource(source) -> pyBody(source, "action", mapOf("action" to action))
+                    ?: return@withContext Outcome.Err("Python 源桥未就绪（缺 python 运行时或 runner）")
+                source.type == 3 -> jarLoader.getSpider(source, globalJar()).action(action).orEmpty()
+                else -> ""
+            }
+            AppLog.i("desktop action resp " + source.key + " " + (System.currentTimeMillis() - t0) + "ms len=" + body.length)
+            Outcome.Ok(body)
+        } catch (c: CancellationException) {
+            throw c
+        } catch (t: Throwable) {
+            AppLog.e("desktop action failed " + source.key + ": " + t.message)
+            Outcome.Err(t.message ?: t.javaClass.simpleName)
+        }
+    }
+
     /** 详情（含剧集线路）。 */
     suspend fun detail(source: SourceBean, id: String): Outcome<Movie.Video?> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
@@ -426,9 +481,16 @@ class DesktopSourceClient(
                     }
                 }
                 AppLog.i("desktop play resp " + source.key + " len=" + body.length + " body=" + body.take(600))
-                // py 桥超时/进程异常时 body 为空，别让用户看到「响应不是 JSON」这种内部措辞
-                if (body.isBlank() && isPySource(source)) {
-                    return@withContext Outcome.Err("源站响应超时（该线路解码较慢，可换线路重试）")
+                // body 为空：py 桥是超时/进程异常，jar 源是 spider 自己什么都没回。
+                // 直接说清楚，别让用户看到「响应不是 JSON」这种内部措辞。
+                if (body.isBlank()) {
+                    return@withContext Outcome.Err(
+                        if (isPySource(source)) {
+                            "源站响应超时（该线路解码较慢，可换线路重试）"
+                        } else {
+                            "源站返回空响应（spider 没有给出 play 结果，可换线路或换源）"
+                        },
+                    )
                 }
                 normalizePlayResult(source, body, playFlag)
             } else {
@@ -634,14 +696,42 @@ class DesktopSourceClient(
     private fun splitIds(text: String): List<String> =
         text.split(Regex("[,\\uFF0C\\s;\\uFF1B]+")).map { it.trim() }.filter { it.isNotEmpty() }
 
+    /**
+     * 某个地址是不是视频直链（对齐手机端 `PlayUrlResolver.checkVideoFormat`）。
+     *
+     * type=3 源如果声明了 `manualVideoCheck()`，就**完全采用** jar 的 `isVideoFormat`，
+     * 宿主不再按扩展名/关键字另做一套猜测；jar 判定为网页时照旧交给下面的嗅探分支。
+     */
+    private fun videoFormatCheck(source: SourceBean, url: String): Boolean {
+        if (url.contains("url=http") || url.contains(".html")) return false
+        if (source.type == 3) {
+            runCatching { spiderVideoCheck(source, url) }.getOrNull()?.let { return it }
+        }
+        return DefaultConfig.isVideoFormat(url)
+    }
+
+    /** 返回 null 表示该源没声明 `manualVideoCheck`（或实例取不到），交回宿主判定。 */
+    private fun spiderVideoCheck(source: SourceBean, url: String): Boolean? {
+        if (isPySource(source)) {
+            val host = pySource()?.get(source) ?: return null
+            if (!host.manualVideoCheck()) return null
+            return host.isVideoFormat(url)
+        }
+        val spider = jarLoader.getSpider(source, globalJar())
+        if (!spider.manualVideoCheck()) return null
+        return spider.isVideoFormat(url)
+    }
+
     /** 把站点 play 接口的 JSON 解析成 [PlayResult]（规则对齐 `PlayLoader.normalizePlayerResult`）。 */
     private suspend fun normalizePlayResult(
         source: SourceBean,
         body: String,
         playFlag: String?,
     ): Outcome<PlayResult> {
-        val obj = JsonParser.parseString(body).asJsonObjectOrNull()
-            ?: return Outcome.Err("play 接口响应不是 JSON（" + body.take(60) + "…）")
+        // 有的源直接回 HTML / 空串，parseString 会抛异常；统一转成可读文案，
+        // 不要把 MalformedJsonException 这种内部异常原样甩给用户。
+        val obj = runCatching { JsonParser.parseString(body).asJsonObjectOrNull() }.getOrNull()
+            ?: return Outcome.Err("源站返回的不是 JSON（" + body.trim().take(80) + "…）")
         val playUrl = obj.str("playUrl")
         // `url` 允许是数组：TVBox 的写法是 ["线路名","地址","线路名","地址"] 或纯地址列表，
         // 桌面端只取第一条能播的（多线路切换暂不做）。
@@ -654,7 +744,30 @@ class DesktopSourceClient(
         val etSeconds = obj.optInt("et", 0).coerceAtLeast(0)
 
         if (rawUrl.isEmpty() && playUrl.isNullOrBlank()) {
-            return Outcome.Err("play 接口未返回播放地址")
+            // 失败原因通常在上游的 msg/message/error 里（例如解析服务的 key 失效）。
+            // 原样带出来——只说「未返回播放地址」会把锅甩给桌面，误导用户去换源之外的地方找原因。
+            var reason: String? = null
+            for (key in listOf("msg", "message", "error", "info")) {
+                val value = obj.str(key)?.trim()
+                if (!value.isNullOrEmpty()) {
+                    reason = value.take(120)
+                    break
+                }
+            }
+            val code = obj.optInt("code", Int.MIN_VALUE)
+            val detail = when {
+                reason != null && code != Int.MIN_VALUE && code != 200 -> "code=$code，$reason"
+                reason != null -> reason
+                code != Int.MIN_VALUE && code != 200 -> "code=$code"
+                else -> ""
+            }
+            return Outcome.Err(
+                if (detail.isEmpty()) {
+                    "源站未返回播放地址（spider 解析失败，可换线路或换源）"
+                } else {
+                    "源站解析失败：$detail"
+                },
+            )
         }
         if (!playUrl.isNullOrBlank()) {
             // playUrl 是二级网页：先直接嗅探；失败再交给配置里的解析线路
@@ -775,7 +888,7 @@ class DesktopSourceClient(
         // 放在下面 isVideoFormat 判断之前：地址本身就是视频格式时仍会被拉回直连，不会误伤直链。
         if (obj.str("jx") == "1") parse = 1
         // 部分 jar 对直链也标 parse=1；地址本身是视频格式时直接播（等价于嗅探到同一条地址）
-        if (DefaultConfig.isVideoFormat(url)) parse = 0
+        if (videoFormatCheck(source, url)) parse = 0
         if (parse != 0) {
             val pageUrl = when {
                 url.startsWith("http", ignoreCase = true) -> url

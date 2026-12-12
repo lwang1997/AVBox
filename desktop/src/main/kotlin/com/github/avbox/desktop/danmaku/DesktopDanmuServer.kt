@@ -26,6 +26,15 @@ import java.util.concurrent.Executors
  *
  * XML 必须带 `<?xml ...?>` 声明：`formatDanmuUrl2` 只有见到这个前缀才原样放行，
  * 否则会把内容当成地址再转一次。
+ *
+ * **故意不实现的两个 pvideo 端点**（见 `skill/avbox-desktop-jar-compat-plan.md` §4.2）：
+ *
+ * - `/api/ping`（返回 `ok`）：jar 用它判断「Go 代理是否在线」。桌面回 ok 会让
+ *   `merge/F/a` 把网盘地址改写成 `http://127.0.0.1:5266?url=…&thread=…`，
+ *   而多线程拉流在桌面是由 `DesktopPanStream`（`/panstream/<token>`）实现的，
+ *   5266 上没有这个代理 → 播放必然失败。保持 404，jar 才会落到 `do=pan` 的 Java 分支；
+ * - `/alllive/…`（直播聚合后端，含 `ws://…/alllive/danmaku/ws`）：pvideo 里是一整套
+ *   各直播平台的后端，桌面不实现；`ALLLive` 源在桌面表现为「列表为空」，不做假数据。
  */
 object DesktopDanmuServer {
 

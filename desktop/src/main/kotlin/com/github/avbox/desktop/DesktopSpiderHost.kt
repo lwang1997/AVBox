@@ -103,7 +103,11 @@ class DesktopSpiderHost(
 
     override fun live(url: String?): String? = text("live", mapOf("url" to url))
 
-    override fun action(action: String): String? = null
+    override fun action(action: String): String? = text("action", mapOf("action" to action))
+
+    override fun manualVideoCheck(): Boolean = flag("manualVideoCheck")
+
+    override fun isVideoFormat(url: String?): Boolean = flag("isVideoFormat", mapOf("url" to url.orEmpty()))
 
     override fun proxyLocal(params: Map<String, String>?): ProxyPayload? {
         val reply = attempt("proxy", { current ->
@@ -154,6 +158,27 @@ class DesktopSpiderHost(
             return null
         }
         return reply.result as? String
+    }
+
+    /**
+     * 布尔型 op（`manualVideoCheck` / `isVideoFormat`）：py 侧返回 JSON true/false。
+     *
+     * 用 [attempt] 而不是 [invoke]：这两个判定只是播放前的顺带一问，没必要为了它
+     * 重建实例并重放 detail；真失败时随后的 play 会自己走重建路径。
+     */
+    private fun flag(op: String, extra: Map<String, Any?> = emptyMap()): Boolean {
+        val reply = attempt(op, { current ->
+            val params = LinkedHashMap<String, Any?>(extra)
+            params["handle"] = current
+            params
+        }) ?: return false
+        if (!reply.ok) return false
+        return when (val value = reply.result) {
+            is Boolean -> value
+            is String -> value.trim().equals("true", true) || value.trim() == "1"
+            is Number -> value.toInt() != 0
+            else -> false
+        }
     }
 
     /** 单个 op 的超时：detail/play 要等站点解码，不能按通用 20 秒掐断。 */
