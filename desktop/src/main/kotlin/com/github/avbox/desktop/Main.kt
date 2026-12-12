@@ -181,6 +181,11 @@ fun main(args: Array<String>) {
         )
     }.onFailure { AppLog.e("echo-desktop local server start failed: " + it.message) }
 
+    // 5266：手机端是 spider.jar 下载的 pvideo 二进制在跑（只有 Android/Linux ELF，Windows 没有），
+    // 「线路自带弹幕」（play 返回的 `do=appdanmu`）全靠它。桌面用同协议的弹幕服务顶上，
+    // 这样 jar 的 Danmu.AppDanmu → getDanmuFrom5266 原生链路不用改就能出数据。
+    runCatching { com.github.avbox.desktop.danmaku.DesktopDanmuServer.ensure() }
+
     // 托盘菜单渲染自检：AVBox --selftest-tray [--out <png>]
     // 专门盯「AWT 画中文变方块」：走与托盘完全相同的菜单代码，截图落盘人工核看
     if (args.contains("--selftest-tray")) {
@@ -365,6 +370,15 @@ fun main(args: Array<String>) {
             dataDir, rest[0], rest[1], rest.getOrNull(2), rest.getOrNull(3),
         )
         println("[selftest-raw] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
+    // 5266 弹幕服务自检（替代 jar 的 pvideo）：AVBox --selftest-5266 [剧名]
+    if (args.contains("--selftest-5266")) {
+        val rest = args.dropWhile { it != "--selftest-5266" }.drop(1).filter { !it.startsWith("--") }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runDanmu5266(
+            rest.firstOrNull() ?: "疯狂动物城2",
+        )
         kotlin.system.exitProcess(code)
     }
 

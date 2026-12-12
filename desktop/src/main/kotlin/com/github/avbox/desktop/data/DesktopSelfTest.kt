@@ -807,6 +807,50 @@ object DesktopSelfTest {
         if (items.isNotEmpty() || manual > 0) 0 else 3
     }
 
+    /**
+     * 5266 替代服务自检：`AVBox --selftest-5266 [剧名]`。
+     *
+     * jar 的「线路自带弹幕」靠 `pvideo` 在 5266 上出数据，而 pvideo 只有 Android/Linux
+     * ELF、Windows 跑不了，所以桌面用 [DesktopDanmuServer] 顶上。这里直接 HTTP 打三个
+     * 端点，验证 jar 拿到的格式对不对（不经过 jar 逻辑，只验服务本身）。
+     */
+    fun runDanmu5266(keyword: String = "疯狂动物城2"): Int = runBlocking {
+        val started = com.github.avbox.desktop.danmaku.DesktopDanmuServer.ensure()
+        println("[selftest-5266] ensure=" + started + " keyword=" + keyword)
+        if (!started) {
+            println("[selftest-5266] exit=2（5266 端口不可用，弹幕会走直接搜索兜底）")
+            return@runBlocking 2
+        }
+        val name = java.net.URLEncoder.encode(keyword, "UTF-8")
+
+        val auto = httpGet("http://127.0.0.1:5266/danmu/auto?name=" + name + "&episode=0&format=xml")
+        val autoOk = auto.contains("<d ") && auto.contains("</d>") && auto.startsWith("<?xml")
+        println("[selftest-5266] auto len=" + auto.length + " 合格=" + autoOk)
+        println("[selftest-5266] auto head=" + auto.take(120).replace('\n', ' '))
+
+        val search = httpGet("http://127.0.0.1:5266/danmu/search?keywords=" + name)
+        val searchOk = search.trimStart().startsWith("{") && search.contains("vod_name")
+        println("[selftest-5266] search len=" + search.length + " 合格=" + searchOk)
+        println("[selftest-5266] search head=" + search.take(180).replace('\n', ' '))
+
+        // jar 的 getDanmuFrom5266 对 episode 的用法：>0 时才按集过滤
+        val autoEp = httpGet("http://127.0.0.1:5266/danmu/auto?name=" + name + "&episode=2&format=xml")
+        val epOk = autoEp.startsWith("<?xml") && autoEp.contains("<d ")
+        println("[selftest-5266] auto(episode=2) len=" + autoEp.length + " 合格=" + epOk)
+
+        val code = if (autoOk && searchOk && epOk) 0 else 3
+        println("[selftest-5266] exit=" + code)
+        code
+    }
+
+    private fun httpGet(url: String): String = runCatching {
+        val conn = java.net.URL(url).openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 15000
+        conn.readTimeout = 90000
+        conn.requestMethod = "GET"
+        conn.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+    }.getOrElse { "ERR:" + it.message }
+
     fun runRaw(dataDir: File, key: String, action: String, tid: String?, flag: String? = null): Int = runBlocking {        val repo = DesktopConfigRepository(dataDir)
         DesktopPyBridge.apiBase = { repo.apiUrl }
         val client = DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { DesktopPyBridge.get() }, configUrl = { repo.apiUrl })

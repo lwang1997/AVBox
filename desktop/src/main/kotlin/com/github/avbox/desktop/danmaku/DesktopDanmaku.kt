@@ -63,27 +63,37 @@ object DesktopDanmaku {
         jarProxy: ((Map<String, String>) -> String?)? = null,
     ): List<DanmuItem> = withContext(Dispatchers.IO) {
         val config = DanmuSettingsState.config
+        // jar 的「线路自带弹幕」靠 5266 上的 pvideo（只有 Android/Linux ELF，Windows 没有），
+        // 由 DesktopDanmuServer 顶上，这里保证它已经起来——否则 jar 只能返回空。
+        DesktopDanmuServer.ensure()
         // 站点的内联弹幕地址普遍是 `http://127.0.0.1:9978/proxy?do=appdanmu…`，
         // 缓存键保持用原始串（同一次播放不变），不用把标题清洗结果塞进去。
         val cacheKey = cacheKey(inline, title, episode)
         if (!forceRefresh) {
             synchronized(cache) { cache[cacheKey] }?.let { return@withContext it }
         }
-        val inlineItems = runCatching {
-            val raw = fetchInline(inline, headers, jarProxy) ?: return@runCatching emptyList()
-            parse(raw)
-        }.getOrElse {
+        val fetched = runCatching { fetchInline(inline, headers, jarProxy) }.getOrElse {
             AppLog.e("desktop-danmaku inline error: " + it.message)
-            emptyList()
+            InlineFetch()
         }
+        val inlineItems = fetched.raw?.let { raw ->
+            runCatching { parse(raw) }.getOrElse {
+                AppLog.e("desktop-danmaku parse error: " + it.message)
+                emptyList()
+            }
+        } ?: emptyList()
         if (inlineItems.isNotEmpty()) {
             synchronized(cache) { cache[cacheKey] = inlineItems }
             return@withContext inlineItems
         }
         if (!config.autoSearch) return@withContext emptyList()
 
-        val base = config.api.trim().trimEnd('/').ifBlank { BUILTIN_API }
-        val comment = runCatching { searchComment(base, searchTitle(title), episode) }.getOrElse {
+        // 站点在 `do=appdanmu` 里已经把剧名和集号清好了（vodName/vodIndex），优先用它：
+        // 比从播放页标题 / 剧集文件名反推更准。jar 那条路在 Windows 上必然返回空，参数别浪费。
+        val queryTitle = fetched.hintName?.takeIf { it.isNotBlank() }?.let { searchTitle(it) }
+            ?: searchTitle(title)
+        val queryEpisode = fetched.hintIndex?.takeIf { it > 0 }?.let { "第" + it + "集" } ?: episode
+        val comment = runCatching { searchComment(apiBase(), queryTitle, queryEpisode) }.getOrElse {
             AppLog.e("desktop-danmaku search error: " + it.message)
             null
         } ?: return@withContext emptyList()
@@ -154,14 +164,27 @@ object DesktopDanmaku {
             items
         }
 
+    /**
+     * 取站点内联弹幕。
+     *
+     * 除原始内容外，`do=appdanmu` 这类地址还会带回站点已清好的检索参数
+     * （`vodName` / `vodIndex`）：jar 那条路在 Windows 上必然空（缺 pvideo），
+     * 有这两个参数就不用再拿播放页标题去猜。
+     */
+    private data class InlineFetch(
+        val raw: String? = null,
+        val hintName: String? = null,
+        val hintIndex: Int? = null,
+    )
+
     private fun fetchInline(
         inline: String?,
         headers: Map<String, String>,
         jarProxy: ((Map<String, String>) -> String?)? = null,
-    ): String? {
+    ): InlineFetch {
         val value = inline?.trim().orEmpty()
-        if (value.isEmpty()) return null
-        if (value.startsWith("<") || value.startsWith("{") || value.startsWith("[")) return value
+        if (value.isEmpty()) return InlineFetch()
+        if (value.startsWith("<") || value.startsWith("{") || value.startsWith("[")) return InlineFetch(raw = value)
         // 本地代理地址：`http://127.0.0.1:9978/proxy?do=appdanmu…`（网盘/部分源端口直接是 -1）。
         // 这类请求必须同进程交给 spider.jar，走 HTTP 会先卡在端口上（Invalid URL port: "-1"）。
         localProxyParams(value)?.let { params ->
@@ -172,11 +195,15 @@ object DesktopDanmaku {
                         " len=" + (text?.length ?: -1) +
                         " body=" + text.orEmpty().take(160).replace('\n', ' '),
                 )
-                return text?.takeIf { it.isNotBlank() }
+                return InlineFetch(
+                    raw = text?.takeIf { it.isNotBlank() },
+                    hintName = params["vodName"]?.trim()?.takeIf { it.isNotEmpty() },
+                    hintIndex = params["vodIndex"]?.trim()?.toIntOrNull(),
+                )
             }
         }
-        if (value.startsWith("http", ignoreCase = true)) return httpText(value, headers)
-        return null
+        if (value.startsWith("http", ignoreCase = true)) return InlineFetch(raw = httpText(value, headers))
+        return InlineFetch()
     }
 
     /** `do=appdanmu|danmaku|danmu` 由 spider.jar 的 Proxy 分发（手机端 ProxyEntry 同规则）。 */
@@ -262,6 +289,97 @@ object DesktopDanmaku {
     private val FIRST_NUMBER = Regex("""\d{1,4}""")
 
     /* ---------------------------------------------------------- 自动搜索 */
+
+    /** 当前弹幕 API 根地址：设置里填的优先，空则用内置实例（与手机端同口径）。 */
+    internal fun apiBase(): String {
+        val config = DanmuSettingsState.config
+        return config.api.trim().trimEnd('/').ifBlank { BUILTIN_API }
+    }
+
+    /**
+     * 供 [DesktopDanmuServer]（5266）使用：按剧名 + 集号取 comment JSON。
+     *
+     * @param episode 空串表示「站点没给集号」，此时不按集过滤，由接口自己取最匹配的一集
+     */
+    internal fun searchCommentJson(title: String, episode: String): String? =
+        searchComment(apiBase(), title, episode)
+
+    /** 供 [DesktopDanmuServer] 使用：直取一个弹幕地址的文本。 */
+    internal fun fetchText(url: String): String? = httpText(url)
+
+    /**
+     * 供 [DesktopDanmuServer] 使用：把弹幕 API 的 comment JSON 转成 B 站 XML。
+     *
+     * jar 的 `getDanmuFrom5266` 只检查返回里有没有 `<d` 和 `</d>`；
+     * 而 `formatDanmuUrl2` 要求以 `<?xml` 开头才原样放行，所以声明必须带上。
+     */
+    internal fun commentToXml(json: String): String? {
+        val root = runCatching { JsonParser.parseString(json) }.getOrNull() ?: return null
+        val comments = (root.asObjectOrNull()?.get("comments") as? JsonArray) ?: return null
+        if (comments.size() == 0) return null
+        val sb = StringBuilder(comments.size() * 64)
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\"?>")
+        sb.append("<i><chatserver>chat.bilibili.com</chatserver><chatid>0</chatid>")
+        sb.append("<mission>0</mission><maxlimit>0</maxlimit><source>k-v</source><danmaku>")
+        for (element in comments) {
+            val obj = element.asObjectOrNull() ?: continue
+            val param = obj.str("p") ?: continue
+            val text = obj.str("m") ?: obj.str("text") ?: continue
+            if (text.isBlank()) continue
+            sb.append("<d p=\"").append(escapeXml(param)).append("\">")
+                .append(escapeXml(text)).append("</d>")
+        }
+        sb.append("</danmaku></i>")
+        return sb.toString()
+    }
+
+    /** 供 [DesktopDanmuServer] 使用：`/api/v2/search/episodes` 的原始返回。 */
+    internal fun searchEpisodesJson(keyword: String): String? =
+        httpText(apiBase() + "/api/v2/search/episodes?anime=" + URLEncoder.encode(keyword, "UTF-8"))
+
+    /**
+     * 供 [DesktopDanmuServer] 使用：把集列表转成 jar `Danmaku(Map)` 期望的形状
+     * `{"<平台>":[{"vod_name","platform","count"}]}`（它按平台遍历，再拼候选列表）。
+     */
+    internal fun episodesToPlatformJson(body: String): String = episodesToPlatformJson(body, apiBase())
+
+    /** 与 [apiBase] 解耦的版本：测试不依赖弹幕设置状态。 */
+    internal fun episodesToPlatformJson(body: String, base: String): String {
+        val root = runCatching { JsonParser.parseString(body) }.getOrNull() ?: return "{}"
+        val episodes = ArrayList<JsonObject>()
+        collectEpisodes(root, episodes)
+        val grouped = LinkedHashMap<String, JsonArray>()
+        for (obj in episodes) {
+            val id = obj.str("episodeId") ?: obj.str("id") ?: continue
+            if (id.isBlank()) continue
+            val title = titleOf(obj).ifBlank { "剧集 $id" }
+            val platform = platformOf(title) ?: "danmu"
+            val entry = JsonObject()
+            entry.addProperty("vod_name", title)
+            entry.addProperty("platform", platform)
+            // Danmaku(Map) 会 Integer.parseInt(count)，必须是数字串
+            entry.addProperty("count", "0")
+            entry.addProperty("episodeId", id)
+            entry.addProperty("url", base + "/api/v2/comment/" + id + "?format=json")
+            grouped.getOrPut(platform) { JsonArray() }.add(entry)
+        }
+        val out = JsonObject()
+        grouped.forEach { (key, value) -> out.add(key, value) }
+        return out.toString()
+    }
+
+    /** 平台名：`【qq】 疯狂动物城2(2025)` → `qq`。 */
+    private val PLATFORM_TAG = Regex("""[【\[]([^】\]]{1,12})[】\]]""")
+
+    private fun platformOf(text: String?): String? =
+        text?.let { PLATFORM_TAG.find(it)?.groupValues?.getOrNull(1) }?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun escapeXml(text: String): String = text
+        .replace("&", "&amp;")
+        .replace("<", "&lt;")
+        .replace(">", "&gt;")
+        .replace("\"", "&quot;")
+        .replace("'", "&apos;")
 
     private fun searchComment(base: String, title: String, episode: String): String? {
         val number = episodeOf(episode)
@@ -360,6 +478,9 @@ object DesktopDanmaku {
         AppLog.i("desktop-danmaku loaded count=" + out.size)
         return out
     }
+
+    /** 测试用：验证生成给 jar 的 XML 自身还能被解析回来。 */
+    internal fun parseForTest(raw: String): List<DanmuItem> = parse(raw)
 
     private val xmlRegex = Regex(
         """<d\s+p=["']([^"']*)["'][^>]*>([\s\S]*?)</d>""",
