@@ -20,6 +20,7 @@ public class ImageView extends View {
     }
 
     private Bitmap bitmap;
+    private android.graphics.drawable.Drawable imageDrawable;
     private ScaleType scaleType = ScaleType.FIT_CENTER;
 
     public ImageView(Context context) {
@@ -33,6 +34,15 @@ public class ImageView extends View {
 
     public Bitmap getBitmap() {
         return bitmap;
+    }
+
+    public void setImageDrawable(android.graphics.drawable.Drawable drawable) {
+        this.imageDrawable = drawable;
+        UiBridge.invalidate();
+    }
+
+    public android.graphics.drawable.Drawable getDrawable() {
+        return imageDrawable;
     }
 
     public void setScaleType(ScaleType scaleType) {

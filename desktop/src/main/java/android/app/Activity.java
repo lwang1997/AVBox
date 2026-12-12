@@ -21,6 +21,19 @@ public class Activity extends Context {
         return componentName;
     }
 
+    /** 桌面端没有真实的 Activity 内容视图，查找一律返回 null。 */
+    public android.view.View findViewById(int id) {
+        return null;
+    }
+
+    public boolean isFinishing() {
+        return false;
+    }
+
+    public boolean isDestroyed() {
+        return false;
+    }
+
     public void finish() {
     }
 

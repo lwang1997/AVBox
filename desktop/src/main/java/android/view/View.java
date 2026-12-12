@@ -29,7 +29,9 @@ public class View implements ViewParent {
     private int visibility = VISIBLE;
     private boolean enabled = true;
     private boolean focusable;
+    private boolean focusableInTouchMode;
     private boolean clickable;
+    private ViewTreeObserver viewTreeObserver;
     private int paddingLeft;
     private int paddingTop;
     private int paddingRight;
@@ -276,6 +278,48 @@ public class View implements ViewParent {
 
     public int getHeight() {
         return 0;
+    }
+
+    public int getLeft() {
+        return 0;
+    }
+
+    public int getTop() {
+        return 0;
+    }
+
+    /** 桌面端没有真正的布局过程，布局监听由 ViewTreeObserver 立即/异步回调兜底。 */
+    public ViewTreeObserver getViewTreeObserver() {
+        if (viewTreeObserver == null) viewTreeObserver = new ViewTreeObserver();
+        return viewTreeObserver;
+    }
+
+    /** 软键盘令牌：桌面端由系统窗口管键盘，这里返回 null，jar 的 IME 调用都是空操作。 */
+    public android.os.IBinder getWindowToken() {
+        return null;
+    }
+
+    public android.content.res.Resources getResources() {
+        return context == null ? null : context.getResources();
+    }
+
+    public boolean isFocusableInTouchMode() {
+        return focusableInTouchMode;
+    }
+
+    public void setFocusableInTouchMode(boolean focusableInTouchMode) {
+        this.focusableInTouchMode = focusableInTouchMode;
+    }
+
+    public void setHorizontalScrollBarEnabled(boolean enabled) {
+    }
+
+    public void destroyDrawingCache() {
+    }
+
+    public View findViewWithTag(Object tag) {
+        if (tag != null && tag.equals(this.tag)) return this;
+        return null;
     }
 
     public void setSoundEffectsEnabled(boolean enabled) {

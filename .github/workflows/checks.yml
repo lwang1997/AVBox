@@ -27,3 +27,4 @@ jobs:
           python .tools/i18n_gate.py
           python .tools/udf_gate.py
           python .tools/pkg_cycles.py
+          python .tools/android_stub_gate.py

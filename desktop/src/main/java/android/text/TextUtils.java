@@ -4,6 +4,13 @@ public final class TextUtils {
     private TextUtils() {
     }
 
+    /** 省略位置枚举：jar 用 `TextUtils.TruncateAt.END` 调 TextView.setEllipsize。 */
+    public enum TruncateAt {
+        START,
+        MIDDLE,
+        END,
+    }
+
     public static boolean isEmpty(CharSequence str) {
         return str == null || str.length() == 0;
     }

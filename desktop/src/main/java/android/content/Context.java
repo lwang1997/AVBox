@@ -14,6 +14,8 @@ public class Context {
     public static final String WIFI_SERVICE = "wifi";
     public static final String CLIPBOARD_SERVICE = "clipboard";
     public static final String TELEPHONY_SERVICE = "phone";
+    public static final String INPUT_METHOD_SERVICE = "input_method";
+    public static final String WINDOW_SERVICE = "window";
 
     private final File baseDir;
     private final Map<String, SharedPreferences> prefs = new HashMap<>();
@@ -21,7 +23,12 @@ public class Context {
     private final ContentResolver contentResolver = new ContentResolver();
     private final ClipboardManager clipboardManager = new ClipboardManager();
     private final android.telephony.TelephonyManager telephonyManager = new android.telephony.TelephonyManager();
+    private final android.view.inputmethod.InputMethodManager inputMethodManager =
+            new android.view.inputmethod.InputMethodManager();
     private final android.content.res.Resources resources = new android.content.res.Resources();
+    private final android.view.WindowManager windowManager =
+            android.view.WindowManager.desktop(resources.getDisplayMetrics());
+
 
     public Context(File baseDir) {
         this.baseDir = baseDir;
@@ -85,7 +92,13 @@ public class Context {
         if (WIFI_SERVICE.equals(name)) return new android.net.wifi.WifiManager();
         if (CLIPBOARD_SERVICE.equals(name)) return clipboardManager;
         if (TELEPHONY_SERVICE.equals(name)) return telephonyManager;
+        if (INPUT_METHOD_SERVICE.equals(name)) return inputMethodManager;
+        if (WINDOW_SERVICE.equals(name)) return windowManager;
         return null;
+    }
+
+    public android.view.WindowManager getWindowManager() {
+        return windowManager;
     }
 
     public ContentResolver getContentResolver() {
@@ -101,6 +114,8 @@ public class Context {
         if (serviceClass == android.net.wifi.WifiManager.class) return new android.net.wifi.WifiManager();
         if (serviceClass == ClipboardManager.class) return clipboardManager;
         if (serviceClass == android.telephony.TelephonyManager.class) return telephonyManager;
+        if (serviceClass == android.view.inputmethod.InputMethodManager.class) return inputMethodManager;
+        if (serviceClass == android.view.WindowManager.class) return windowManager;
         if (serviceClass == android.content.res.Resources.class) return resources;
         return null;
     }

@@ -67,6 +67,9 @@ public class Window {
     public void setDimAmount(float amount) {
     }
 
+    public void setWindowAnimations(int resId) {
+    }
+
     public View getDecorView() {
         return null;
     }

@@ -25,6 +25,14 @@ public class ListView extends AbsListView {
         return selection;
     }
 
+    /** 单选列表里返回当前勾选项；桌面端没有真实勾选状态，用当前选中项代替。 */
+    public int getCheckedItemPosition() {
+        return selection;
+    }
+
+    public void setDivider(android.graphics.drawable.Drawable divider) {
+    }
+
     public void setItemsCanFocus(boolean canFocus) {
         this.itemsCanFocus = canFocus;
     }

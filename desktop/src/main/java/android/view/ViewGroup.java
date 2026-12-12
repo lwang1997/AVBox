@@ -24,6 +24,11 @@ public class ViewGroup extends View {
         addView(child, new LayoutParams(width, height));
     }
 
+    /** 对应 Android 的 addView(child, index)。 */
+    public void addView(View child, int index) {
+        addView(child, index, null);
+    }
+
     public void addView(View child, LayoutParams params) {
         addView(child, -1, params);
     }
@@ -79,6 +84,20 @@ public class ViewGroup extends View {
         return descendantFocusability;
     }
 
+    @Override
+    public View findViewWithTag(Object tag) {
+        if (tag != null && tag.equals(getTag())) return this;
+        for (View child : children) {
+            View found;
+            if (child instanceof ViewGroup) {
+                found = ((ViewGroup) child).findViewWithTag(tag);
+            } else {
+                found = tag != null && tag.equals(child.getTag()) ? child : null;
+            }
+            if (found != null) return found;
+        }
+        return null;
+    }
     public void setDescendantFocusability(int focusability) {
         this.descendantFocusability = focusability;
     }

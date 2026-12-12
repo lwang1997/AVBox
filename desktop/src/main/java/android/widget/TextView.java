@@ -28,6 +28,10 @@ public class TextView extends View {
     private float lineSpacingExtra;
     private float lineSpacingMultiplier = 1f;
     private int inputType;
+    private android.text.TextUtils.TruncateAt ellipsize;
+    private boolean allCaps;
+    private int imeOptions;
+    private OnEditorActionListener onEditorActionListener;
 
     public TextView(Context context) {
         super(context);
@@ -108,6 +112,58 @@ public class TextView extends View {
         return textColor;
     }
 
+    public android.content.res.ColorStateList getTextColors() {
+        return android.content.res.ColorStateList.valueOf(hasTextColor ? textColor : 0xFF000000);
+    }
+
+    public void setTextColor(android.content.res.ColorStateList colors) {
+        if (colors == null) return;
+        setTextColor(colors.getDefaultColor());
+    }
+
+    public android.text.TextUtils.TruncateAt getEllipsize() {
+        return ellipsize;
+    }
+
+    public void setEllipsize(android.text.TextUtils.TruncateAt where) {
+        this.ellipsize = where;
+        UiBridge.invalidate();
+    }
+
+    public boolean isAllCaps() {
+        return allCaps;
+    }
+
+    public void setAllCaps(boolean allCaps) {
+        this.allCaps = allCaps;
+        UiBridge.invalidate();
+    }
+
+    public int getImeOptions() {
+        return imeOptions;
+    }
+
+    public void setImeOptions(int imeOptions) {
+        this.imeOptions = imeOptions;
+    }
+
+    public void setShadowLayer(float radius, float dx, float dy, int color) {
+    }
+
+    public void setOnEditorActionListener(OnEditorActionListener listener) {
+        this.onEditorActionListener = listener;
+    }
+
+    public OnEditorActionListener getOnEditorActionListener() {
+        return onEditorActionListener;
+    }
+
+    /** 用户按下软键盘的「搜索/完成」键：回调 jar 自己的 listener（true 表示已消费）。 */
+    public boolean performEditorAction(int actionId) {
+        if (onEditorActionListener == null) return false;
+        return onEditorActionListener.onEditorAction(this, actionId, null);
+    }
+
     public int getGravity() {
         return gravity;
     }
@@ -171,5 +227,9 @@ public class TextView extends View {
     /** 供渲染器读：统一的文本视图判定。 */
     public Editable editable() {
         return text;
+    }
+
+    public interface OnEditorActionListener {
+        boolean onEditorAction(TextView v, int actionId, android.view.KeyEvent event);
     }
 }
