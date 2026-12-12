@@ -115,4 +115,36 @@ class DoubanApiTest {
         // 有条目 = 豆瓣确实收到了请求 → false（无匹配才落负缓存）
         assertFalse(DoubanApi.isSuggestUnavailable("""[{"title":"三体","id":"1"}]"""))
     }
+
+    @Test
+    fun isSearchUnavailable_distinguishesRateLimitFromNoMatch() {
+        // 有条目 → 可用（false）
+        assertFalse(DoubanApi.isSearchUnavailable("""{"banned":"","items":[{"layout":"subject"}]}"""))
+        // items 为空 = 对必然存在的条目也回空 → 疑似风控（true）
+        assertTrue(DoubanApi.isSearchUnavailable("""{"banned":"","items":[]}"""))
+        // banned 标记 / 缺 items / 非 JSON → true
+        assertTrue(DoubanApi.isSearchUnavailable("""{"banned":"blocked","items":[{"layout":"subject"}]}"""))
+        assertTrue(DoubanApi.isSearchUnavailable("""{"banned":""}"""))
+        assertTrue(DoubanApi.isSearchUnavailable("<html>403</html>"))
+    }
+
+    @Test
+    fun pickSubjectIdFromSearch_extractsSubjectAndFiltersDiscussions() {
+        // 兜底通道真实结构：layout=subject 才是条目；讨论帖没有 subject id 要滤掉。
+        val body = """
+            {"banned":"","count":3,"items":[
+              {"layout":"content","target":{"title":"狂飙大结局讨论","uri":"douban://douban.com/"}},
+              {"layout":"subject","target":{"id":"35465232","title":"狂飙","year":"2023","uri":"douban://douban.com/tv/35465232"}},
+              {"layout":"subject","target":{"id":"111","title":"狂飙赛车","year":"2010"}}
+            ]}
+        """.trimIndent()
+        // 同年份优先 + 全等优先
+        assertEquals("35465232", DoubanApi.pickSubjectIdFromSearch(body, "狂飙", 2023))
+        // 年份不符时回退到全等项
+        assertEquals("111", DoubanApi.pickSubjectIdFromSearch(body, "狂飙赛车", 0))
+        // 无匹配
+        assertEquals(null, DoubanApi.pickSubjectIdFromSearch(body, "肖申克的救赎", 1994))
+        // 非法响应
+        assertEquals(null, DoubanApi.pickSubjectIdFromSearch("<html>", "狂飙", 2023))
+    }
 }
