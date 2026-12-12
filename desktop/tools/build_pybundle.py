@@ -174,8 +174,17 @@ def build_bundle(src_python: str, app_image: str, repo_root: str) -> str:
     version = sys.version_info
     core = ["python.exe", "python%d%d.dll" % (version.major, version.minor)]
     core += list(CORE_FIXED)
+    if "msvcp140.dll" not in core:
+        core.append("msvcp140.dll")
+    win_sys = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32")
     for name in core:
         src = os.path.join(src_root, name)
+        # VC++ 运行时（vcruntime140/msvcp140）在 python 安装目录里未必齐全，系统目录一定有；
+        # 缺了会让 ujson/lxml 这类 .pyd 报 ImportError: DLL load failed。
+        if not os.path.isfile(src):
+            alt = os.path.join(win_sys, name)
+            if os.path.isfile(alt):
+                src = alt
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(dest, name))
         else:
@@ -235,7 +244,7 @@ def _verify_imports(dest: str, dest_sp: str) -> list[str]:
     for m in modules:
         code += (
             "try:\n    importlib.import_module(%r)\n"
-            "except Exception as e:\n    bad.append(%r + ':' + type(e).__name__)\n" % (m, m)
+            "except Exception as e:\n    bad.append(%r + ':' + type(e).__name__ + ':' + str(e)[:160])\n" % (m, m)
         )
     code += "print('|'.join(bad))\n"
     py = os.path.join(dest, "python.exe")
