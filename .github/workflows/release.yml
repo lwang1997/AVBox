@@ -242,6 +242,7 @@ jobs:
       # 打包要内置裁剪后的 CPython（py 源靠它跑）。runner 自带的 python 缺
       # requests/lxml 等依赖时 build_pybundle.py 会硬失败，所以这里显式装一套。
       - name: Set up Python (pybundle)
+        id: pysetup
         uses: actions/setup-python@v7
         with:
           python-version: '3.10'
@@ -292,8 +293,12 @@ jobs:
 
       # 版本号取自 gradle.properties 的 avboxVersion（上一 job 已校验它与 tag 一致）。
       # 不传 -PdesktopVersion：Windows runner 默认 pwsh 会把 -Px=1.4.7 拆成 -Px=1 + .4.7。
+      # AVBOX_PYTHON 必须是绝对路径：build_pybundle.py 用 dirname(python) 找 python.exe/DLL，
+      # 传裸 "python" 会让它去工作目录里找，然后报「缺少核心文件」。
       - name: Build EXE installer
         shell: bash
+        env:
+          AVBOX_PYTHON: ${{ steps.pysetup.outputs.python-path }}
         run: ./gradlew :desktop:packageExe --no-daemon --stacktrace
 
       - name: Collect installer

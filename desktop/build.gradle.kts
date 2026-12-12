@@ -1,3 +1,4 @@
+import java.io.File
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 
 plugins {
@@ -204,13 +205,24 @@ fun copyMpvDllIfPresent() {
 // "python bridge not ready"（开发期靠 AVBOX_PYTHON 环境变量，打包后双击 exe 没有）。
 // 用「要内置的源 python」运行裁剪脚本（须已装 requests/lxml/pycryptodome）：
 //   AVBOX_PYTHON 可覆盖，默认从 PATH 找 python；缺失时仅告警，构建不失败。
+/**
+ * 裸 `python` 换成绝对路径：build_pybundle.py 用 dirname(python) 找 python.exe / python3xx.dll，
+ * 拿到相对命令会去工作目录里找，然后报「缺少核心文件」并 exit=1（CI 上就是这样挂的）。
+ */
+fun resolvePythonExe(cmd: String): String = if (File(cmd).isAbsolute) cmd else runCatching {
+    val p = ProcessBuilder(cmd, "-c", "import sys;print(sys.executable)")
+        .redirectErrorStream(true).start()
+    val out = p.inputStream.bufferedReader().readText().trim()
+    if (p.waitFor() == 0 && out.isNotEmpty()) out.lines().last() else cmd
+}.getOrDefault(cmd)
+
 fun copyPyBundleIfPresent() {
     val appImageDir = layout.buildDirectory.dir("compose/binaries/main/app/AVBox").get().asFile
     val script = file("tools/build_pybundle.py")
-    val python = System.getenv("AVBOX_PYTHON")
+    val python = (System.getenv("AVBOX_PYTHON")
         ?: listOf("C:/Python310/python.exe", "python").firstOrNull { candidate ->
             candidate == "python" || file(candidate).isFile
-        }
+        })?.let { resolvePythonExe(it) }
     if (python == null || (!file(python).isFile && python != "python")) {
         throw GradleException(
             "未找到源 Python，打包会产出「py 源全不可用」的安装包。\n" +
