@@ -39,6 +39,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import coil3.compose.AsyncImage
+import com.github.avbox.osc.bean.DoubanSubjectInfo
 import com.github.avbox.osc.bean.TmdbCastMember
 import com.github.avbox.osc.bean.TmdbDetail
 import com.github.avbox.osc.bean.TmdbPerson
@@ -59,15 +60,103 @@ private val CastSheetLoadingSize = 40.dp
 private const val CastSheetHeightFraction = 0.6f
 
 @Composable
-fun TmdbCastSection(vm: DetailTmdbHost, name: String?, altName: String?, year: Int) {
-    val detail = rememberTmdbDetail(vm, name, altName, year) ?: return
-    if (detail.cast.isNotEmpty()) TmdbCastBlock(vm, detail.cast)
+fun TmdbCastSection(
+    vm: DetailTmdbHost,
+    douban: DoubanSubjectInfo?,
+    name: String?,
+    altName: String?,
+    year: Int,
+) {
+    val detail = rememberTmdbDetail(vm, name, altName, year)
+    val cast = detail?.cast.orEmpty()
+    if (cast.isNotEmpty()) {
+        TmdbCastBlock(vm, cast)
+        return
+    }
+    // TMDB 没演员（未配置/请求失败/条目无数据）且已落定 → 豆瓣演员名单兜底。
+    // 加载中不回退，避免先闪豆瓣再换回 TMDB。豆瓣该接口只回名字，无头像无角色。
+    val settled by vm.tmdbDetailSettled.collectAsState()
+    if (!settled) return
+    val actors = douban?.actors.orEmpty()
+    if (actors.isNotEmpty()) DoubanCastBlock(actors)
 }
 
 @Composable
-fun TmdbGenreSection(vm: DetailTmdbHost, name: String?, altName: String?, year: Int) {
-    val detail = rememberTmdbDetail(vm, name, altName, year) ?: return
-    if (detail.genres.isEmpty()) return
+private fun DoubanCastBlock(actors: List<String>) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 16.dp),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+        ) {
+            SectionTitleIcon(painterResource(Res.drawable.ic_detail_actors))
+            Text(
+                text = stringResource(Res.string.detail_cast),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            items(actors) { name ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.width(CastItemWidth),
+                ) {
+                    // 无头像 → 首字占位圆，版式与 TMDB 演员卡对齐。
+                    Box(
+                        modifier = Modifier
+                            .size(CastAvatarSize)
+                            .clip(platformCookieShape())
+                            .background(detailCardColor()),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = name.take(1),
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                    }
+                    Text(
+                        text = name,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 6.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun TmdbGenreSection(
+    vm: DetailTmdbHost,
+    douban: DoubanSubjectInfo?,
+    name: String?,
+    altName: String?,
+    year: Int,
+) {
+    val detail = rememberTmdbDetail(vm, name, altName, year)
+    val settled by vm.tmdbDetailSettled.collectAsState()
+    // TMDB 无分类（未配置/失败/条目无数据）且已落定 → 豆瓣 genres 兜底；加载中不回退。
+    val genres = detail?.genres.orEmpty().ifEmpty {
+        if (settled) douban?.genres.orEmpty() else emptyList()
+    }
+    if (genres.isEmpty()) return
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -91,7 +180,7 @@ fun TmdbGenreSection(vm: DetailTmdbHost, name: String?, altName: String?, year: 
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
-            items(detail.genres) { genre -> TmdbGenreChip(genre) }
+            items(genres) { genre -> TmdbGenreChip(genre) }
         }
     }
 }

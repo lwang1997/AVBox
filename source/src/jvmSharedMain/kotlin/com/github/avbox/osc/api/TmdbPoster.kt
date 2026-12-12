@@ -4,6 +4,7 @@ import com.github.avbox.osc.api.TmdbApi
 import com.github.avbox.osc.bean.TmdbDetail
 import com.github.avbox.osc.bean.TmdbEpisode
 import com.github.avbox.osc.bean.TmdbPerson
+import com.github.avbox.osc.bean.TmdbRecommendation
 import com.github.avbox.osc.bean.TmdbSearchHit
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.KV
@@ -34,6 +35,7 @@ object TmdbPoster {
     private const val SEASON_CACHE_PREFIX = "cache_tmdb_season_"
     private const val STILLS_CACHE_PREFIX = "cache_tmdb_stills_"
     private const val PERSON_CACHE_PREFIX = "cache_tmdb_person_"
+    private const val RECS_CACHE_PREFIX = "cache_tmdb_recs_"
     private const val ALIAS_HIT_CACHE_PREFIX = "cache_tmdb_alias_"
     private const val ALTS_CACHE_PREFIX = "cache_tmdb_alts_"
     private const val MAX_ALIAS_CANDIDATES = 2
@@ -55,6 +57,8 @@ object TmdbPoster {
     private val titlesType: Type = object : TypeToken<List<String>>() {}.type
 
     private val episodeListType: Type = object : TypeToken<List<TmdbEpisode>>() {}.type
+
+    private val recommendationsType: Type = object : TypeToken<List<TmdbRecommendation>>() {}.type
 
     private val gson = Gson()
 
@@ -241,6 +245,26 @@ object TmdbPoster {
             return ensureDetail(best.mediaType, best.id)
         }
         return null
+    }
+
+    fun cachedRecommendations(name: String?, year: Int, altName: String? = null): List<TmdbRecommendation>? {
+        if (!isActive()) return null
+        for (candidate in nameCandidates(name, altName)) {
+            val hits = cachedHits(candidate) ?: continue
+            val best = bestHit(hits, candidate, year) ?: cachedAliasHit(candidate) ?: continue
+            val raw = readCached(recsKey(best.mediaType, best.id)) ?: return null
+            return decodeRecommendationsValue(raw, System.currentTimeMillis())
+        }
+        return null
+    }
+
+    suspend fun resolveRecommendations(name: String?, year: Int, altName: String? = null): List<TmdbRecommendation> {
+        for (candidate in nameCandidates(name, altName)) {
+            val hits = ensureHits(candidate) ?: continue
+            val best = pickBestWithAlias(hits, candidate, year) ?: continue
+            return ensureRecommendations(best.mediaType, best.id)
+        }
+        return emptyList()
     }
 
     fun cachedEpisodeMeta(
@@ -507,6 +531,19 @@ object TmdbPoster {
         return decodeDetailValue(raw)
     }
 
+    private suspend fun ensureRecommendations(mediaType: String, id: Int): List<TmdbRecommendation> {
+        val key = recsKey(mediaType, id)
+        val cachedRaw = readCached(key)
+        if (cachedRaw != null) {
+            // 过期的负缓存解码为 null，落到下面重新拉取；orEmpty() 会把过期当成「确定为空」。
+            decodeRecommendationsValue(cachedRaw, System.currentTimeMillis())?.let { return it }
+        }
+        if (!isActive() || onBackoff()) return emptyList()
+        val raw = requestShared(key) { fetchRecommendations(mediaType, id) } ?: return emptyList()
+        writeCached(key, raw)
+        return decodeRecommendationsValue(raw, System.currentTimeMillis()).orEmpty()
+    }
+
     private suspend fun ensureStills(mediaType: String, id: Int): List<String> {
         val key = stillsKey(mediaType, id)
         val cachedRaw = readCached(key)
@@ -544,6 +581,19 @@ object TmdbPoster {
         null
     }
 
+    private fun decodeRecommendationsValue(raw: String, now: Long): List<TmdbRecommendation>? {
+        if (!raw.startsWith(NEGATIVE_MARK)) {
+            return try {
+                gson.fromJson<List<TmdbRecommendation>>(raw, recommendationsType).orEmpty()
+            } catch (e: Exception) {
+                AppLog.e("TmdbPoster", e)
+                null
+            }
+        }
+        val expireAt = raw.substring(1).toLongOrNull() ?: return null
+        return if (expireAt > now) emptyList() else null
+    }
+
     fun decodeEpisodesValue(raw: String): List<TmdbEpisode>? = try {
         gson.fromJson<List<TmdbEpisode>>(raw, episodeListType).orEmpty()
     } catch (e: Exception) {
@@ -559,6 +609,8 @@ object TmdbPoster {
     }
 
     private fun detailKey(mediaType: String, id: Int): String = DETAIL_CACHE_PREFIX + mediaType + "_" + id
+
+    private fun recsKey(mediaType: String, id: Int): String = RECS_CACHE_PREFIX + mediaType + "_" + id
 
     private fun personKey(id: Int): String = PERSON_CACHE_PREFIX + id
 
@@ -699,6 +751,20 @@ object TmdbPoster {
             throw e
         } catch (e: Exception) {
             AppLog.i("echo-tmdb fail path=person id=$id code=${httpCodeOf(e)} msg=${e.message}")
+            markBackoff(e)
+            null
+        }
+    }
+
+    private suspend fun fetchRecommendations(mediaType: String, id: Int): String? = semaphore.withPermit {
+        try {
+            val recs = clientFactory().recommendations(readApiKey(), readApiBase(), mediaType, id)
+            AppLog.i("echo-tmdb recommendations id=$id media=$mediaType count=${recs.size}")
+            if (recs.isEmpty()) negativeValue() else gson.toJson(recs, recommendationsType)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            AppLog.i("echo-tmdb fail path=recommendations id=$id code=${httpCodeOf(e)} msg=${e.message}")
             markBackoff(e)
             null
         }

@@ -88,6 +88,8 @@ internal class DesktopDetailHost(
     override val tmdbEpisodeMeta: StateFlow<List<com.github.avbox.osc.bean.TmdbEpisode>?> = _tmdbEpisodeMeta.asStateFlow()
     private val _tmdbDetail = MutableStateFlow<com.github.avbox.osc.bean.TmdbDetail?>(null)
     override val tmdbDetail: StateFlow<com.github.avbox.osc.bean.TmdbDetail?> = _tmdbDetail.asStateFlow()
+    private val _tmdbDetailSettled = MutableStateFlow(false)
+    override val tmdbDetailSettled: StateFlow<Boolean> = _tmdbDetailSettled.asStateFlow()
     private val _tmdbPerson = MutableStateFlow<TmdbPersonState?>(null)
     override val tmdbPerson: StateFlow<TmdbPersonState?> = _tmdbPerson.asStateFlow()
     private val _tmdbLogoPath = MutableStateFlow<String?>(null)
@@ -99,6 +101,11 @@ internal class DesktopDetailHost(
     private val _tmdbPosterPath = MutableStateFlow<TmdbPosterPathState?>(null)
     override val tmdbPosterPath: StateFlow<TmdbPosterPathState?> = _tmdbPosterPath.asStateFlow()
     override val tmdbPosterStyleCode: StateFlow<Int> = TmdbImages.configEpoch
+    private val _tmdbRecommendations = MutableStateFlow<List<com.github.avbox.osc.bean.TmdbRecommendation>?>(null)
+    override val tmdbRecommendations: StateFlow<List<com.github.avbox.osc.bean.TmdbRecommendation>?> =
+        _tmdbRecommendations.asStateFlow()
+    private val _douban = MutableStateFlow<com.github.avbox.osc.bean.DoubanSubjectInfo?>(null)
+    override val douban: StateFlow<com.github.avbox.osc.bean.DoubanSubjectInfo?> = _douban.asStateFlow()
     private val _episodeSheet = MutableStateFlow(false)
     override val episodeSheet: StateFlow<Boolean> = _episodeSheet.asStateFlow()
     private val _episodeSelectMode = MutableStateFlow(false)
@@ -304,11 +311,72 @@ internal class DesktopDetailHost(
     private var tmdbDetailKey: List<Any?>? = null
     private var tmdbLogoKey: List<Any?>? = null
     private var tmdbEpisodeMetaKey: List<Any?>? = null
+    private var tmdbRecommendationsKey: List<Any?>? = null
+    private var doubanKey: List<Any?>? = null
+
+    override fun ensureTmdbRecommendations(name: String?, altName: String?, year: Int) {
+        if (name.isNullOrBlank()) {
+            _tmdbRecommendations.value = null
+            tmdbRecommendationsKey = null
+            return
+        }
+        val epoch = TmdbImages.configEpoch.value
+        val key = listOf(name, altName, year, epoch)
+        if (tmdbRecommendationsKey == key) return
+        tmdbRecommendationsKey = key
+        val cached = TmdbPoster.cachedRecommendations(name, year, altName)
+        _tmdbRecommendations.value = cached
+        if (cached == null) {
+            scope.launch {
+                val resolved = TmdbPoster.resolveRecommendations(name, year, altName)
+                if (tmdbRecommendationsKey == key) _tmdbRecommendations.value = resolved
+            }
+        }
+    }
+
+    override fun ensureDouban(
+        name: String?,
+        year: Int,
+        sourceSubjectId: String?,
+        sourceScore: String?,
+    ) {
+        if (name.isNullOrBlank()) {
+            _douban.value = null
+            doubanKey = null
+            return
+        }
+        val key = listOf(name, year, sourceSubjectId, sourceScore)
+        if (doubanKey == key) return
+        doubanKey = key
+        _douban.value = com.github.avbox.osc.bean.DoubanSubjectInfo(
+            subjectId = sourceSubjectId.orEmpty(),
+            score = sourceScore,
+            comments = emptyList(),
+        )
+        scope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            val subjectId = com.github.avbox.osc.api.DoubanApi.resolveSubjectId(name, year, sourceSubjectId)
+            // subject 无论源站是否带分都要拉：genres/actors/intro 是 TMDB 缺失时的回退数据（带 7 天缓存）。
+            val subject = subjectId?.let { com.github.avbox.osc.api.DoubanApi.subject(it) }
+            val comments = subjectId?.let { com.github.avbox.osc.api.DoubanApi.interests(it) }.orEmpty()
+            if (doubanKey == key) {
+                _douban.value = com.github.avbox.osc.bean.DoubanSubjectInfo(
+                    subjectId = subjectId.orEmpty(),
+                    score = sourceScore?.takeIf { it.isNotBlank() } ?: subject?.score,
+                    comments = comments,
+                    genres = subject?.genres.orEmpty(),
+                    actors = subject?.actors.orEmpty(),
+                    intro = subject?.intro.orEmpty(),
+                )
+            }
+        }
+    }
+
 
     override fun ensureTmdbDetail(name: String?, altName: String?, year: Int) {
         if (name.isNullOrBlank()) {
             _tmdbDetail.value = null
             tmdbDetailKey = null
+            _tmdbDetailSettled.value = true
             return
         }
         val epoch = TmdbImages.configEpoch.value
@@ -317,10 +385,17 @@ internal class DesktopDetailHost(
         tmdbDetailKey = key
         val cached = TmdbPoster.cachedDetail(name, year, altName)
         _tmdbDetail.value = cached
-        if (cached == null) {
+        if (cached != null) {
+            _tmdbDetailSettled.value = true
+        } else {
+            // 请求中先标未落定：豆瓣回退展示等落定后再出，避免先闪豆瓣再换回 TMDB。
+            _tmdbDetailSettled.value = false
             scope.launch {
                 val resolved = TmdbPoster.resolveDetail(name, year, altName)
-                if (tmdbDetailKey == key) _tmdbDetail.value = resolved
+                if (tmdbDetailKey == key) {
+                    _tmdbDetail.value = resolved
+                    _tmdbDetailSettled.value = true
+                }
             }
         }
     }

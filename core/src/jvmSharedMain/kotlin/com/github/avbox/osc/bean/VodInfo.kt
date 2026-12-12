@@ -34,6 +34,10 @@ data class VodInfo(
     val playerCfg: String = "",
     val player: String? = null,
     val reverseSort: Boolean = false,
+    /** 源站 JSON 的豆瓣评分（如 "8.4"）；用于 Hero 评分行展示，null 表示源未提供。 */
+    val doubanScore: String? = null,
+    /** 源站 JSON 的豆瓣条目 id；用于「在豆瓣打开」外链与短评拉取。 */
+    val doubanId: String? = null,
     /** TheIntroDB 需要的 TMDB 引用；0 表示未命中，播放器端跳过查询。 */
     val tmdbId: Int = 0,
     val tmdbSeason: Int = 0,
@@ -101,6 +105,8 @@ data class VodInfo(
                 director = video.director,
                 des = video.des,
                 player = video.player,
+                doubanScore = video.doubanScore,
+                doubanId = video.doubanId,
                 seriesFlags = flags,
                 seriesMap = map,
             )

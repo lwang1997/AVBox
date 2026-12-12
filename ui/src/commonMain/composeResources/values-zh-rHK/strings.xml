@@ -443,4 +443,8 @@
     <string name="proxy_loading">載入中…</string>
     <string name="proxy_close">關閉</string>
     <string name="proxy_manual_name">手動節點</string>
+    <string name="detail_douban_comments">豆瓣短評</string>
+    <string name="detail_douban_open">在豆瓣打開</string>
+    <string name="detail_douban_useful">%1$d 有用</string>
+    <string name="detail_douban_score">豆瓣 %1$s</string>
 </resources>

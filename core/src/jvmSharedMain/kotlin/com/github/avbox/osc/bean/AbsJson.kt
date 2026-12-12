@@ -257,6 +257,8 @@ class AbsJson : Serializable {
             }
             video.urlBean = urlBean
             video.des = vod_content
+            video.doubanScore = vod_douban_score
+            video.doubanId = vod_douban_id
             return video
         }
     }

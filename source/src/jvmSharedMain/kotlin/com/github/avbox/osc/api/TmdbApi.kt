@@ -6,6 +6,7 @@ import com.github.avbox.osc.bean.TmdbDetail
 import com.github.avbox.osc.bean.TmdbEpisode
 import com.github.avbox.osc.bean.TmdbEpisodeRef
 import com.github.avbox.osc.bean.TmdbPerson
+import com.github.avbox.osc.bean.TmdbRecommendation
 import com.github.avbox.osc.bean.TmdbSearchHit
 import com.github.avbox.osc.bean.TmdbSeason
 import com.github.avbox.osc.util.KVKeys
@@ -51,12 +52,14 @@ object TmdbApi {
     private const val SEASON_NUMBER_FIELD = "season_number"
     private const val EPISODE_COUNT_FIELD = "episode_count"
     private const val ALTERNATIVE_TITLES_PATH = "alternative_titles"
+    private const val RECOMMENDATIONS_PATH = "recommendations"
     private const val ALT_TITLES_KEY_MOVIE = "titles"
     private const val ALT_TITLES_KEY_TV = "results"
     private const val ALT_TITLE_FIELD = "title"
     private const val CAST_KEY = "cast"
     private const val GENRES_KEY = "genres"
     private const val MAX_CAST_MEMBERS = 12
+    private const val MAX_RECOMMENDATIONS = 20
     private const val HTTP_SUCCESS_MIN = 200
     private const val HTTP_SUCCESS_MAX = 299
     private const val MAX_HERO_POSTERS = 10
@@ -142,6 +145,7 @@ object TmdbApi {
         suspend fun person(apiKey: String, apiBaseUrl: String, id: Int): TmdbPerson?
         suspend fun alternativeTitles(apiKey: String, apiBaseUrl: String, mediaType: String, id: Int): List<String>
         suspend fun season(apiKey: String, apiBaseUrl: String, tvId: Int, seasonNumber: Int): List<TmdbEpisode>
+        suspend fun recommendations(apiKey: String, apiBaseUrl: String, mediaType: String, id: Int): List<TmdbRecommendation>
     }
 
     private data class PosterEntry(val path: String, val vote: Double)
@@ -460,6 +464,28 @@ object TmdbApi {
         }
     }
 
+    /** 解析 `/recommendations` 返回的 `results`；无海报的条目直接丢弃（区块靠海报撑版面）。 */
+    fun parseRecommendations(json: String, defaultMediaType: String): List<TmdbRecommendation> {
+        val root = parseJsonObject(json) ?: return emptyList()
+        val results = root.arrayOrNull(RESULTS_KEY) ?: return emptyList()
+        return results.mapNotNull { element ->
+            if (!element.isJsonObject) return@mapNotNull null
+            val item = element.asJsonObject
+            val poster = item.stringOrNull("poster_path") ?: return@mapNotNull null
+            val title = item.stringOrNull("title") ?: item.stringOrNull("name") ?: return@mapNotNull null
+            val mediaType = item.stringOrNull("media_type")?.takeIf { it == MEDIA_TV || it == MEDIA_MOVIE }
+                ?: defaultMediaType
+            val date = item.stringOrNull("release_date") ?: item.stringOrNull("first_air_date").orEmpty()
+            TmdbRecommendation(
+                id = item.intOrNull("id") ?: 0,
+                mediaType = mediaType,
+                title = title,
+                year = date.take(4).toIntOrNull() ?: 0,
+                posterPath = poster,
+            )
+        }.filter { it.id > 0 }.take(MAX_RECOMMENDATIONS)
+    }
+
     fun parsePerson(json: String): TmdbPerson? {
         val root = parseJsonObject(json) ?: return null
         return TmdbPerson(
@@ -711,6 +737,25 @@ object TmdbApi {
                 throw HttpException(response.code)
             }
             return parseSeasonEpisodes(text)
+        }
+
+        override suspend fun recommendations(
+            apiKey: String,
+            apiBaseUrl: String,
+            mediaType: String,
+            id: Int,
+        ): List<TmdbRecommendation> {
+            val url = apiBaseUrl(apiBaseUrl) + "/" + API_PATH + "/" + mediaType + "/" + id + "/" + RECOMMENDATIONS_PATH
+            val response = Http.getRaw(url, authInit(apiKey) {
+                params("language", searchLanguage())
+                params("include_adult", "false")
+            })
+            val text = String(response.body, Charsets.UTF_8)
+            if (response.code !in HTTP_SUCCESS_MIN..HTTP_SUCCESS_MAX) {
+                AppLog.i("echo-tmdb http path=recommendations code=${response.code} body=${text.take(180)}")
+                throw HttpException(response.code)
+            }
+            return parseRecommendations(text, mediaType)
         }
     }
 }

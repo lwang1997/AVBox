@@ -108,6 +108,14 @@ class Movie : Serializable {
         @XStreamAlias("player")
         var player: String? = null
 
+        /** 源站 JSON 的 vod_douban_score（如 "8.4"）；XML 源无此字段，保持 null。 */
+        @JvmField
+        var doubanScore: String? = null
+
+        /** 源站 JSON 的 vod_douban_id（豆瓣条目 id）；用于跳转豆瓣页与拉取短评。 */
+        @JvmField
+        var doubanId: String? = null
+
         @JvmField
         @XStreamOmitField
         var style: VodStyle? = null

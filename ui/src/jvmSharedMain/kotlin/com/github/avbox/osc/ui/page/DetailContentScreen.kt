@@ -18,6 +18,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -37,6 +38,8 @@ import com.github.avbox.osc.ui.DetailHero
 import com.github.avbox.osc.ui.DetailItemCard
 import com.github.avbox.osc.ui.DetailItemWidth
 import com.github.avbox.osc.ui.DetailLineManageSheet
+import com.github.avbox.osc.ui.DoubanCommentsSection
+import com.github.avbox.osc.ui.TmdbRecommendSection
 import com.github.avbox.osc.ui.EpisodeRow
 import com.github.avbox.osc.ui.SectionTitleIcon
 import com.github.avbox.osc.ui.TmdbCastSection
@@ -104,7 +107,6 @@ fun DetailContentScreen(
     val collected by host.collected.collectAsState()
     val followRecord by host.followRecord.collectAsState()
     val followSuggestion by host.followSuggestion.collectAsState()
-    val description = remember(info.des) { removeHtmlTag(info.des) }
     var followScheduleOpen by rememberSaveable { mutableStateOf(false) }
     val saveFollowAndClose: (Set<Int>, Int, Boolean) -> Unit = { days, hour, enabled ->
         host.saveFollow(days, hour, enabled)
@@ -113,6 +115,21 @@ fun DetailContentScreen(
     }
 
     val heroRollPaused by host.rollPaused.collectAsState()
+
+    // 豆瓣评分/短评：源站自带 id 时免搜索直连，否则按片名 suggest 解析；同 key 只拉一次。
+    val douban by host.douban.collectAsState()
+    LaunchedEffect(info.name, info.year, info.doubanId, info.doubanScore) {
+        host.ensureDouban(info.name, info.year, info.doubanId, info.doubanScore)
+    }
+
+    // 简介回退链：TMDB overview（Hero 内部优先）→ 源站简介 → 豆瓣简介。
+    // 豆瓣简介只在 TMDB 已落定且无 overview 时启用，避免加载中先闪豆瓣再换 TMDB。
+    val tmdbDetail by host.tmdbDetail.collectAsState()
+    val tmdbSettled by host.tmdbDetailSettled.collectAsState()
+    val sourceDescription = remember(info.des) { removeHtmlTag(info.des) }
+    val description = sourceDescription?.takeIf { it.isNotBlank() }
+        ?: tmdbDetail?.overview?.takeIf { it.isNotBlank() }
+        ?: douban?.intro?.takeIf { it.isNotBlank() && tmdbSettled }
 
     LazyColumn(
         state = listState,
@@ -145,6 +162,8 @@ fun DetailContentScreen(
                     host.requestFollowScheduleSuggestion()
                     followScheduleOpen = true
                 },
+                // 源站 JSON 自带的评分优先（零网络），接口回填兜底。
+                doubanScore = info.doubanScore ?: douban?.score,
                 vm = host,
                 rollPaused = heroRollPaused,
             )
@@ -210,11 +229,25 @@ fun DetailContentScreen(
         }
 
         item(key = "tmdb_info") {
-            TmdbCastSection(host, info.name, info.en, info.year)
+            TmdbCastSection(host, douban, info.name, info.en, info.year)
         }
 
         item(key = "tmdb_genres") {
-            TmdbGenreSection(host, info.name, info.en, info.year)
+            TmdbGenreSection(host, douban, info.name, info.en, info.year)
+        }
+
+        item(key = "tmdb_recommend") {
+            TmdbRecommendSection(
+                vm = host,
+                name = info.name,
+                altName = info.en,
+                year = info.year,
+                onClick = onSearch,
+            )
+        }
+
+        item(key = "douban") {
+            DoubanCommentsSection(douban = douban)
         }
     }
 

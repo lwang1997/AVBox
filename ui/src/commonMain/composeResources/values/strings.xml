@@ -413,6 +413,10 @@
     <string name="detail_switch_source">换源</string>
     <string name="detail_finding_source">寻找片源中…</string>
     <string name="detail_recommend">相关推荐</string>
+    <string name="detail_douban_comments">豆瓣短评</string>
+    <string name="detail_douban_open">在豆瓣打开</string>
+    <string name="detail_douban_useful">%1$d 有用</string>
+    <string name="detail_douban_score">豆瓣 %1$s</string>
 
     <string name="history_title">历史</string>
     <string name="history_clear">清空历史</string>

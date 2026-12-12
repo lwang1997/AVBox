@@ -52,6 +52,16 @@ data class TmdbSeason(
     val episodeCount: Int,
 )
 
+/** TMDB /recommendations 返回的相似推荐条目（详情页「猜你喜欢」区块用）。 */
+data class TmdbRecommendation(
+    val id: Int,
+    /** "movie" / "tv"；点击后按此类型跳搜索。 */
+    val mediaType: String,
+    val title: String,
+    val year: Int,
+    val posterPath: String,
+)
+
 data class TmdbEpisode(
     val name: String,
     val stillPath: String,

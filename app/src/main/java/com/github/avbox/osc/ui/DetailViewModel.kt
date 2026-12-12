@@ -5,9 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.avbox.osc.R
 import com.github.avbox.osc.api.ApiConfig
+import com.github.avbox.osc.api.DoubanApi
 import com.github.avbox.osc.event.UiChange
 import com.github.avbox.osc.event.UiEvents
 import com.github.avbox.osc.bean.AbsXml
+import com.github.avbox.osc.bean.DoubanSubjectInfo
 import com.github.avbox.osc.bean.FollowTmdbInfo
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.VodInfo
@@ -30,6 +32,7 @@ import com.github.avbox.osc.bean.TmdbDetail
 import com.github.avbox.osc.bean.TmdbEpisode
 import com.github.avbox.osc.bean.TmdbPerson
 import com.github.avbox.osc.bean.TmdbPosterCache
+import com.github.avbox.osc.bean.TmdbRecommendation
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.TmdbImages
@@ -129,6 +132,8 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
     private val _tmdbDetail = MutableStateFlow<TmdbDetail?>(null)
     override val tmdbDetail = _tmdbDetail.asStateFlow()
+    private val _tmdbDetailSettled = MutableStateFlow(false)
+    override val tmdbDetailSettled = _tmdbDetailSettled.asStateFlow()
     private val _tmdbLogoPath = MutableStateFlow<String?>(null)
     override val tmdbLogoPath = _tmdbLogoPath.asStateFlow()
     private val _tmdbEpisodeMeta = MutableStateFlow<List<TmdbEpisode>?>(null)
@@ -141,6 +146,10 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     override val tmdbPerson = _tmdbPerson.asStateFlow()
     private val _tmdbPosterPath = MutableStateFlow<TmdbPosterPathState?>(null)
     override val tmdbPosterPath = _tmdbPosterPath.asStateFlow()
+    private val _tmdbRecommendations = MutableStateFlow<List<TmdbRecommendation>?>(null)
+    override val tmdbRecommendations = _tmdbRecommendations.asStateFlow()
+    private val _douban = MutableStateFlow<DoubanSubjectInfo?>(null)
+    override val douban = _douban.asStateFlow()
 
     override fun seasonHintFor(name: String?, flag: String?): Int? =
         TmdbApi.parseSeasonHint(name) ?: TmdbApi.parseSeasonHint(flag)
@@ -149,6 +158,7 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         if (name.isNullOrBlank()) {
             _tmdbDetail.value = null
             tmdbDetailKey = null
+            _tmdbDetailSettled.value = true
             return
         }
         val epoch = TmdbImages.configEpoch.value
@@ -157,10 +167,17 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
         tmdbDetailKey = key
         val cached = TmdbPoster.cachedDetail(name, year, altName)
         _tmdbDetail.value = cached
-        if (cached == null) {
+        if (cached != null) {
+            _tmdbDetailSettled.value = true
+        } else {
+            // 请求中先标未落定：豆瓣回退展示等落定后再出，避免先闪豆瓣再换回 TMDB。
+            _tmdbDetailSettled.value = false
             viewModelScope.launch {
                 val resolved = TmdbPoster.resolveDetail(name, year, altName)
-                if (tmdbDetailKey == key) _tmdbDetail.value = resolved
+                if (tmdbDetailKey == key) {
+                    _tmdbDetail.value = resolved
+                    _tmdbDetailSettled.value = true
+                }
             }
         }
     }
@@ -337,6 +354,67 @@ class DetailViewModel : ViewModel(), TmdbPosterCache, DetailEpisodesHost, Detail
     private var tmdbDetailKey: List<Any?>? = null
     private var tmdbLogoKey: List<Any?>? = null
     private var tmdbEpisodeMetaKey: List<Any?>? = null
+    private var tmdbRecommendationsKey: List<Any?>? = null
+    private var doubanKey: List<Any?>? = null
+
+    override fun ensureTmdbRecommendations(name: String?, altName: String?, year: Int) {
+        if (name.isNullOrBlank()) {
+            _tmdbRecommendations.value = null
+            tmdbRecommendationsKey = null
+            return
+        }
+        val epoch = TmdbImages.configEpoch.value
+        val key = listOf(name, altName, year, epoch)
+        if (tmdbRecommendationsKey == key) return
+        tmdbRecommendationsKey = key
+        val cached = TmdbPoster.cachedRecommendations(name, year, altName)
+        _tmdbRecommendations.value = cached
+        if (cached == null) {
+            viewModelScope.launch {
+                val resolved = TmdbPoster.resolveRecommendations(name, year, altName)
+                if (tmdbRecommendationsKey == key) _tmdbRecommendations.value = resolved
+            }
+        }
+    }
+
+    override fun ensureDouban(
+        name: String?,
+        year: Int,
+        sourceSubjectId: String?,
+        sourceScore: String?,
+    ) {
+        if (name.isNullOrBlank()) {
+            _douban.value = null
+            doubanKey = null
+            return
+        }
+        val key = listOf(name, year, sourceSubjectId, sourceScore)
+        if (doubanKey == key) return
+        doubanKey = key
+        // 源站自带的评分先同步展示，接口回填短评/缺失评分/TMDB 回退数据。
+        _douban.value = DoubanSubjectInfo(
+            subjectId = sourceSubjectId.orEmpty(),
+            score = sourceScore,
+            comments = emptyList(),
+        )
+        viewModelScope.launch(Dispatchers.IO) {
+            val subjectId = DoubanApi.resolveSubjectId(name, year, sourceSubjectId)
+            // subject 无论源站是否带分都要拉：genres/actors/intro 是 TMDB 缺失时的回退数据（带 7 天缓存）。
+            val subject = subjectId?.let { DoubanApi.subject(it) }
+            val comments = subjectId?.let { DoubanApi.interests(it) }.orEmpty()
+            if (doubanKey == key) {
+                _douban.value = DoubanSubjectInfo(
+                    subjectId = subjectId.orEmpty(),
+                    score = sourceScore?.takeIf { it.isNotBlank() } ?: subject?.score,
+                    comments = comments,
+                    genres = subject?.genres.orEmpty(),
+                    actors = subject?.actors.orEmpty(),
+                    intro = subject?.intro.orEmpty(),
+                )
+            }
+        }
+    }
+
     private val _qualityOptions = MutableStateFlow<List<String>>(emptyList())
     override val qualityOptions = _qualityOptions.asStateFlow()
     private val _qualitySelected = MutableStateFlow(0)

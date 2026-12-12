@@ -228,6 +228,8 @@ public fun DetailHero(
     onCollect: () -> Unit,
     onDownload: () -> Unit,
     onFollow: () -> Unit,
+    /** 豆瓣评分（"8.4"）：源站 JSON 自带优先，接口回填兜底；null 不展示。 */
+    doubanScore: String? = null,
     vm: DetailTmdbHost,
     rollPaused: Boolean = false,
     modifier: Modifier = Modifier,
@@ -312,6 +314,7 @@ public fun DetailHero(
                     onCast = onCast,
                     showCast = showCast,
                     onFollow = onFollow,
+                    doubanScore = doubanScore,
                     captionColor = captionColor,
                     flat = true,
                     modifier = Modifier.padding(top = HeroContentTopPadding),
@@ -406,6 +409,7 @@ public fun DetailHero(
             onCast = onCast,
             showCast = showCast,
             onFollow = onFollow,
+            doubanScore = doubanScore,
             captionColor = captionColor,
             modifier = Modifier.padding(
                 start = HeroContentHorizontalPadding,
@@ -516,6 +520,7 @@ private fun DetailHeroInfoBlock(
     onCast: () -> Unit,
     showCast: Boolean = true,
     onFollow: () -> Unit,
+    doubanScore: String?,
     captionColor: Color,
     flat: Boolean = false,
     modifier: Modifier = Modifier,
@@ -527,8 +532,13 @@ private fun DetailHeroInfoBlock(
             .clipToBounds(),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        if (ratingText != null || metaTail.isNotEmpty()) {
-            DetailHeroRatingLine(rating = ratingText, tail = metaTail, color = captionColor)
+        if (ratingText != null || doubanScore != null || metaTail.isNotEmpty()) {
+            DetailHeroRatingLine(
+                rating = ratingText,
+                douban = doubanScore,
+                tail = metaTail,
+                color = captionColor,
+            )
         }
         if (badges.isNotEmpty()) {
             MediaBadgeRow(
@@ -701,7 +711,7 @@ private fun DetailHeroTitleText(title: String, color: Color) {
 }
 
 @Composable
-private fun DetailHeroRatingLine(rating: String?, tail: String, color: Color) {
+private fun DetailHeroRatingLine(rating: String?, douban: String?, tail: String, color: Color) {
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.Center,
@@ -723,9 +733,21 @@ private fun DetailHeroRatingLine(rating: String?, tail: String, color: Color) {
                 modifier = Modifier.padding(start = 4.dp),
             )
         }
+        val doubanText = douban?.let {
+            stringResource(Res.string.detail_douban_score, it)
+        }
+        if (doubanText != null) {
+            Text(
+                text = (if (rating != null || tail.isNotEmpty()) MetaSeparator else "") + doubanText,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Medium,
+                color = color,
+                maxLines = 1,
+            )
+        }
         if (tail.isNotEmpty()) {
             Text(
-                text = if (rating != null) MetaSeparator + tail else tail,
+                text = if (rating != null || doubanText != null) MetaSeparator + tail else tail,
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Medium,
                 color = color,
