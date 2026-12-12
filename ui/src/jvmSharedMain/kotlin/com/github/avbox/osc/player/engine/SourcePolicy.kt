@@ -1,5 +1,7 @@
 package com.github.avbox.osc.player.engine
 
+import com.github.avbox.osc.util.LocalProxy
+
 object SourcePolicy {
 
     enum class CacheMode {
@@ -22,11 +24,7 @@ object SourcePolicy {
     fun isRtmp(path: String?): Boolean = path != null && path.startsWith(RTMP_SCHEME)
 
     @JvmStatic
-    fun isLocalProxyUrl(url: String?): Boolean {
-        if (url == null) return false
-        return url.startsWith("http://127.0.0.1") || url.startsWith("https://127.0.0.1") ||
-            url.startsWith("http://localhost") || url.startsWith("https://localhost")
-    }
+    fun isLocalProxyUrl(url: String?): Boolean = LocalProxy.isLocalProxyUrl(url)
 
     /**
      * 本地文件（下载完成的内容、本地字幕外的媒体）：DefaultDataSource 能直接读，

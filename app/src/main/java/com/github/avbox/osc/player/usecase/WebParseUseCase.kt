@@ -3,9 +3,9 @@ package com.github.avbox.osc.player.usecase
 import android.os.Build
 import android.webkit.WebView
 import com.github.avbox.osc.bean.SourceBean
-import com.github.avbox.osc.player.engine.SourcePolicy
 import com.github.avbox.osc.server.ControlManager
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.LocalProxy
 import com.github.avbox.osc.util.RegexUtils
 import com.github.avbox.osc.util.VideoParseRuler
 import java.io.UnsupportedEncodingException
@@ -15,7 +15,7 @@ class WebParseUseCase {
 
     fun getWebPlayUrlIfNeeded(webPlayUrl: String?): String? {
         // 已经是本机代理地址就不再包一层；用主机名判断，端口漂移（9978 被占）后依然成立。
-        if (webPlayUrl != null && !SourcePolicy.isLocalProxyUrl(webPlayUrl) && webPlayUrl.contains(".m3u8")) {
+        if (webPlayUrl != null && !LocalProxy.isLocalProxyUrl(webPlayUrl) && webPlayUrl.contains(".m3u8")) {
             try {
                 val urlEncode = URLEncoder.encode(webPlayUrl, "UTF-8")
                 AppLog.i("echo-BOM-------")
