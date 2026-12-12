@@ -121,10 +121,12 @@ internal class FollowingViewModel(
                 }
         }
         viewModelScope.launch(Dispatchers.IO) {
-            combine(entries, FollowWatched.state) { list, watched ->
+            combine(entries, FollowWatched.state, FollowWatched.skipState) { list, watched, skip ->
                 list.map { entry ->
+                    val owner = FollowWatched.ownerOf(entry.follow.sourceKey, entry.follow.vodId)
                     entry.copy(
-                        watchedDays = watched[FollowWatched.ownerOf(entry.follow.sourceKey, entry.follow.vodId)].orEmpty(),
+                        watchedDays = watched[owner].orEmpty(),
+                        skipDays = skip[owner].orEmpty(),
                     )
                 }
             }.collect {
@@ -263,8 +265,10 @@ internal class FollowingViewModel(
             val week = FollowWatched.weekStart()
             if (watched) {
                 FollowWatched.mark(owner, days, week)
+                FollowWatched.clearSkip(owner, days, week)
             } else {
                 FollowWatched.clear(owner, days, week)
+                FollowWatched.markSkip(owner, days, week)
             }
         }
     }

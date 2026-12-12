@@ -105,9 +105,13 @@ fun DesktopFollowingPage(
         combine(
             DesktopGraph.followRepository.observeAll(),
             FollowWatched.state,
-        ) { follows, watched -> follows to watched }.collect { (follows, watched) ->
+            FollowWatched.skipState,
+        ) { follows, watched, skip ->
+            Triple(follows, watched, skip)
+        }.collect { (follows, watched, skip) ->
             rawFollows = follows
             entries = follows.map { follow ->
+                val owner = FollowWatched.ownerOf(follow.sourceKey, follow.vodId)
                 FollowListEntry(
                     follow = follow.toRowModel(),
                     history = if (incognito) {
@@ -118,9 +122,8 @@ fun DesktopFollowingPage(
                             follow.vodId.orEmpty(),
                         )
                     },
-                    watchedDays = watched[
-                        FollowWatched.ownerOf(follow.sourceKey, follow.vodId)
-                    ].orEmpty(),
+                    watchedDays = watched[owner].orEmpty(),
+                    skipDays = skip[owner].orEmpty(),
                 )
             }
             episodeTotals = EpisodeTotals.snapshot()
@@ -210,8 +213,10 @@ fun DesktopFollowingPage(
         val week = FollowWatched.weekStart()
         if (watched) {
             FollowWatched.mark(owner, days, week)
+            FollowWatched.clearSkip(owner, days, week)
         } else {
             FollowWatched.clear(owner, days, week)
+            FollowWatched.markSkip(owner, days, week)
         }
     }
 

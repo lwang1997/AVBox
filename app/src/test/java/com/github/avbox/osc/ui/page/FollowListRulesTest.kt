@@ -1,5 +1,7 @@
 package com.github.avbox.osc.ui.page
 
+import com.github.avbox.osc.bean.FollowTmdbInfo
+import com.github.avbox.osc.bean.VodInfo
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -77,6 +79,74 @@ class FollowListRulesTest {
         val items = listOf(entry(recordId = 1, days = "", addedTime = 100L))
         assertEquals(1, FollowListRules.visible(items, null).size)
         assertEquals(0, FollowListRules.visible(items, 3).size)
+    }
+
+    @Test
+    fun autoWatched_lightsUpAllDaysWhenCaughtUp() {
+        val days = setOf(0, 2)
+        // 站点集数 10、本地看到第 10 集 → 全部更新日记为已看
+        assertEquals(
+            days,
+            FollowListRules.autoWatchedDays(days, VodInfo(playIndex = 9), null, 10, null),
+        )
+        // TMDB 绝对集数同口径
+        assertEquals(
+            days,
+            FollowListRules.autoWatchedDays(
+                days,
+                VodInfo(playIndex = 29),
+                FollowTmdbInfo(lastAbsoluteEpisode = 30),
+                null,
+                null,
+            ),
+        )
+    }
+
+    @Test
+    fun autoWatched_staysEmptyWhenBehindOrUnknown() {
+        val days = setOf(0, 2)
+        // 落后一集
+        assertEquals(
+            emptySet<Int>(),
+            FollowListRules.autoWatchedDays(days, VodInfo(playIndex = 8), null, 10, null),
+        )
+        // 没有历史（含无痕模式）
+        assertEquals(
+            emptySet<Int>(),
+            FollowListRules.autoWatchedDays(days, null, null, 10, null),
+        )
+        // 拿不到任何最新集数
+        assertEquals(
+            emptySet<Int>(),
+            FollowListRules.autoWatchedDays(days, VodInfo(playIndex = 99), null, null, null),
+        )
+        // 没有更新日程
+        assertEquals(
+            emptySet<Int>(),
+            FollowListRules.autoWatchedDays(emptySet(), VodInfo(playIndex = 99), null, 10, null),
+        )
+    }
+
+    @Test
+    fun withAutoWatched_manualWinsAndSkipSuppressesAuto() {
+        // owner = EpisodeTotals.key(null, null) = "|"
+        val siteTotals = mapOf("|" to 10)
+        val base = entry(recordId = 1, days = "0,2", watchedDays = setOf(0))
+            .copy(history = VodInfo(playIndex = 9))
+
+        // 自动追平 → 手动 {0} 并上自动 {0,2}
+        val merged = FollowListRules.withAutoWatched(listOf(base), emptyMap(), siteTotals)
+        assertEquals(setOf(0, 2), merged.single().watchedDays)
+
+        // 手动「还没看」压掉第 2 天的自动已看
+        val suppressed = base.copy(skipDays = setOf(2))
+        val afterSkip = FollowListRules.withAutoWatched(listOf(suppressed), emptyMap(), siteTotals)
+        assertEquals(setOf(0), afterSkip.single().watchedDays)
+
+        // 未追平 → 原样返回，手动标记不动
+        val behind = base.copy(history = VodInfo(playIndex = 5))
+        val unchanged = FollowListRules.withAutoWatched(listOf(behind), emptyMap(), siteTotals)
+        assertEquals(setOf(0), unchanged.single().watchedDays)
     }
 
     private fun follow(recordId: Int, days: String, hour: Int): FollowRowModel = FollowRowModel(

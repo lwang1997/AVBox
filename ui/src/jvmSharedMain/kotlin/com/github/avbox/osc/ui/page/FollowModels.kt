@@ -1,8 +1,10 @@
 package com.github.avbox.osc.ui.page
 
 import androidx.compose.runtime.Immutable
+import com.github.avbox.osc.bean.FollowTmdbInfo
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.VodInfo
+import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.FollowDays
 
 /**
@@ -26,12 +28,15 @@ data class FollowRowModel(
     val tmdbInfo: String = "",
 )
 
-/** 一条追剧 + 它在本地历史里的对应进度。 */
+/** 一条追剧 + 它在本地历史里的对应进度与本周手动标记。 */
 @Immutable
 data class FollowListEntry(
     val follow: FollowRowModel,
     val history: VodInfo?,
+    /** 手动「已经看了」的更新日（本周）；有效已看还需经 `FollowListRules.withAutoWatched` 合并自动部分。 */
     val watchedDays: Set<Int>,
+    /** 手动「还没看」的更新日（本周）：抑制这些格的自动已看。 */
+    val skipDays: Set<Int> = emptySet(),
 )
 
 /** 重绑站点时可选的源。 */
@@ -77,6 +82,58 @@ object FollowListRules {
         if (day != null) return day in entry.watchedDays
         val days = FollowDays.decode(entry.follow.updateDays)
         return days.isNotEmpty() && entry.watchedDays.containsAll(days)
+    }
+
+    /**
+     * 追平判据：已看集数 ≥ 最新集数。与追剧提醒 `FollowReminderRules.isCaughtUp`
+     * 是同一公式（那边供「已看完不提醒」用）；改动需两处同步。
+     */
+    fun isCaughtUp(updatedEpisode: Int, watchedEpisode: Int): Boolean =
+        updatedEpisode > 0 && watchedEpisode >= updatedEpisode
+
+    /**
+     * 半自动「已看」：本地已看集数追平最新集数时返回该片全部更新日，否则空集（纯函数）。
+     *
+     * - 最新集数 = TMDB 更新集数 / 站点集数快照 / 本地集数快照三者取最大（与卡片展示同源）；
+     * - 已看集数 = 历史 playIndex + 1，与追剧提醒的 watchedEpisode 同口径；
+     * - 无更新日程、拿不到最新集数、无历史（含无痕模式）一律不自动。
+     */
+    fun autoWatchedDays(
+        updateDays: Set<Int>,
+        history: VodInfo?,
+        tmdb: FollowTmdbInfo?,
+        siteTotal: Int?,
+        episodeTotal: Int?,
+    ): Set<Int> {
+        if (updateDays.isEmpty()) return emptySet()
+        val updated = maxOf(
+            tmdb?.displayUpdateEpisode ?: 0,
+            siteTotal ?: 0,
+            episodeTotal ?: 0,
+        )
+        val watched = history?.playIndex?.plus(1) ?: 0
+        return if (isCaughtUp(updated, watched)) updateDays else emptySet()
+    }
+
+    /**
+     * 把半自动「已看」合并进列表：有效已看 = 手动已看 ∪ (自动已看 − 手动「还没看」)。
+     * 自动部分按历史与集数快照现算、不落库不参与同步；平台侧只提供两个手动集合。
+     */
+    fun withAutoWatched(
+        items: List<FollowListEntry>,
+        episodeTotals: Map<String, Int>,
+        siteTotals: Map<String, Int>,
+    ): List<FollowListEntry> = items.map { entry ->
+        val owner = EpisodeTotals.key(entry.follow.sourceKey, entry.follow.vodId)
+        val auto = autoWatchedDays(
+            updateDays = FollowDays.decode(entry.follow.updateDays),
+            history = entry.history,
+            tmdb = FollowTmdbInfo.decode(entry.follow.tmdbInfo),
+            siteTotal = siteTotals[owner],
+            episodeTotal = episodeTotals[owner],
+        )
+        if (auto.isEmpty()) entry
+        else entry.copy(watchedDays = entry.watchedDays + (auto - entry.skipDays))
     }
 }
 

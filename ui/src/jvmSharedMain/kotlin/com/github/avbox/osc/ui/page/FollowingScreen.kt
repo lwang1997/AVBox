@@ -107,8 +107,12 @@ fun FollowingScreen(
     var deleteDialog by remember { mutableStateOf(false) }
     var clearDialog by remember { mutableStateOf(false) }
 
-    val followIds = remember(items) { items.map { it.follow.id } }
-    val visible = remember(items, selectedDay) { FollowListRules.visible(items, selectedDay) }
+    // 半自动「已看」：手动标记之外，按历史与集数快照现算「已追平」，双端都在这一处合并。
+    val resolved = remember(items, episodeTotals, siteTotals) {
+        FollowListRules.withAutoWatched(items, episodeTotals, siteTotals)
+    }
+    val followIds = remember(resolved) { resolved.map { it.follow.id } }
+    val visible = remember(resolved, selectedDay) { FollowListRules.visible(resolved, selectedDay) }
     val dayLabels = WeekdayRes.map { stringResource(it) }
 
     PlatformBackHandler(enabled = editMode) { actions.exitEdit() }
@@ -151,7 +155,7 @@ fun FollowingScreen(
                             enabled = selected.isNotEmpty(),
                             onClick = { deleteDialog = true },
                         )
-                    } else if (items.isNotEmpty()) {
+                    } else if (resolved.isNotEmpty()) {
                         ManageActionIcon(
                             iconRes = Res.drawable.ic_edit,
                             contentDescription = stringResource(Res.string.common_edit),
@@ -172,11 +176,11 @@ fun FollowingScreen(
     ) { topPad, _ ->
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
-            if (items.isNotEmpty()) {
+            if (resolved.isNotEmpty()) {
                 WeekdayFilterBar(
                     topPad = topPad,
                     navStart = navStart,
-                    items = items,
+                    items = resolved,
                     today = today,
                     selectedDay = selectedDay,
                     onSelectDay = { actions.selectDay(it) },
@@ -203,7 +207,7 @@ fun FollowingScreen(
                     PlatformLoadingIndicator(Modifier.size(64.dp))
                 }
 
-                items.isEmpty() -> LoadStateBox(
+                resolved.isEmpty() -> LoadStateBox(
                     state = LoadState.Empty,
                     emptyText = stringResource(Res.string.following_empty),
                     errorText = "",

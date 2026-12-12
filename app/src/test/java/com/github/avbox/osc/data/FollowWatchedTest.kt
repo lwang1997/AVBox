@@ -48,6 +48,31 @@ class FollowWatchedTest {
     }
 
     @Test
+    fun watchedDays_excludesSkipMarks() {
+        val map = mapOf(
+            "a|1|0" to "100",
+            "#follow_skip#a|1|2" to "100",
+        )
+        assertEquals(mapOf("a|1" to setOf(0)), FollowWatched.watchedDays(map, 100L))
+        assertEquals(emptyMap<String, Set<Int>>(), FollowWatched.watchedDays(map, 101L))
+    }
+
+    @Test
+    fun skipDays_groupsSkipMarksByOwnerAndWeek() {
+        val map = mapOf(
+            "a|1|0" to "100",
+            "#follow_skip#a|1|2" to "100",
+            "#follow_skip#a|1|5" to "99",
+            "#follow_skip#b|2|3" to "100",
+        )
+        assertEquals(
+            mapOf("a|1" to setOf(2), "b|2" to setOf(3)),
+            FollowWatched.skipDays(map, 100L),
+        )
+        assertEquals(emptyMap<String, Set<Int>>(), FollowWatched.skipDays(map, 101L))
+    }
+
+    @Test
     fun prune_dropsOtherWeeksAndReportsChange() {
         val map = mutableMapOf("a|1|0" to "100", "b|2|3" to "99", "c|3|5" to "100")
         assertTrue(FollowWatched.prune(map, 100L))
