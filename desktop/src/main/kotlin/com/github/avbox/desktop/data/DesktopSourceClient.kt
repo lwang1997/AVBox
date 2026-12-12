@@ -44,6 +44,11 @@ class DesktopSourceClient(
     private val pySource: () -> DesktopPySource? = { null },
     /** 配置顶层地址：用于解析站点自带的相对 jar 路径（`./jar/XBPQ.jar`）。 */
     private val configUrl: () -> String = { "" },
+    /**
+     * 配置顶层 `flags[]`（VIP 平台线路名单），play 时原样传给 `playerContent(flag, id, vipFlags)`。
+     * 手机端传的是 `ApiConfig.get().vipParseFlags`，桌面端此前传空数组，脚本会少走一条兜底分支。
+     */
+    private val vipFlags: () -> List<String> = { DesktopVipFlags.flags },
 ) {
 
     private val jarLoader = DesktopJarSpiderLoader(configUrl)
@@ -87,10 +92,10 @@ class DesktopSourceClient(
     /** 按源类型取 play 的原始响应体（py 桥 / jar / HTTP play 接口）。 */
     private suspend fun playBody(source: SourceBean, episodeUrl: String, playFlag: String?): String = when {
         isPySource(source) -> pyBody(source, "play", mapOf(
-            "flag" to playFlag, "id" to episodeUrl, "vipFlags" to emptyList<String>(),
+            "flag" to playFlag, "id" to episodeUrl, "vipFlags" to vipFlags(),
         )).orEmpty()
         source.type == 3 -> jarLoader.getSpider(source, globalJar())
-            .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
+            .playerContent(playFlag.orEmpty(), episodeUrl, vipFlags())
             .orEmpty()
         else -> {
             val extend = SourceJsonParser.extendParam(source)
@@ -360,7 +365,8 @@ class DesktopSourceClient(
         if (episodeUrl.isBlank()) return@withContext Outcome.Err("播放地址为空")
         try {
             if (source.type == 3 || source.type == 4 || isPySource(source)) {
-                AppLog.i("desktop play req " + source.key + " flag=" + playFlag + " id=" + episodeUrl.take(160))
+                AppLog.i("desktop play req " + source.key + " flag=" + playFlag +
+                    " vipFlags=" + vipFlags().size + " id=" + episodeUrl.take(160))
                 var body = playBody(source, episodeUrl, playFlag)
                 // py 源的解码状态挂在 spider 实例上：如果实例被换过（进程重启 / handle 重建），
                 // play 只能拿到空状态 → 返回 parse=1 + 脚本内部加密 id。这种情况自愈一次：
@@ -420,7 +426,7 @@ class DesktopSourceClient(
             if (direct.isNotEmpty()) return@withContext Outcome.Ok(PicturePages(direct, headers))
             val body = when (source.type) {
                 3 -> jarLoader.getSpider(source, globalJar())
-                    .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
+                    .playerContent(playFlag.orEmpty(), episodeUrl, vipFlags())
                     .orEmpty()
                 4 -> {
                     val extend = SourceJsonParser.extendParam(source)
@@ -554,7 +560,7 @@ class DesktopSourceClient(
 
                 DesktopDebugAction.PLAY -> when (source.type) {
                     3 -> jarLoader.getSpider(source, globalJar())
-                        .playerContent(flag.ifEmpty { null }, id, emptyList<String>())
+                        .playerContent(flag.ifEmpty { null }, id, vipFlags())
                         .orEmpty()
                     4 -> Http.get(api(source), siteClient) {
                         headers(source.header.orEmpty())
@@ -714,6 +720,9 @@ class DesktopSourceClient(
                 ),
             )
         }
+        // `jx=1`：脚本明确要求这条线路交给网页/解析器（对齐手机端 `PlaybackFetch` 的 jx 口径）。
+        // 放在下面 isVideoFormat 判断之前：地址本身就是视频格式时仍会被拉回直连，不会误伤直链。
+        if (obj.str("jx") == "1") parse = 1
         // 部分 jar 对直链也标 parse=1；地址本身是视频格式时直接播（等价于嗅探到同一条地址）
         if (DefaultConfig.isVideoFormat(url)) parse = 0
         if (parse != 0) {

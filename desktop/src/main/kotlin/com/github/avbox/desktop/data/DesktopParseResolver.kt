@@ -26,6 +26,19 @@ object DesktopParseConfig {
     var beans: List<DesktopParseBean> = emptyList()
 }
 
+/**
+ * 配置顶层 `flags[]`：这些名字代表「VIP 平台线路」（youku / qq / iqiyi / bilibili …）。
+ *
+ * 对齐手机端 `ApiConfig.vipParseFlags`（同样是 `safeJsonStringList(infoJson, "flags")`），
+ * 由 [DesktopConfigRepository] 解析配置时写入，play 时原样传给站点脚本/爬虫的
+ * `playerContent(flag, id, vipFlags)`。脚本靠它区分「这条线路要不要交给 VIP 解析器」，
+ * 传空数组会让部分 py 脚本少走一条兜底分支。
+ */
+object DesktopVipFlags {
+    @Volatile
+    var flags: List<String> = emptyList()
+}
+
 data class ParseResolution(val url: String, val headers: Map<String, String>)
 
 /**

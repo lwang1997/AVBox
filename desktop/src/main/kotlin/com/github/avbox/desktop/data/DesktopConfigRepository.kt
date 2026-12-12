@@ -275,6 +275,9 @@ class DesktopConfigRepository(val dataDir: File) {
         val root = JsonParser.parseString(ConfigParser.trimJsonObject(fixed)).asJsonObject
         spiderJar = resolveSpider(DefaultConfig.safeJsonString(root, "spider", ""))
         DesktopParseConfig.beans = parseParseBeans(root)
+        // 顶层 flags[]：VIP 平台线路名单，play 时当 vipFlags 传给站点脚本（对齐手机端 ApiConfig）
+        DesktopVipFlags.flags = DefaultConfig.safeJsonStringList(root, "flags")
+        AppLog.i("echo-desktop vip flags: " + DesktopVipFlags.flags.size)
         val live = DesktopLiveParser.parse(root)
         inlineLiveGroups = live.groups
         inlineLiveEpg = live.defaultEpg
