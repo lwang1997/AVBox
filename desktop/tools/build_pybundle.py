@@ -187,6 +187,12 @@ def build_bundle(src_python: str, app_image: str, repo_root: str) -> str:
                 src = alt
         if os.path.isfile(src):
             shutil.copy2(src, os.path.join(dest, name))
+            # 运行时 DLL 再给 site-packages 放一份：pyd（ujson 等）通过 LoadLibrary 加载时
+            # 第一搜索路径就是 pyd 自己所在目录，放这里比依赖 exe 目录搜索更可靠。
+            if name.lower().endswith(".dll"):
+                sp = os.path.join(dest, "Lib", "site-packages")
+                os.makedirs(sp, exist_ok=True)
+                shutil.copy2(src, os.path.join(sp, name))
         else:
             print("[pybundle] 警告: 缺少核心文件 " + name)
 
