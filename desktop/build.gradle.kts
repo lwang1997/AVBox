@@ -11,8 +11,13 @@ kotlin {
     jvmToolchain(21)
 }
 
-/** 单一版本来源：`gradle.properties` 的 `desktopVersion`。打包与运行时都读它。 */
-val desktopVersion: String = providers.gradleProperty("desktopVersion").getOrElse("1.4.6")
+/**
+ * 单一版本来源：`gradle.properties` 的 `avboxVersion`（APP 与桌面端共用）。
+ * `-PdesktopVersion=x.y.z` 仍可覆盖；release.yml 用 tag 传入，并已校验它与 avboxVersion 一致。
+ */
+val desktopVersion: String = providers.gradleProperty("desktopVersion")
+    .orElse(providers.gradleProperty("avboxVersion"))
+    .getOrElse("1.4.7")
 
 dependencies {
     // 共享业务层（纯 JVM）：bean / net / data / proxy 及 AppLog、KV 门面

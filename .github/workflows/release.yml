@@ -29,6 +29,20 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      # 版本号唯一真源是 gradle.properties 的 avboxVersion：APK 的 versionName 与桌面包的
+      # packageVersion 都从它读。tag 与它不一致时直接失败，避免「tag 是 v1.4.7、包里还是 1.4.6」。
+      - name: Verify version matches gradle.properties
+        run: |
+          set -euo pipefail
+          VERSION='${{ github.event.inputs.version }}'
+          EXPECTED="$(grep -m1 -E '^avboxVersion=' gradle.properties | cut -d= -f2 | tr -d '[:space:]')"
+          [ -n "$EXPECTED" ] || { echo "::error::gradle.properties 缺少 avboxVersion"; exit 1; }
+          if [ "v$EXPECTED" != "$VERSION" ]; then
+            echo "::error::tag $VERSION 与 gradle.properties 的 avboxVersion=$EXPECTED 不一致"
+            exit 1
+          fi
+          echo "::notice::version=$EXPECTED"
+
       # 签名密钥不入库：由仓库 Secret 以 Base64 提供，构建前还原到 .key/
       - name: Restore signing keystore
         env:

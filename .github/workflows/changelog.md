@@ -1,3 +1,12 @@
+## v1.4.7
+- 桌面端补齐 spider.jar 兼容层：android 符号桩清零（117 个引用类型 / 缺口 0），Spider API 补全 action、liveContent、homeVideoContent、manualVideoCheck
+- 桌面端配置中心改跑 jar 原生 UI，网页登录改为系统浏览器登录 + Cookie 回填
+- 桌面端播放失败提示改为可诊断：区分空响应与非 JSON，并带上上游返回的 code 与错误原因
+- 桌面端错误卡在拿不到地址时不再显示无效的「用系统浏览器播放」
+- 两端版本号统一由 gradle.properties 的 avboxVersion 驱动，发布时校验 tag 与包内版本一致
+
+---
+
 ## v1.4.6
 - 新增 libmpv 第二内核：播放器内可在 Media3 / libmpv 间切换，支持字幕样式、网络与画质选项、Anime4K 增强
 - 修复 mpv 内核闪退、小窗尺寸异常、残留分辨率、起播冻帧，以及换集后不加载、无网速的问题
