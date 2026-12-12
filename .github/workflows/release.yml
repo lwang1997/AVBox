@@ -279,11 +279,11 @@ jobs:
           echo "version=$V" >> "$GITHUB_OUTPUT"
           echo "::notice::desktop version = $V"
 
+      # 版本号取自 gradle.properties 的 avboxVersion（上一 job 已校验它与 tag 一致）。
+      # 不传 -PdesktopVersion：Windows runner 默认 pwsh 会把 -Px=1.4.7 拆成 -Px=1 + .4.7。
       - name: Build EXE installer
-        run: >
-          ./gradlew :desktop:packageExe
-          -PdesktopVersion=${{ steps.ver.outputs.version }}
-          --no-daemon --stacktrace
+        shell: bash
+        run: ./gradlew :desktop:packageExe --no-daemon --stacktrace
 
       - name: Collect installer
         id: inst

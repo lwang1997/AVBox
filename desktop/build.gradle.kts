@@ -13,7 +13,8 @@ kotlin {
 
 /**
  * 单一版本来源：`gradle.properties` 的 `avboxVersion`（APP 与桌面端共用）。
- * `-PdesktopVersion=x.y.z` 仍可覆盖；release.yml 用 tag 传入，并已校验它与 avboxVersion 一致。
+ * `-PdesktopVersion=x.y.z` 仍可覆盖，但**必须整体加引号**：PowerShell 会把
+ * `-PdesktopVersion=1.4.7` 拆成 `-PdesktopVersion=1` + `.4.7`，导致版本变成 1。
  */
 val desktopVersion: String = providers.gradleProperty("desktopVersion")
     .orElse(providers.gradleProperty("avboxVersion"))
