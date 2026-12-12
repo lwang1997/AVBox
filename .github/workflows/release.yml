@@ -249,7 +249,9 @@ jobs:
 
       - name: Install pybundle dependencies
         shell: bash
-        run: pip install --disable-pip-version-check requests lxml pycryptodome pyquery cryptography beautifulsoup4
+        # ujson 是自检清单里的硬依赖；bs4 锁 4.12.3 —— 4.13 起会额外依赖 typing_extensions，
+        # 而裁剪清单里没有它，CI 上会表现成「bs4:ModuleNotFoundError」。
+        run: pip install --disable-pip-version-check requests lxml pycryptodome pyquery cryptography ujson "beautifulsoup4==4.12.3"
 
       - name: Fetch libmpv (播放内核)
         shell: pwsh
