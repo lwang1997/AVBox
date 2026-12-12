@@ -1,5 +1,6 @@
 package com.github.avbox.desktop
 
+import com.github.avbox.desktop.data.DesktopMediaState
 import com.github.avbox.osc.sourcedata.ProxyPayload
 import com.github.avbox.osc.util.AppLog
 import com.sun.net.httpserver.HttpExchange
@@ -44,6 +45,17 @@ class DesktopCacheServer(
     var proxy: ((Map<String, String>) -> ProxyPayload?)? = null
 
     /**
+     * `/proxy?do=…` 的 jar 直通（spider.jar 的 `Proxy.proxy`）。
+     *
+     * 对齐手机端 `ProxyEntry.proxyLocal`：`do` 命中不了 py/js 的一律交给 jar，
+     * `ck`／`acfun`／`biliys`／`kugou`／`hxq`／`czsp`／`wallpaper`／`tzPic`／
+     * `xbpq`／`parseWeb`／`push`／`pan` 都由 jar 自己分发，桌面不再挨个实现。
+     * 返回 jar 原始 `[status, mime, InputStream|ByteArray, headers]`。
+     */
+    @Volatile
+    var jarProxy: ((Map<String, String>) -> Array<Any?>?)? = null
+
+    /**
      * `/panstream/<token>` 的处理者（见 [com.github.avbox.desktop.data.DesktopPanStream]）：
      * 网盘直链的分段代理，给播放器一个本地地址，由桌面端向上游发有界 Range。
      */
@@ -62,6 +74,7 @@ class DesktopCacheServer(
         }
         instance.createContext("/cache") { exchange -> handle(exchange) }
         instance.createContext("/file") { exchange -> handleFile(exchange) }
+        instance.createContext("/media") { exchange -> handleMedia(exchange) }
         instance.createContext("/panstream") { exchange -> handlePanStream(exchange) }
         instance.createContext("/") { exchange -> handleProxy(exchange) }
         instance.executor = Executors.newFixedThreadPool(SERVER_THREADS) { runnable ->
@@ -235,15 +248,116 @@ class DesktopCacheServer(
 
     private fun handleProxy(exchange: HttpExchange) {
         try {
-            val provider = proxy
-            if (provider == null) {
-                respondPlain(exchange, 502, "proxy disabled")
-                return
-            }
             val params = LinkedHashMap<String, String>()
             parseQuery(exchange.requestURI.rawQuery, params)
             if (exchange.requestMethod.equals("POST", ignoreCase = true)) {
                 parseForm(exchange.requestBody.readBytes().toString(Charsets.UTF_8), params)
+            }
+            // 路由对齐手机端 `ProxyEntry.proxyLocal`：默认交给 spider.jar 的 Proxy.proxy，
+            // 只有明确的 py/js 代理才走脚本桥。这样 `do=ck`（Proxy.getUrl 探端口）和
+            // acfun/biliys/kugou/hxq/czsp/wallpaper/tzPic/xbpq/parseWeb/push 全部原生可用。
+            val action = params["do"].orEmpty()
+            val scriptOnly = action.equals("py", true) || action.equals("js", true)
+            if (!scriptOnly) {
+                dispatchToJar(exchange, params)?.let { return }
+            }
+            // jar 的 `Proxy.proxy` 对 `do=ck` 就是回字面量 "ok"；jar 还没加载时也必须答，
+            // 否则 `Proxy.getUrl()` 探不到 9978，所有 `do=…` 地址都会带端口 -1。
+            if (action.equals("ck", true)) {
+                respondPlain(exchange, 200, "ok")
+                return
+            }
+            handleScriptProxy(exchange, params)
+        } catch (th: Throwable) {
+            AppLog.e(TAG, "proxy response failed", th)
+        } finally {
+            exchange.close()
+        }
+    }
+
+    /** 先问 jar：拿到结果就写完响应并返回 true。 */
+    private fun dispatchToJar(exchange: HttpExchange, params: Map<String, String>): Unit? {
+        val provider = jarProxy ?: return null
+        val result = try {
+            provider(params)
+        } catch (th: Throwable) {
+            AppLog.e(TAG, "jar proxy dispatch failed: " + th.message)
+            null
+        } ?: return null
+        writeJarProxy(exchange, result, params)
+        return Unit
+    }
+
+    /**
+     * 把 jar 的 `[status, mime, body, headers]` 写成响应。
+     *
+     * 手机端是 NanoHTTPD 的 chunked 响应（`RemoteServer.getProxy`）；桌面用 `sendResponseHeaders(code, 0)`
+     * 表达 chunked。`ByteArrayInputStream` 这种小包（弹幕 XML / JSON）先读全量，能拿到长度也能进缓存；
+     * 其余流一律边读边写，避免把音频/视频整段吃进内存。
+     */
+    private fun writeJarProxy(exchange: HttpExchange, result: Array<Any?>, params: Map<String, String>) {
+        val status = (result.getOrNull(0) as? Int) ?: 200
+        val mime = (result.getOrNull(1) as? String).orEmpty().ifEmpty { "application/octet-stream" }
+        val code = status.coerceIn(100, 599)
+        exchange.responseHeaders.add("Content-Type", mime)
+        (result.getOrNull(3) as? Map<*, *>)?.forEach { (k, v) ->
+            val name = k as? String ?: return@forEach
+            val value = v as? String ?: return@forEach
+            if (name.isNotEmpty() && value.isNotEmpty()) exchange.responseHeaders.add(name, value)
+        }
+        val body = result.getOrNull(2)
+        AppLog.d(TAG, "jar proxy do=" + params["do"] + " status=" + code + " mime=" + mime +
+            " body=" + (body?.javaClass?.simpleName ?: "null"))
+        when (body) {
+            null -> exchange.sendResponseHeaders(code, -1)
+            is ByteArray -> {
+                if (body.isEmpty()) {
+                    exchange.sendResponseHeaders(code, -1)
+                    return
+                }
+                exchange.responseHeaders.add("Cache-Control", "public, max-age=3600")
+                exchange.sendResponseHeaders(code, body.size.toLong())
+                exchange.responseBody.use { it.write(body) }
+            }
+            is String -> {
+                val bytes = body.toByteArray(Charsets.UTF_8)
+                if (bytes.isEmpty()) {
+                    exchange.sendResponseHeaders(code, -1)
+                    return
+                }
+                exchange.responseHeaders.add("Cache-Control", "public, max-age=3600")
+                exchange.sendResponseHeaders(code, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            is java.io.ByteArrayInputStream -> {
+                val bytes = body.use { it.readBytes() }
+                if (bytes.isEmpty()) {
+                    exchange.sendResponseHeaders(code, -1)
+                    return
+                }
+                exchange.responseHeaders.add("Cache-Control", "public, max-age=3600")
+                exchange.sendResponseHeaders(code, bytes.size.toLong())
+                exchange.responseBody.use { it.write(bytes) }
+            }
+            is java.io.InputStream -> {
+                exchange.sendResponseHeaders(code, 0)
+                body.use { input ->
+                    exchange.responseBody.use { out -> input.copyTo(out, 64 * 1024) }
+                }
+            }
+            else -> {
+                AppLog.e(TAG, "jar proxy 未知 body 类型: " + body.javaClass.name + " do=" + params["do"])
+                respondPlain(exchange, 502, "unsupported jar proxy body")
+            }
+        }
+    }
+
+    private fun handleScriptProxy(exchange: HttpExchange, params: Map<String, String>) {
+        try {
+            val provider = proxy
+            if (provider == null) {
+                respondPlain(exchange, 502, "proxy disabled")
+                return
             }
             val cacheKey = proxyCacheKey(params)
             val cached = cacheGet(cacheKey)
@@ -288,6 +402,20 @@ class DesktopCacheServer(
             }
         } catch (th: Throwable) {
             AppLog.e(TAG, "proxy response failed", th)
+        }
+    }
+
+    /** 桌面端 `/media`：spider.jar 用它读当前播放时长/进度（见 [DesktopMediaState]）。 */
+    private fun handleMedia(exchange: HttpExchange) {
+        try {
+            val json = DesktopMediaState.json()
+            val bytes = json.toByteArray(Charsets.UTF_8)
+            exchange.responseHeaders.add("Content-Type", "application/json; charset=utf-8")
+            exchange.responseHeaders.add("Cache-Control", "no-store")
+            exchange.sendResponseHeaders(200, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        } catch (th: Throwable) {
+            AppLog.e(TAG, "media failed", th)
         } finally {
             exchange.close()
         }

@@ -1,6 +1,7 @@
 package com.github.avbox.desktop.data
 
 import com.github.avbox.desktop.DesktopPySource
+import com.github.avbox.desktop.jarhost.DesktopJarHost
 import com.github.avbox.desktop.jarhost.DesktopJarSpiderLoader
 import com.github.avbox.osc.bean.AbsSortXml
 import com.github.avbox.osc.bean.AbsXml
@@ -51,7 +52,8 @@ class DesktopSourceClient(
     private val vipFlags: () -> List<String> = { DesktopVipFlags.flags },
 ) {
 
-    private val jarLoader = DesktopJarSpiderLoader(configUrl)
+    /** 与手机端 `ApiConfig.jarLoader` 一样是进程级单例：`/proxy?do=…` 也要能找同一份 jar。 */
+    private val jarLoader = DesktopJarHost.shared(configUrl)
 
     /** 是否 .py 脚本源（type=3 且 api 以 .py 结尾）。 */
     private fun isPySource(source: SourceBean): Boolean =

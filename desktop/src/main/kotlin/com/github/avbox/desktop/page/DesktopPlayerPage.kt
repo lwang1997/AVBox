@@ -59,6 +59,7 @@ import androidx.compose.ui.unit.dp
 import com.github.avbox.desktop.data.DesktopDatabase
 import com.github.avbox.desktop.data.DesktopDownloadManager
 import com.github.avbox.desktop.data.DesktopM3u8Purifier
+import com.github.avbox.desktop.data.DesktopMediaState
 import com.github.avbox.desktop.data.DesktopProxy
 import com.github.avbox.desktop.data.DesktopParseResolver
 import com.github.avbox.desktop.data.DesktopSourceClient
@@ -680,6 +681,19 @@ fun DesktopPlayerPage(
                 )
             }
             val playingUrl = episodes.getOrNull(currentIndex)?.second?.takeIf { it.isNotEmpty() } ?: url
+            // spider.jar 的 `http://127.0.0.1:9978/media` 读这里（duration 决定动漫/电视剧/电影）
+            DesktopMediaState.progress(
+                playing = !s.paused && !s.eofReached,
+                speed = s.speed.toDouble(),
+                durationMs = s.durationMs,
+                positionMs = s.positionMs,
+            )
+            DesktopMediaState.meta(
+                url = playingUrl,
+                title = vodInfo?.name?.takeIf { it.isNotEmpty() } ?: title,
+                artist = episodes.getOrNull(currentIndex)?.first.orEmpty(),
+                artwork = vodInfo?.pic.orEmpty(),
+            )
             saveWatchProgress(s, vodInfo, currentIndex, episodes, playingUrl, lastProgressAt)
             preloadNextIfNeeded(s)
             handleIntroSkip(s, playingUrl)

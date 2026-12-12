@@ -373,6 +373,19 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // /proxy 通用分发自检：AVBox --selftest-proxy [do] [key=value…]（默认 do=ck）
+    if (args.contains("--selftest-proxy")) {
+        val rest = args.dropWhile { it != "--selftest-proxy" }.drop(1)
+        val action = rest.firstOrNull { !it.contains('=') } ?: "ck"
+        val extra = rest.filter { it.contains('=') }.mapNotNull {
+            val i = it.indexOf('=')
+            if (i <= 0) null else it.substring(0, i) to it.substring(i + 1)
+        }.toMap()
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runProxyProbe(dataDir, action, extra)
+        println("[selftest-proxy] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     // 5266 弹幕服务自检（替代 jar 的 pvideo）：AVBox --selftest-5266 [剧名]
     if (args.contains("--selftest-5266")) {
         val rest = args.dropWhile { it != "--selftest-5266" }.drop(1).filter { !it.startsWith("--") }

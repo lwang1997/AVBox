@@ -48,6 +48,13 @@ class DesktopJarSpiderLoader(
     private val locks = ConcurrentHashMap<String, Any>()
     private val loaderLocks = ConcurrentHashMap<String, Any>()
 
+    /** `siteKey → jarKey(md5)`：对齐手机端 `JarLoader.siteJarKeys`，供 `/proxy` 按站点找 jar。 */
+    private val siteJarKeys = ConcurrentHashMap<String, String>()
+
+    /** 最近一次用到的 jarKey：对齐手机端 `JarLoader.recent`。 */
+    @Volatile
+    private var recentJarKey: String = ""
+
     fun supports(source: SourceBean, fallbackJar: String = ""): Boolean {
         if (source.type != 3) return false
         val api = source.api ?: return false
@@ -89,6 +96,7 @@ class DesktopJarSpiderLoader(
                 step = "init"
                 spider.init(appContext, source.ext.orEmpty())
                 spiders[cacheKey] = spider
+                if (source.key.orEmpty().isNotEmpty()) siteJarKeys[source.key.orEmpty()] = md5(jar)
                 AppLog.i("desktop jar spider ready key=" + source.key + " api=" + source.api)
                 return spider
             } catch (t: Throwable) {
@@ -137,15 +145,69 @@ class DesktopJarSpiderLoader(
             AppLog.e("JarLoader", "proxyInvoke load failed: " + it.message)
             return null
         }
-        val cls = runCatching { loader.loadClass("com.github.catvod.spider.Proxy") }.getOrElse {
-            AppLog.d("JarLoader", "proxyInvoke 无 Proxy 类: " + it.message)
-            return null
+        return invokeProxy(loader, params)
+    }
+
+    /**
+     * 按「站点 → 最近 → 全部已加载 jar」的顺序找一份 jar 执行 `Proxy.proxy`。
+     *
+     * 与手机端 `JarLoader.proxyInvoke(params)` 完全同序：这是 `/proxy?do=…` 的通用入口，
+     * 桌面端不再为每个 `do` 单写实现——`ck`/`acfun`/`biliys`/`kugou`/`hxq`/`czsp`/
+     * `wallpaper`/`tzPic`/`xbpq`/`parseWeb`/`push` 全部由 jar 自己分发。
+     */
+    fun proxyInvoke(params: Map<String, String>): Array<Any?>? {
+        val siteKey = params["siteKey"]
+        if (!siteKey.isNullOrEmpty()) {
+            siteJarKeys[siteKey]?.let { key ->
+                loaders[key]?.let { loader ->
+                    invokeProxy(loader, params)?.let { return it }
+                }
+            }
         }
-        val method = cls.methods.firstOrNull {
-            it.name == "proxy" && it.parameterTypes.size == 1 && java.lang.reflect.Modifier.isStatic(it.modifiers)
-        } ?: run {
-            AppLog.e("JarLoader", "proxyInvoke Proxy.proxy 方法缺失")
-            return null
+        loaders[recentJarKey]?.let { loader ->
+            invokeProxy(loader, params)?.let { return it }
+        }
+        for ((key, loader) in loaders) {
+            if (key == recentJarKey) continue
+            invokeProxy(loader, params)?.let { return it }
+        }
+        AppLog.i("JarLoader proxyInvoke miss do=" + params["do"] + " siteKey=" + siteKey + " jars=" + loaders.size)
+        return null
+    }
+
+    /** 已加载的 jar 数量（0 表示还没碰过任何 jar，`/proxy` 需要先装全局 spider）。 */
+    fun jarCount(): Int = loaders.size
+
+    /** 预热一份 jar（幂等）：给 `/proxy` 用，py 源也要能调 jar 的原生能力。 */
+    fun ensureJar(jarRaw: String) {
+        if (jarRaw.isBlank()) return
+        runCatching { loaderForJar(jarRaw) }
+    }
+
+    /** 反射取 jar 的 `Proxy.getUrl()`：`…:-1/proxy` 说明 9978 没探到（`do=ck` 没答 ok）。 */    fun proxyOriginUrl(): String? {
+        val loader = loaders[recentJarKey] ?: return null
+        val cls = runCatching { loader.loadClass("com.github.catvod.spider.Proxy") }.getOrNull() ?: return null
+        return runCatching { cls.getMethod("getUrl").invoke(null) as? String }.getOrNull()
+    }
+
+    /** `Proxy.proxy(Map)` 的反射方法缓存：`/proxy` 会被频繁调用，别每次都扫方法表。 */
+    private val proxyMethods = ConcurrentHashMap<ClassLoader, java.lang.reflect.Method>()
+
+    /** 调一次 `Proxy.proxy(Map)`：摘掉 `siteKey`（jar 不认，只干扰）。 */
+    private fun invokeProxy(loader: ClassLoader, params: Map<String, String>): Array<Any?>? {
+        val method = proxyMethods[loader] ?: run {
+            val cls = runCatching { loader.loadClass("com.github.catvod.spider.Proxy") }.getOrElse {
+                AppLog.d("JarLoader", "proxyInvoke 无 Proxy 类: " + it.message)
+                return null
+            }
+            val found = cls.methods.firstOrNull {
+                it.name == "proxy" && it.parameterTypes.size == 1 && java.lang.reflect.Modifier.isStatic(it.modifiers)
+            } ?: run {
+                AppLog.e("JarLoader", "proxyInvoke Proxy.proxy 方法缺失")
+                return null
+            }
+            proxyMethods[loader] = found
+            found
         }
         val args = HashMap(params)
         args.remove("siteKey")
@@ -177,6 +239,7 @@ class DesktopJarSpiderLoader(
             val loader = SpiderClassLoader(urls, javaClass.classLoader)
             invokeInit(loader)
             loaders[jarKey] = loader
+            recentJarKey = jarKey
             AppLog.i("desktop jar loaded " + spiderJar + " classes=" + urls.size)
             return loader
         }
@@ -352,6 +415,10 @@ class DesktopJarSpiderLoader(
         override fun loadClass(name: String, resolve: Boolean): Class<*> {
             synchronized(getClassLoadingLock(name)) {
                 if (name == "com.github.catvod.spider.Init" || name == "com.github.catvod.spider.Proxy") {
+                    // 这两个类走 child-first，但必须先查 JVM 的已加载缓存：
+                    // `/proxy?do=…` 会反复调，直接 findClass 会 defineClass 第二次 →
+                    // LinkageError「attempted duplicate class definition」。
+                    findLoadedClass(name)?.let { return it }
                     try {
                         return findClass(name)
                     } catch (_: ClassNotFoundException) {
@@ -377,4 +444,54 @@ class DesktopJarSpiderLoader(
             return defineClass(name, fixed, 0, fixed.size)
         }
     }
+}
+
+/**
+ * 进程内唯一的 jar 加载器，对齐手机端 `ApiConfig.jarLoader` 的单例语义。
+ *
+ * `/proxy?do=…` 的请求来自播放器（mpv）或源脚本，拿不到创建它的那个
+ * [com.github.avbox.desktop.data.DesktopSourceClient]，所以 `siteJarKeys` / `recent`
+ * 必须挂在全局实例上，否则跨页面就找不到 jar（表现 `do=kugou` 之类一律 404）。
+ */
+object DesktopJarHost {
+
+    @Volatile
+    private var instance: DesktopJarSpiderLoader? = null
+
+    /** 配置顶层 `spider`（全局 jar）：py 源也会用它跑 `/proxy?do=appdanmu…`。 */
+    @Volatile
+    private var globalJar: String = ""
+
+    fun setGlobalJar(jar: String) {
+        if (jar.isNotBlank()) globalJar = jar
+    }
+
+    /** 首次调用创建，之后复用；`configUrl` 只有第一次生效（各页面指向同一份配置地址）。 */
+    fun shared(configUrl: () -> String): DesktopJarSpiderLoader {
+        instance?.let { return it }
+        synchronized(this) {
+            instance?.let { return it }
+            return DesktopJarSpiderLoader(configUrl).also { instance = it }
+        }
+    }
+
+    fun current(): DesktopJarSpiderLoader? = instance
+
+    /**
+     * 调 jar 的 `Proxy.proxy`（`/proxy` 的通用入口）。未加载过 jar 时返回 null。
+     *
+     * 一个 jar 都没加载时先把配置顶层的 `spider` 装上：py 源从不碰 jar，
+     * 但它的弹幕/图片/网盘地址依然要交给 jar 原生实现（手机端 `JarLoader` 也是这样预置的）。
+     */
+    fun proxy(params: Map<String, String>): Array<Any?>? {
+        val loader = instance ?: return null
+        if (loader.jarCount() == 0 && globalJar.isNotBlank()) {
+            runCatching { loader.ensureJar(globalJar) }
+                .onFailure { AppLog.e("JarLoader global spider 预热失败: " + it.message) }
+        }
+        return loader.proxyInvoke(params)
+    }
+
+    /** jar 认到的本地代理地址（`http://127.0.0.1:9978/proxy`）；`-1` 说明探测没通。 */
+    fun proxyUrl(): String? = instance?.proxyOriginUrl()
 }

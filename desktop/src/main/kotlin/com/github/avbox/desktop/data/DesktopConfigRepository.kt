@@ -274,6 +274,9 @@ class DesktopConfigRepository(val dataDir: File) {
         lastLoadBytes = fixed.toByteArray(Charsets.UTF_8).size
         val root = JsonParser.parseString(ConfigParser.trimJsonObject(fixed)).asJsonObject
         spiderJar = resolveSpider(DefaultConfig.safeJsonString(root, "spider", ""))
+        // 顶层 spider.jar 是全局兜底（py 源也靠它跑 /proxy?do=appdanmu 这类 jar 原生能力），
+        // 对齐手机端 JarLoader 预置 MAIN_KEY 的做法。
+        com.github.avbox.desktop.jarhost.DesktopJarHost.setGlobalJar(spiderJar)
         DesktopParseConfig.beans = parseParseBeans(root)
         // 顶层 flags[]：VIP 平台线路名单，play 时当 vipFlags 传给站点脚本（对齐手机端 ApiConfig）
         DesktopVipFlags.flags = DefaultConfig.safeJsonStringList(root, "flags")

@@ -27,6 +27,9 @@ object DesktopLocalServer {
             val server = DesktopCacheServer(cacheRoot, fileRoot = fileRoot).also { it.shared = true }
             val port = server.start()
             com.github.avbox.desktop.data.DesktopPanStream.attach(server)
+            // `/proxy?do=…` 默认交给 spider.jar（对齐手机端 ProxyEntry.proxyLocal）：
+            // do=ck 让 Proxy.getUrl() 探到 9978，其余 do 由 jar 的 Proxy.proxy 原生分发。
+            server.jarProxy = { params -> com.github.avbox.desktop.jarhost.DesktopJarHost.proxy(params) }
             AppLog.i("echo-desktop local server port=" + port + " fileRoot=" + fileRoot.absolutePath)
             instance = server
             return server

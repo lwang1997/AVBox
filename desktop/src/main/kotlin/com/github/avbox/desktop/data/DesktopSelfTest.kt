@@ -743,6 +743,8 @@ object DesktopSelfTest {
                     }
                 }.getOrElse { "HTTP异常: " + it.message }
                 println("[selftest-danmaku] [" + line.flag + "] 直接 HTTP 取到的长度=" + httpBody.length)
+                println("[selftest-danmaku] [" + line.flag + "] HTTP body=" +
+                    httpBody.replace("\n", " ").replace("\r", "").take(200))
             }
             val items = DesktopDanmaku.resolve(
                 inline = inline,
@@ -1121,6 +1123,70 @@ object DesktopSelfTest {
         val task = java.util.concurrent.FutureTask(block)
         javafx.application.Platform.runLater(task)
         return runCatching { task.get(3, java.util.concurrent.TimeUnit.SECONDS) }.getOrNull()
+    }
+
+    /**
+     * `/proxy` 通用分发自检：`--selftest-proxy [do] [key=value…]`（默认 `do=ck`）。
+     *
+     * 先预热一份 jar（`ck` 本地服务也能兜底，但其余 `do` 必须真 jar 在场），再起 9978
+     * 常驻服务，直接打 `/proxy?do=…` 看 jar 原生 `Proxy.proxy` 的分发结果。
+     */
+    fun runProxyProbe(dataDir: File, action: String, extra: Map<String, String>): Int = runBlocking {
+        val repo = DesktopConfigRepository(dataDir)
+        val client = DesktopSourceClient(globalJar = { repo.spiderJar }, configUrl = { repo.apiUrl })
+        val sites = repo.load(useCache = true).getOrElse {
+            println("[selftest-proxy] FAIL 配置加载: " + it.message)
+            return@runBlocking 1
+        }
+        val jarLoader = com.github.avbox.desktop.jarhost.DesktopJarHost.shared { repo.apiUrl }
+        val warm = sites.firstOrNull { client.supports(it) }
+        if (warm != null) {
+            runCatching { jarLoader.getSpider(warm, repo.spiderJar) }
+                .onFailure { println("[selftest-proxy] 预热 jar 失败（继续）: " + (it.message ?: it.javaClass.simpleName)) }
+        }
+        com.github.avbox.desktop.DesktopLocalServer.ensure(
+            cacheRoot = File(dataDir, "py/cache"),
+            fileRoot = com.github.avbox.desktop.DesktopLocalServer.defaultFileRoot(dataDir),
+        )
+        val port = com.github.avbox.desktop.DesktopLocalServer.current()?.port ?: 0
+        if (port <= 0) {
+            println("[selftest-proxy] FAIL 本地服务未启动")
+            return@runBlocking 3
+        }
+        val query = StringBuilder("http://127.0.0.1:").append(port).append("/proxy?do=").append(action)
+        extra.forEach { (k, v) ->
+            query.append('&').append(k).append('=').append(java.net.URLEncoder.encode(v, "UTF-8"))
+        }
+        val url = query.toString()
+        println("[selftest-proxy] GET " + url)
+        println("[selftest-proxy] jar Proxy.getUrl()=" + (com.github.avbox.desktop.jarhost.DesktopJarHost.proxyUrl() ?: "null"))
+        runCatching {
+            val media = java.net.URI("http://127.0.0.1:$port/media").toURL().openConnection() as java.net.HttpURLConnection
+            media.connectTimeout = 5000
+            media.readTimeout = 5000
+            val code = media.responseCode
+            val body = media.inputStream.use { it.readBytes().toString(Charsets.UTF_8) }
+            media.disconnect()
+            println("[selftest-proxy] /media status=" + code + " body=" + body.take(200))
+        }.onFailure { println("[selftest-proxy] /media FAIL " + it.message) }
+        return@runBlocking try {
+            val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+            conn.connectTimeout = 10_000
+            conn.readTimeout = 60_000
+            conn.instanceFollowRedirects = false
+            val code = conn.responseCode
+            val mime = conn.contentType ?: "-"
+            val length = conn.getHeaderField("Content-Length") ?: "chunked"
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val body = stream?.use { it.readNBytes(4096) }?.toString(Charsets.UTF_8).orEmpty()
+            conn.disconnect()
+            println("[selftest-proxy] status=" + code + " mime=" + mime + " len=" + length)
+            println("[selftest-proxy] body=" + body.replace("\n", " ").replace("\r", "").take(300))
+            if (code in 200..299 && body.isNotEmpty()) 0 else 5
+        } catch (th: Throwable) {
+            println("[selftest-proxy] FAIL " + (th.message ?: th.javaClass.simpleName))
+            5
+        }
     }
 
     private fun probePlayable(url: String, headers: Map<String, String>): Boolean {
