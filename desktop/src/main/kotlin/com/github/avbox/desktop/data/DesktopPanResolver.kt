@@ -46,6 +46,10 @@ object DesktopPanResolver {
         if (site.isEmpty() || fileId.isEmpty()) {
             throw IllegalStateException("代理地址缺少 site/fileId")
         }
+        // 转存前先清空 jar 的临时目录：jar 用异步线程删本次转存，进程快速退出/崩溃时
+        // 副本会堆积，塞满免费空间后转存直接失败（表现为「无法播放」）。这里补删历史遗留，
+        // 保证这次转存有空间；清理失败只记日志、不影响解析。
+        DesktopPanTempCleaner.clean(site)
         val result = try {
             val clazz = loader.loadClass(RESOLVER_CLASS)
             val method = clazz.getMethod(
@@ -63,8 +67,14 @@ object DesktopPanResolver {
         }
         val direct = result?.getOrNull(0) as? String
         if (direct.isNullOrBlank()) {
+            // jar 返回空直链时，真实原因写在它自己的 Toast/日志里（I.i），拿不到返回值。
+            // 常见是「云盘容量不足,转存失败」「未登录」「分享失效」。转存前已尝试清理临时目录，
+            // 所以这里给出可操作的提示，而不是笼统的「未登录」。
             AppLog.e("echo-desktop pan resolve empty site=" + site + " fileId=" + fileId)
-            throw IllegalStateException("网盘没有返回直链（可能未登录、分享失效或需要转存失败）")
+            throw IllegalStateException(
+                "网盘转存失败，未拿到直链：请确认已登录网盘、分享未失效，且云盘空间充足" +
+                    "（已尝试自动清理转存临时目录；若仍失败，请到网盘 App 清理回收站/云盘后重试）",
+            )
         }
         val threads = (result.getOrNull(1) as? Number)?.toInt()
             ?: (result.getOrNull(1) as? String)?.trim()?.toIntOrNull()

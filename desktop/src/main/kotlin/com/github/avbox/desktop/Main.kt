@@ -294,6 +294,22 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(0)
     }
 
+    // 网盘转存临时目录清理自检：AVBox --selftest-pan-clean [quark|uc]
+    if (args.contains("--selftest-pan-clean")) {
+        val sites = args.dropWhile { it != "--selftest-pan-clean" }.drop(1)
+            .filter { !it.startsWith("-") }
+            .ifEmpty { listOf("quark", "uc") }
+        for (site in sites) {
+            val r = com.github.avbox.desktop.data.DesktopPanTempCleaner.clean(site)
+            println(
+                "[selftest-pan-clean] " + site + " dir=" + r.dirFid +
+                    " deleted=" + r.deleted + " msg=" + r.message,
+            )
+        }
+        println("[selftest-pan-clean] exit=0")
+        kotlin.system.exitProcess(0)
+    }
+
     // 直播链路自检：AVBox --selftest-live（配置里的 lives 数组 → 远程 m3u/txt → 频道）
     if (args.contains("--selftest-live")) {
         val code = com.github.avbox.desktop.data.DesktopSelfTest.live(dataDir)
