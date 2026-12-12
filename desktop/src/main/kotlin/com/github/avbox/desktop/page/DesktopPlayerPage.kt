@@ -346,10 +346,12 @@ fun DesktopPlayerPage(
             danmakuItems = emptyList()
             danmakuItems = DesktopDanmaku.resolve(
                 inline = danmakuInline,
-                title = title,
+                // 站点给的剧名常是「剧名·文件名」，检索用 vodInfo 里的干净剧名
+                title = vodInfo?.name ?: title,
                 episode = episodes.getOrNull(currentIndex)?.first.orEmpty(),
                 headers = danmakuHeaders,
                 forceRefresh = true,
+                jarProxy = { params -> client.danmakuProxyBody(params) },
             )
         }
     }
@@ -810,9 +812,10 @@ fun DesktopPlayerPage(
                 val episodeLabel = episodes.getOrNull(currentIndex)?.first.orEmpty()
                 danmakuItems = DesktopDanmaku.resolve(
                     inline = outcome.value.danmaku,
-                    title = title,
+                    title = vodInfo?.name ?: title,
                     episode = episodeLabel,
                     headers = outcome.value.headers,
+                    jarProxy = { params -> client.danmakuProxyBody(params) },
                 )
             }
 

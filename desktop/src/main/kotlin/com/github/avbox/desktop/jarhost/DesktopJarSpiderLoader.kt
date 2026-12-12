@@ -118,10 +118,50 @@ class DesktopJarSpiderLoader(
     fun classLoaderFor(source: SourceBean, fallbackJar: String = ""): ClassLoader {
         val jar = source.jar?.takeIf { it.isNotBlank() } ?: fallbackJar
         if (jar.isBlank()) throw IllegalStateException("该源未配置 jar，配置顶层也没有 spider")
-        return loaderFor(source, jar)
+        return loaderForJar(jar)
     }
 
-    private fun loaderFor(source: SourceBean, spiderJar: String): ClassLoader {
+    /**
+     * 调 jar 里 `com.github.catvod.spider.Proxy.proxy(Map)`。
+     *
+     * 手机端的 `/proxy?do=…` 由这份 jar 分发（`Proxy` 内部按 `do` 转给
+     * `Danmu.AppDanmu` / `Danmaku` / `Danmu` 等），桌面端没有等价的代理服务，
+     * 只能直接调它拿 `[status, mime, body, headers]`。
+     *
+     * 入参里不接受 `siteKey`（那是宿主找站点 jar 用的键，jar 不认且会干扰），
+     * 调用前先摘掉——与手机端 `ProxyEntry.proxyDanmakuByJar` 一致。
+     */
+    fun proxyInvoke(jarRaw: String, params: Map<String, String>): Array<Any?>? {
+        if (jarRaw.isBlank()) return null
+        val loader = runCatching { loaderForJar(jarRaw) }.getOrElse {
+            AppLog.e("JarLoader", "proxyInvoke load failed: " + it.message)
+            return null
+        }
+        val cls = runCatching { loader.loadClass("com.github.catvod.spider.Proxy") }.getOrElse {
+            AppLog.d("JarLoader", "proxyInvoke 无 Proxy 类: " + it.message)
+            return null
+        }
+        val method = cls.methods.firstOrNull {
+            it.name == "proxy" && it.parameterTypes.size == 1 && java.lang.reflect.Modifier.isStatic(it.modifiers)
+        } ?: run {
+            AppLog.e("JarLoader", "proxyInvoke Proxy.proxy 方法缺失")
+            return null
+        }
+        val args = HashMap(params)
+        args.remove("siteKey")
+        return runCatching {
+            @Suppress("UNCHECKED_CAST")
+            method.invoke(null, args) as? Array<Any?>
+        }.getOrElse { t ->
+            val cause = t.cause ?: t
+            AppLog.e("JarLoader", "proxyInvoke 调用失败: " + cause)
+            null
+        }
+    }
+
+    private fun loaderFor(source: SourceBean, spiderJar: String): ClassLoader = loaderForJar(spiderJar)
+
+    private fun loaderForJar(spiderJar: String): ClassLoader {
         val jarKey = md5(spiderJar)
         loaders[jarKey]?.let { return it }
         val lock = loaderLocks.computeIfAbsent(jarKey) { Any() }
@@ -137,7 +177,7 @@ class DesktopJarSpiderLoader(
             val loader = SpiderClassLoader(urls, javaClass.classLoader)
             invokeInit(loader)
             loaders[jarKey] = loader
-            AppLog.i("desktop jar loaded " + source.jar + " classes=" + urls.size)
+            AppLog.i("desktop jar loaded " + spiderJar + " classes=" + urls.size)
             return loader
         }
     }

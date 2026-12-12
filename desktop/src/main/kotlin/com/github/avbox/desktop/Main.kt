@@ -368,6 +368,30 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 弹幕搜索自检（不依赖站点）：AVBox --selftest-danmu-search "<剧名>" [集名]
+    if (args.contains("--selftest-danmu-search")) {
+        val rest = args.dropWhile { it != "--selftest-danmu-search" }.drop(1).filter { !it.startsWith("--") }
+        if (rest.isEmpty()) {
+            println("[selftest-danmu-search] 用法: --selftest-danmu-search \"<剧名>\" [集名]")
+            kotlin.system.exitProcess(2)
+        }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runDanmuSearch(rest[0], rest.getOrNull(1))
+        kotlin.system.exitProcess(code)
+    }
+
+    // 弹幕链路自检：AVBox --selftest-danmaku <源key> <vodId> [lineFlag]
+    if (args.contains("--selftest-danmaku")) {
+        val rest = args.dropWhile { it != "--selftest-danmaku" }.drop(1).filter { !it.startsWith("-") }
+        if (rest.size < 2) {
+            println("[selftest-danmaku] 用法: --selftest-danmaku <源key> <vodId> [lineFlag]")
+            kotlin.system.exitProcess(2)
+        }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runDanmaku(
+            dataDir, rest[0], rest[1], rest.getOrNull(2),
+        )
+        kotlin.system.exitProcess(code)
+    }
+
     // 单集播放解析自检：AVBox --selftest-play <源key> <剧集id> [flag] [--vod <vodId>] [--mpv]
     // 传 --vod 时先 detail 再逐条线路试播（py 源必须这样走：解码状态挂在 detail 上）。
     if (args.contains("--selftest-play")) {

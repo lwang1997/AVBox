@@ -60,6 +60,28 @@ class DesktopSourceClient(
         } == true
 
     /**
+     * 弹幕代理：`/proxy?do=appdanmu|danmaku|danmu`。
+     *
+     * 手机端这类请求统一交给 spider.jar 的 `Proxy.proxy`（内部转 `Danmu.AppDanmu` 等），
+     * 源脚本自己的 localProxy 不实现它。桌面端没有本地代理服务、也拿不到端口，
+     * 所以干脆同进程调 jar 拿响应体。返回文本，失败返回 null。
+     */
+    fun danmakuProxyBody(params: Map<String, String>): String? {
+        val jar = globalJar()
+        if (jar.isBlank()) return null
+        val result = jarLoader.proxyInvoke(jar, params) ?: return null
+        val body = result.getOrNull(2) ?: return null
+        return when (body) {
+            is ByteArray -> body.toString(Charsets.UTF_8)
+            // jar 的 Proxy 返回的是流（手机端由 HostProxy 直接往 socket 里灌）
+            is java.io.InputStream -> runCatching {
+                body.use { it.readBytes().toString(Charsets.UTF_8) }
+            }.getOrNull()
+            else -> body.toString()
+        }
+    }
+
+    /**
      * 走 Python 桥执行一个 spider 操作，返回原始 JSON 字符串。
      * 非 py 源返回 null，由调用方走原有 HTTP/jar 分支。
      */

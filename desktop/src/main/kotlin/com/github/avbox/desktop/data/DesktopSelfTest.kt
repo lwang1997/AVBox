@@ -1,6 +1,7 @@
 package com.github.avbox.desktop.data
 
 import androidx.compose.ui.graphics.asSkiaBitmap
+import com.github.avbox.desktop.danmaku.DesktopDanmaku
 import com.github.avbox.desktop.page.episodeLines
 import com.github.avbox.desktop.player.DesktopMpvPlayer
 import com.github.avbox.osc.bean.SourceBean
@@ -685,8 +686,128 @@ object DesktopSelfTest {
         code
     }
 
-    fun runRaw(dataDir: File, key: String, action: String, tid: String?, flag: String? = null): Int = runBlocking {
+    /**
+     * 弹幕链路自检：`AVBox --selftest-danmaku <源key> <vodId> [lineFlag]`。
+     *
+     * 走与播放页相同的顺序：detail → play → 解析弹幕。判据是有任意一条线路拿到
+     * 弹幕条目（站点内联 `danmaku` 或自动搜索任一成功）。
+     *
+     * 站点内联弹幕地址普遍是 `http://127.0.0.1:<port>/proxy?do=appdanmu…`，
+     * 手机端由 spider.jar 的 Proxy 处理；桌面端靠 [DesktopSourceClient.danmakuProxyBody]
+     * 在进程内直调 jar。这里顺带把「走 HTTP 会怎样」也打出来，方便对照。
+     */
+    fun runDanmaku(dataDir: File, key: String, vodId: String, lineFlag: String? = null): Int = runBlocking {
         val repo = DesktopConfigRepository(dataDir)
+        DesktopPyBridge.apiBase = { repo.apiUrl }
+        val client = DesktopSourceClient(
+            globalJar = { repo.spiderJar },
+            pySource = { DesktopPyBridge.get() },
+            configUrl = { repo.apiUrl },
+        )
+        val sites = repo.load(useCache = true).getOrElse {
+            println("[selftest-danmaku] FAIL 配置加载: " + it.message)
+            return@runBlocking 1
+        }
+        val site = sites.firstOrNull { it.key == key } ?: run {
+            println("[selftest-danmaku] FAIL 没有 key=" + key + " 的源")
+            return@runBlocking 4
+        }
+        val detail = client.detail(site, vodId)
+        if (detail is DesktopSourceClient.Outcome.Err) {
+            println("[selftest-danmaku] FAIL detail: " + detail.message)
+            return@runBlocking 7
+        }
+        val video = (detail as DesktopSourceClient.Outcome.Ok).value
+        val vodName = video?.name.orEmpty()
+        val lines = video?.urlBean?.infoList.orEmpty()
+        println("[selftest-danmaku] detail ok name=" + vodName + " lines=" + lines.size)
+        val ordered = if (lineFlag.isNullOrBlank()) lines else lines.filter { it.flag == lineFlag }.ifEmpty { lines }
+
+        for (line in ordered.take(4)) {
+            val ep = line.beanList?.firstOrNull()?.url
+                ?: line.urls?.split("#")?.firstOrNull()?.substringAfter("$")
+            if (ep.isNullOrBlank()) continue
+            val play = client.play(site, ep, line.flag)
+            if (play is DesktopSourceClient.Outcome.Err) {
+                println("[selftest-danmaku] [" + line.flag + "] play FAIL " + play.message)
+                continue
+            }
+            val result = (play as DesktopSourceClient.Outcome.Ok).value
+            val inline = result.danmaku
+            println("[selftest-danmaku] [" + line.flag + "] inline=" + (inline?.take(120) ?: "-"))
+            if (inline != null && inline.contains("do=")) {
+                val httpBody = runCatching {
+                    java.net.URL(inline).openConnection().let { c ->
+                        c.connectTimeout = 5000
+                        c.getInputStream().use { it.readBytes().toString(Charsets.UTF_8) }
+                    }
+                }.getOrElse { "HTTP异常: " + it.message }
+                println("[selftest-danmaku] [" + line.flag + "] 直接 HTTP 取到的长度=" + httpBody.length)
+            }
+            val items = DesktopDanmaku.resolve(
+                inline = inline,
+                title = vodName,
+                episode = line.beanList?.firstOrNull()?.name.orEmpty(),
+                headers = result.headers,
+                jarProxy = { params -> client.danmakuProxyBody(params) },
+            )
+            println("[selftest-danmaku] [" + line.flag + "] items=" + items.size)
+            if (items.isNotEmpty()) {
+                println("[selftest-danmaku] 首条=" + items.first().timeMs + "ms " + items.first().text.take(40))
+                println("[selftest-danmaku] exit=0")
+                return@runBlocking 0
+            }
+        }
+        // 内联全失败时单独验自动搜索（用干净剧名）
+        val episodes = ordered.firstOrNull()?.beanList.orEmpty()
+        val searched = DesktopDanmaku.resolve(
+            inline = null,
+            title = vodName,
+            episode = episodes.firstOrNull()?.name.orEmpty(),
+        )
+        println("[selftest-danmaku] 自动搜索 items=" + searched.size)
+        // 手动搜索链路：候选列表 → 选中后取弹幕
+        val results = DesktopDanmaku.searchOnline(vodName, "")
+        println("[selftest-danmaku] 手搜候选=" + results.size)
+        var manual = 0
+        if (results.isNotEmpty()) {
+            val picked = results.first()
+            manual = DesktopDanmaku.loadSearchResult(picked).size
+            println("[selftest-danmaku] 手搜选中「" + picked.name + "」items=" + manual)
+        }
+        val ok = searched.isNotEmpty() || manual > 0
+        println("[selftest-danmaku] exit=" + if (ok) 0 else 3)
+        if (ok) 0 else 3
+    }
+
+    /**
+     * 只验弹幕「按剧名搜索」这条链路：`AVBox --selftest-danmu-search "<剧名>" [集名]`。
+     *
+     * 用来验证关键词清洗与接口可用性，不需要配合站点（站点给的剧名常是
+     * `剧名·[组名]08.mp4[2.33GB]` 这种文件名，直接拿去搜是空的）。
+     */
+    fun runDanmuSearch(rawTitle: String, rawEpisode: String? = null): Int = runBlocking {
+        val cleanTitle = DesktopDanmaku.searchTitle(rawTitle)
+        println("[selftest-danmu-search] 原始=" + rawTitle)
+        println("[selftest-danmu-search] 清洗后=" + cleanTitle + " 集名=" + (rawEpisode ?: "-"))
+        val items = DesktopDanmaku.resolve(
+            inline = null,
+            title = rawTitle,
+            episode = rawEpisode.orEmpty(),
+        )
+        println("[selftest-danmu-search] 自动搜索 items=" + items.size)
+        val results = DesktopDanmaku.searchOnline(rawTitle, rawEpisode.orEmpty())
+        println("[selftest-danmu-search] 手搜候选=" + results.size)
+        var manual = 0
+        if (results.isNotEmpty()) {
+            manual = DesktopDanmaku.loadSearchResult(results.first()).size
+            println("[selftest-danmu-search] 手搜选中「" + results.first().name + "」items=" + manual)
+        }
+        println("[selftest-danmu-search] exit=" + if (items.isNotEmpty() || manual > 0) 0 else 3)
+        if (items.isNotEmpty() || manual > 0) 0 else 3
+    }
+
+    fun runRaw(dataDir: File, key: String, action: String, tid: String?, flag: String? = null): Int = runBlocking {        val repo = DesktopConfigRepository(dataDir)
         DesktopPyBridge.apiBase = { repo.apiUrl }
         val client = DesktopSourceClient(globalJar = { repo.spiderJar }, pySource = { DesktopPyBridge.get() }, configUrl = { repo.apiUrl })
         val sites = repo.load(useCache = true).getOrElse {

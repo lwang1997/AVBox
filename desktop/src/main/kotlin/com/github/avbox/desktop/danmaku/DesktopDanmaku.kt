@@ -32,6 +32,10 @@ object DesktopDanmaku {
 
     private const val CACHE_MAX = 12
 
+    /** 弹幕接口请求次数与退避基数（内含限流 429，见 [httpText]）。 */
+    private const val HTTP_ATTEMPTS = 3
+    private const val HTTP_BACKOFF_MS = 600L
+
     /** 最近解析过的弹幕：换集往返、重开同一集不再重复请求接口。 */
     private val cache = object : LinkedHashMap<String, List<DanmuItem>>(16, 0.75f, true) {
         override fun removeEldestEntry(
@@ -45,6 +49,8 @@ object DesktopDanmaku {
      * @param inline 站点 play 返回的 danmaku 字段（URL / XML / JSON），可为空
      * @param title 片名（自动搜索用）
      * @param episode 集名（如「第01集」，自动搜索用）
+     * @param jarProxy 本地 `/proxy?do=appdanmu…` 的处理器（同进程调 spider.jar），
+     *   为空时这类内联弹幕会被当成普通 URL 去请求（端口是 -1，必然失败）。
      */
     suspend fun resolve(
         inline: String?,
@@ -54,14 +60,17 @@ object DesktopDanmaku {
         headers: Map<String, String> = emptyMap(),
         /** 手动「重新加载」时跳缓存，其余情况命中缓存直接返回。 */
         forceRefresh: Boolean = false,
+        jarProxy: ((Map<String, String>) -> String?)? = null,
     ): List<DanmuItem> = withContext(Dispatchers.IO) {
         val config = DanmuSettingsState.config
+        // 站点的内联弹幕地址普遍是 `http://127.0.0.1:9978/proxy?do=appdanmu…`，
+        // 缓存键保持用原始串（同一次播放不变），不用把标题清洗结果塞进去。
         val cacheKey = cacheKey(inline, title, episode)
         if (!forceRefresh) {
             synchronized(cache) { cache[cacheKey] }?.let { return@withContext it }
         }
         val inlineItems = runCatching {
-            val raw = fetchInline(inline, headers) ?: return@runCatching emptyList()
+            val raw = fetchInline(inline, headers, jarProxy) ?: return@runCatching emptyList()
             parse(raw)
         }.getOrElse {
             AppLog.e("desktop-danmaku inline error: " + it.message)
@@ -74,7 +83,7 @@ object DesktopDanmaku {
         if (!config.autoSearch) return@withContext emptyList()
 
         val base = config.api.trim().trimEnd('/').ifBlank { BUILTIN_API }
-        val comment = runCatching { searchComment(base, title, episode) }.getOrElse {
+        val comment = runCatching { searchComment(base, searchTitle(title), episode) }.getOrElse {
             AppLog.e("desktop-danmaku search error: " + it.message)
             null
         } ?: return@withContext emptyList()
@@ -103,10 +112,12 @@ object DesktopDanmaku {
         withContext(Dispatchers.IO) {
             val config = DanmuSettingsState.config
             val base = config.api.trim().trimEnd('/').ifBlank { BUILTIN_API }
-            val name = URLEncoder.encode(keyword, "UTF-8")
-            val number = Regex("\\d+").find(episode)?.value?.toIntOrNull()
+            val query = searchTitle(keyword)
+            val name = URLEncoder.encode(query, "UTF-8")
+            val number = episodeOf(episode)
             val url = base + "/api/v2/search/episodes?anime=" + name + if (number != null) "&episode=" + number else ""
             val body = httpText(url) ?: return@withContext emptyList()
+            AppLog.i("desktop-danmaku search keyword=" + query + " episode=" + number + " len=" + body.length)
             val root = runCatching { JsonParser.parseString(body) }.getOrNull()
                 ?: return@withContext emptyList()
             val episodes = ArrayList<JsonObject>()
@@ -124,6 +135,7 @@ object DesktopDanmaku {
                     false,
                 )
             }
+            AppLog.i("desktop-danmaku search keyword=" + query + " results=" + out.size)
             out.values.toList()
         }
 
@@ -132,24 +144,127 @@ object DesktopDanmaku {
         withContext(Dispatchers.IO) {
             val key = "result|" + result.url
             synchronized(cache) { cache[key] }?.let { return@withContext it }
-            val raw = httpText(result.url) ?: return@withContext emptyList()
+            val raw = httpText(result.url)
+            if (raw == null) {
+                AppLog.e("desktop-danmaku load result failed url=" + result.url)
+                return@withContext emptyList()
+            }
             val items = parse(raw)
             if (items.isNotEmpty()) synchronized(cache) { cache[key] = items }
             items
         }
 
-    private fun fetchInline(inline: String?, headers: Map<String, String>): String? {
+    private fun fetchInline(
+        inline: String?,
+        headers: Map<String, String>,
+        jarProxy: ((Map<String, String>) -> String?)? = null,
+    ): String? {
         val value = inline?.trim().orEmpty()
         if (value.isEmpty()) return null
         if (value.startsWith("<") || value.startsWith("{") || value.startsWith("[")) return value
+        // 本地代理地址：`http://127.0.0.1:9978/proxy?do=appdanmu…`（网盘/部分源端口直接是 -1）。
+        // 这类请求必须同进程交给 spider.jar，走 HTTP 会先卡在端口上（Invalid URL port: "-1"）。
+        localProxyParams(value)?.let { params ->
+            if (isDanmakuAction(params["do"])) {
+                val text = jarProxy?.invoke(params)
+                AppLog.i(
+                    "desktop-danmaku inline proxy do=" + params["do"] +
+                        " len=" + (text?.length ?: -1) +
+                        " body=" + text.orEmpty().take(160).replace('\n', ' '),
+                )
+                return text?.takeIf { it.isNotBlank() }
+            }
+        }
         if (value.startsWith("http", ignoreCase = true)) return httpText(value, headers)
         return null
     }
 
+    /** `do=appdanmu|danmaku|danmu` 由 spider.jar 的 Proxy 分发（手机端 ProxyEntry 同规则）。 */
+    private fun isDanmakuAction(action: String?): Boolean =
+        action.equals("appdanmu", true) || action.equals("danmaku", true) || action.equals("danmu", true)
+
+    /**
+     * 把指向本机的 `/proxy?…` 地址解析成参数表；非本机/非 proxy 路径返回 null。
+     * 不用 `URI`：端口可能是 `-1`，`java.net.URI` 会直接抛异常。
+     */
+    private fun localProxyParams(url: String): Map<String, String>? {
+        val lower = url.lowercase()
+        val local = lower.startsWith("http://127.0.0.1:") || lower.startsWith("http://localhost:")
+        if (!local) return null
+        val pathStart = url.indexOf('/', "http://".length).takeIf { it > 0 } ?: return null
+        val path = url.substring(pathStart).substringBefore('?')
+        if (!path.startsWith("/proxy")) return null
+        val query = url.substringAfter('?', "")
+        if (query.isEmpty()) return null
+        val out = LinkedHashMap<String, String>()
+        query.split('&').forEach { pair ->
+            if (pair.isEmpty()) return@forEach
+            val key = pair.substringBefore('=', "").let { decode(it) }
+            val value = pair.substringAfter('=', "").let { decode(it) }
+            if (key.isNotEmpty()) out[key] = value
+        }
+        return out
+    }
+
+    private fun decode(text: String): String =
+        runCatching { java.net.URLDecoder.decode(text, "UTF-8") }.getOrDefault(text)
+
+    /**
+     * 弹幕接口的检索关键词：站点给的往往不是剧名，而是「剧名·文件名」或纯文件名
+     * （例如 `光阴之外·[G 光！阴]08.mp4[2.33GB]`）。这里剥掉扩展名、体积、方括号标签，
+     * 以及 `·` 后面那段形似文件名的部分，只留剧名。
+     *
+     * 注意 `【】` 不能当标签整段删：中文资源名里 `【光阴之外】` 括号内就是剧名本身。
+     */
+    internal fun searchTitle(raw: String): String {
+        var text = raw.trim()
+        val sep = text.lastIndexOf('·')
+        if (sep > 0 && looksLikeFileName(text.substring(sep + 1))) {
+            text = text.substring(0, sep)
+        }
+        if (looksLikeFileName(text)) {
+            // 文件名形态：去扩展名 → 去 [..] 发布组标签 → 去结尾集号
+            text = text.replace(VIDEO_EXT, "")
+            text = text.replace(ASCII_BRACKETS, " ")
+            text = text.replace(FILE_SIZE, " ")
+            text = text.replace(TRAILING_EPISODE, " ")
+        }
+        text = text.replace(BRACKET_CHARS, " ")
+        text = text.replace(WHITESPACE, " ").trim()
+        return text.ifBlank { raw.trim() }
+    }
+
+    private fun looksLikeFileName(text: String): Boolean =
+        VIDEO_EXT.containsMatchIn(text) || FILE_SIZE.containsMatchIn(text) || TRAILING_EPISODE.containsMatchIn(text)
+
+    private val VIDEO_EXT = Regex(
+        """\.(mp4|mkv|avi|rmvb|wmv|flv|mov|ts|m2ts|webm|m4v|mpg|mpeg)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val FILE_SIZE = Regex("""\d+(\.\d+)?\s*(gb|mb|gib|mib|tb)\b""", RegexOption.IGNORE_CASE)
+    private val ASCII_BRACKETS = Regex("""\[[^\]]{0,32}\]""")
+    private val BRACKET_CHARS = Regex("""[\[\]【】()（）]""")
+    private val WHITESPACE = Regex("""\s+""")
+    private val TRAILING_EPISODE = Regex("""(?:^|\s)\d{1,4}\s*(?:[集话話期])?\s*$""")
+
+    /** 集数：优先认「文件名里的集号」，避免 `[1080p]01.mp4` 把 1080 当集数。 */
+    private fun episodeOf(text: String): Int? {
+        EPISODE_IN_FILE.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { if (it > 0) return it }
+        EPISODE_CN.find(text)?.groupValues?.getOrNull(1)?.toIntOrNull()?.let { if (it > 0) return it }
+        return FIRST_NUMBER.find(text)?.value?.toIntOrNull()?.takeIf { it > 0 }
+    }
+
+    private val EPISODE_IN_FILE = Regex(
+        """(\d{1,4})\s*\.(?:mp4|mkv|avi|rmvb|wmv|flv|mov|ts|m2ts|webm|m4v)\b""",
+        RegexOption.IGNORE_CASE,
+    )
+    private val EPISODE_CN = Regex("""第\s*(\d{1,4})\s*[集话話期]""")
+    private val FIRST_NUMBER = Regex("""\d{1,4}""")
+
     /* ---------------------------------------------------------- 自动搜索 */
 
     private fun searchComment(base: String, title: String, episode: String): String? {
-        val number = Regex("\\d+").find(episode)?.value?.toIntOrNull()
+        val number = episodeOf(episode)
         val name = URLEncoder.encode(title, "UTF-8")
         val episodeQuery = if (number != null) "&episode=" + number else ""
         val listBody = httpText(base + "/api/v2/search/episodes?anime=" + name + episodeQuery)
@@ -164,9 +279,13 @@ object DesktopDanmaku {
             }
         }
         if (id.isNullOrBlank()) {
-            AppLog.i("desktop-danmaku no match, title=$title, episode=$episode")
+            AppLog.i(
+                "desktop-danmaku no match, keyword=" + title + ", episode=" + number +
+                    ", raw=" + episode.take(80),
+            )
             return null
         }
+        AppLog.i("desktop-danmaku match keyword=" + title + " episode=" + number + " id=" + id)
         return httpText(base + "/api/v2/comment/" + id + "?format=json")
     }
 
@@ -327,6 +446,13 @@ object DesktopDanmaku {
 
     /* ---------------------------------------------------------- HTTP */
 
+    /**
+     * 取弹幕文本。
+     *
+     * 内置弹幕 API 会限流（429）并且偶发「404 + count:0」的假空结果——实测同一个
+     * episodeId 第一次 404、几秒后再请求就返回 8000+ 条。所以非 2xx 一律退避重试，
+     * 别把一次限流当成「没有弹幕」。
+     */
     private fun httpText(url: String, headers: Map<String, String> = emptyMap()): String? {
         val client = HttpClients.defaultClient ?: return null
         val builder = Request.Builder().url(url)
@@ -334,12 +460,35 @@ object DesktopDanmaku {
             if (key.isNotBlank() && value.isNotBlank()) builder.header(key, value)
         }
         val request = builder.get().build()
-        return runCatching {
-            client.newCall(request).execute().use { response ->
-                if (!response.isSuccessful) return@use null
-                response.body?.string()
+        var last = "no-attempt"
+        for (attempt in 0 until HTTP_ATTEMPTS) {
+            val response = runCatching {
+                client.newCall(request).execute().use { it.code to it.body?.string() }
+            }.getOrElse { t ->
+                last = "error:" + (t.message ?: t.javaClass.simpleName)
+                null
             }
-        }.getOrNull()
+            if (response == null) {
+                sleepQuiet(HTTP_BACKOFF_MS * (attempt + 1))
+                continue
+            }
+            val (code, body) = response
+            last = "status:" + code
+            if (code in 200..299 && !body.isNullOrBlank()) return body
+            // 只有「重试有意义」的状态才退避重试：限流、服务端错误、接口偶发的假空 404。
+            // 403/401/400 是硬失败（多半是防盗链/参数错），重试只会白等。
+            if (code != 404 && code != 429 && code < 500) {
+                AppLog.i("desktop-danmaku http " + code + " url=" + url.take(140))
+                return null
+            }
+            sleepQuiet(HTTP_BACKOFF_MS * (attempt + 1))
+        }
+        AppLog.i("desktop-danmaku http give up " + last + " url=" + url.take(140))
+        return null
+    }
+
+    private fun sleepQuiet(ms: Long) {
+        runCatching { Thread.sleep(ms) }
     }
 
     private fun JsonElement.asObjectOrNull(): JsonObject? = takeIf { it.isJsonObject }?.asJsonObject
