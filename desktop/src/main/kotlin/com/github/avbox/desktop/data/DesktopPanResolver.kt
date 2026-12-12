@@ -84,6 +84,9 @@ object DesktopPanResolver {
                 " fileId=" + fileId.take(12) + " threads=" + threads +
                 " url=" + direct.take(120),
         )
+        // 拿到直链后延迟删掉本次转存的副本：直链已握稳，删除不影响播放，
+        // 这样播完云盘临时目录就是干净的，不用等「下次播放前」才清。
+        DesktopPanTempCleaner.cleanAfter(site)
         return Resolved(direct, threads)
     }
 

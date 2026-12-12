@@ -294,6 +294,18 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(0)
     }
 
+    // 转存后延迟清理自检：AVBox --selftest-pan-clean-after [quark|uc]
+    // 模拟 GUI 常驻进程：调度 cleanAfter 后保持进程存活，验证延迟任务确实执行（删掉本次副本）
+    if (args.contains("--selftest-pan-clean-after")) {
+        val site = args.dropWhile { it != "--selftest-pan-clean-after" }.drop(1)
+            .firstOrNull { !it.startsWith("-") } ?: "quark"
+        println("[selftest-pan-clean-after] schedule site=" + site)
+        com.github.avbox.desktop.data.DesktopPanTempCleaner.cleanAfter(site, 1500)
+        Thread.sleep(4000)
+        println("[selftest-pan-clean-after] exit=0")
+        kotlin.system.exitProcess(0)
+    }
+
     // 网盘转存临时目录清理自检：AVBox --selftest-pan-clean [quark|uc]
     if (args.contains("--selftest-pan-clean")) {
         val sites = args.dropWhile { it != "--selftest-pan-clean" }.drop(1)

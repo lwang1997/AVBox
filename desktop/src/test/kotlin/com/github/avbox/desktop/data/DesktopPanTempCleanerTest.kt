@@ -17,6 +17,13 @@ class DesktopPanTempCleanerTest {
     }
 
     @Test
+    fun `cleanAfter is a no-op for unsupported site`() {
+        // 不支持的站点不应往清理线程池丢任务（也不该抛异常）
+        DesktopPanTempCleaner.cleanAfter("baidu")
+        DesktopPanTempCleaner.cleanAfter("")
+    }
+
+    @Test
     fun `cookie file path follows jar convention`() {
         val q = DesktopPanTempCleaner.cookieFile("quark")
         val u = DesktopPanTempCleaner.cookieFile("uc")

@@ -8,6 +8,8 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import java.io.File
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
 import java.util.concurrent.TimeUnit
 
 /**
@@ -33,6 +35,17 @@ object DesktopPanTempCleaner {
     }
 
     private val JSON = "application/json; charset=utf-8".toMediaType()
+
+    /**
+     * 转存后延迟清理用的单例线程池。用单线程避免并发播放时多个清理互相打架；
+     * daemon 线程不阻止 JVM 退出（短命自检进程退出时清理来不及跑也没关系，
+     * 下次播放前的同步清理会兜底）。
+     */
+    private val cleanupPool: ScheduledExecutorService by lazy {
+        Executors.newSingleThreadScheduledExecutor { r ->
+            Thread(r, "avbox-pan-temp-cleaner").apply { isDaemon = true }
+        }
+    }
 
     /** 清理结果，便于自检与日志。 */
     data class Result(val site: String, val dirFid: String, val deleted: Int, val message: String)
@@ -157,6 +170,24 @@ object DesktopPanTempCleaner {
             obj.get("fid")?.asString?.let { if (it.isNotBlank()) out.add(it) }
         }
         return out
+    }
+
+    /**
+     * 拿到直链后调用：延迟一小段时间再清空临时目录，删掉本次刚转存的副本。
+     *
+     * 为什么不立刻删：jar 内部是「转存 → 拿 download_url → sleep 3s → 删」，留几秒
+     * 是为了让播放器把直链握稳。实测即使立刻删，已生成的 CDN 直链仍可 206 下载，
+     * 但保守起见这里也延迟几秒。延迟任务在单线程池里串行，不会和下一次播放抢占。
+     *
+     * 注意：延迟清理会在几秒后删掉临时目录里的【全部】文件。极短时间内若又转存了
+     * 另一部剧，其副本也可能被这次延迟清掉——但直链已经拿到、删除不影响播放，
+     * 所以安全；下次播放前的同步清理仍会兜底。
+     */
+    fun cleanAfter(site: String, delayMs: Long = 4_000L) {
+        if (specFor(site) == null) return
+        cleanupPool.schedule({
+            runCatching { clean(site) }
+        }, delayMs, TimeUnit.MILLISECONDS)
     }
 
     /**
