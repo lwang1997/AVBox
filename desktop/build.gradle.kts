@@ -42,6 +42,9 @@ dependencies {
     implementation(libs.dex2jar.translator)
     // 动态 jar 的公共序列化依赖（:source 里是 implementation，桌面端要显式声明）
     implementation(libs.json)
+    // 动态 jar 的二维码：网盘登录（夸克/UC/百度…）在 jar 里直接调 com.google.zxing 生成二维码，
+    // 宿主不提供就是 NoClassDefFoundError → 点「设置 Cookie / 个人中心」毫无反应。
+    implementation(libs.zxing.core)
     // 在线字幕搜索：assrt 页面解析（与手机端 SubtitleViewModel 同一套选择器）
     implementation(libs.jsoup)
     // 代理订阅：解析 Clash / Mihomo YAML 的 proxies 列表

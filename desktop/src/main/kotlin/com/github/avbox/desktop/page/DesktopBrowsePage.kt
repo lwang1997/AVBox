@@ -110,7 +110,8 @@ fun DesktopBrowsePage(
     var searchOpen by remember { mutableStateOf(false) }
     var searchPartitionTarget by remember { mutableStateOf<SearchPartitionTarget?>(null) }
     var configOpen by remember { mutableStateOf(false) }
-    var panLoginOpen by remember { mutableStateOf(false) }
+    // 「配置 • 中心」源：桌面端不渲染它的分类/详情（全是 Android 弹窗），直接进原生配置页
+    var jarConfigSource by remember { mutableStateOf<SourceBean?>(null) }
     var partitionTarget by remember { mutableStateOf<MovieSort.SortData?>(null) }
 
     val secondaryOpen = detailTarget != null || partitionTarget != null || searchOpen
@@ -154,9 +155,9 @@ fun DesktopBrowsePage(
             ?: controller.source
             ?: return
         // 「配置 • 中心」（csp_Config）的分类都是 Android 弹窗式配置项，桌面没有那套控件，
-        // 点进去只会 NoClassDefFoundError；直接转到桌面自己的网盘登录页。
-        if (isPanConfigSource(source)) {
-            panLoginOpen = true
+        // 点进去只会 NoClassDefFoundError；直接进桌面原生的配置中心页。
+        if (isConfigCenterSource(source)) {
+            jarConfigSource = source
             return
         }
         if (!id.isNullOrEmpty()) {
@@ -164,8 +165,18 @@ fun DesktopBrowsePage(
         }
     }
 
-    if (panLoginOpen) {
-        DesktopPanLoginPage(onBack = { panLoginOpen = false })
+    jarConfigSource?.let { configSite ->
+        DesktopJarConfigPage(
+            repo = repo,
+            client = client,
+            sources = controller.sources,
+            contentPadding = contentPadding,
+            onBack = { jarConfigSource = null },
+            onSwitchSource = { picked ->
+                jarConfigSource = null
+                controller.selectSource(picked)
+            },
+        )
         return
     }
 
@@ -262,7 +273,14 @@ fun DesktopBrowsePage(
             onApplyFilter = controller::applyFilter,
             onLoadMorePartition = controller::loadMore,
             onRetryPartition = controller::retryPartition,
-            onSwitchSource = controller::selectSource,
+            // 源抽屉里点「配置 • 中心」：不切换首页源，直接打开原生配置页
+            onSwitchSource = { site ->
+                if (isConfigCenterSource(site)) {
+                    jarConfigSource = site
+                } else {
+                    controller.selectSource(site)
+                }
+            },
             onSwitchSubscribe = { controller.switchSubscribe(it) },
             onOpenSources = { controller.probeSourceHealth() },
             onApplySearchSources = controller::applySearchSources,
@@ -302,7 +320,7 @@ fun DesktopBrowsePage(
 private const val HOME_CONTINUE_SHOW_COUNT = 5
 
 /** 配置中心源（jar 里 `csp_Config`）：分类项全是 Android 弹窗式配置，桌面换自己的实现。 */
-private fun isPanConfigSource(site: SourceBean): Boolean =
+private fun isConfigCenterSource(site: SourceBean): Boolean =
     site.api.orEmpty().substringBefore(';').substringBefore('?').trim()
         .equals("csp_Config", ignoreCase = true)
 

@@ -179,6 +179,27 @@ class DesktopSourceClient(
         else -> "未知源类型 type=" + source.type
     }
 
+    /**
+     * 直接取某个 jar 源的 spider 实例。
+     *
+     * 专供桌面「源配置中心」：jar 里 `Config` 的 `homeContent` / `categoryContent` 是纯数据接口，
+     * 桌面端可以照原样调用（`detailContent` 才是 Android 弹窗，绝不能调）。
+     */
+    fun jarSpider(source: SourceBean): com.github.catvod.crawler.Spider? = try {
+        jarLoader.getSpider(source, globalJar())
+    } catch (t: Throwable) {
+        AppLog.e("echo-desktop jar spider failed: " + source.key + " " + t.message)
+        null
+    }
+
+    /** 取某个源所用 jar 的类加载器：反射调 jar 内部工具（配置文件位置、清弹幕缓存等）。 */
+    fun jarClassLoader(source: SourceBean): ClassLoader? = try {
+        jarLoader.classLoaderFor(source, globalJar())
+    } catch (t: Throwable) {
+        AppLog.e("echo-desktop jar classloader failed: " + source.key + " " + t.message)
+        null
+    }
+
     /** 分类树 + 首页推荐位。 */
     suspend fun sorts(source: SourceBean): Outcome<AbsSortXml> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
@@ -694,15 +715,21 @@ class DesktopSourceClient(
                 return Outcome.Err("网盘直链解析失败：" + (t.message ?: t.javaClass.simpleName))
             }
             val upstreamHeaders = mergedHeaders(source, headers)
+            // 「Go/Java 多线程代理」在 Windows 上跑不起来（jar 的 pvideo 只有 Android ABI），
+            // 但开关的语义要生效：Java 稳定档压到 2 路，Go 高性能档用满 jar 建议并发。
+            val threads = DesktopProxyEngine.limitThreads(resolved.threads)
             // 直链不能直接给播放器：夸克 CDN 对开放式 Range 限速 ~100KB/s，必须走本地分段代理
             val local = DesktopPanStream.wrap(
                 direct = resolved.url,
                 headers = upstreamHeaders,
-                threads = resolved.threads,
+                threads = threads,
                 label = source.key.orEmpty(),
             )
             if (local != null) {
-                AppLog.i("echo-desktop pan play via local stream " + source.key + " threads=" + resolved.threads)
+                AppLog.i(
+                    "echo-desktop pan play via local stream " + source.key +
+                        " threads=" + threads + " engine=" + DesktopProxyEngine.proxyMode()
+                )
                 return Outcome.Ok(
                     PlayResult(
                         url = local,

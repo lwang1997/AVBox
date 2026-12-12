@@ -3,10 +3,11 @@ package android.widget;
 import android.content.Context;
 
 /**
- * Toast 桩：桌面端没有浮层，只把文案写进日志。
+ * Toast 桩：桌面端没有系统级浮层，只把文案写进日志。
  *
- * 与 AlertDialog 的区别：Toast 是「发完就走」的通知，不会让 spider 卡在等用户选择，
- * 所以可以安全降级；需要用户点选的 Dialog 一律不桩（见 DesktopJarSpiderLoader 的说明）。
+ * 与 AlertDialog 的区别：需要用户点选的对话框已经由 `android/app/AlertDialog`
+ * + 桌面端 Compose 宿主（AndroidDialogHost）真渲染出来了；Toast 只是「发完就走」的提示，
+ * 写日志即可，不会让 jar 卡住等输入。
  */
 public class Toast {
 

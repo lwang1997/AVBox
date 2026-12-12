@@ -974,6 +974,8 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
             contentTopInset = if (detailOpen || (inlineSession != null && inlineFullscreen)) 0.dp else 36.dp,
         ) {
         Box(Modifier.fillMaxSize()) {
+        // 动态 jar 的 Android 对话框宿主：注册一次即可，之后 jar 弹的窗都画在这里
+        remember { AndroidUiHost.install() }
         // 启动检查到的新版本：弹窗与设置页共用一套（下载/进度/拉起安装器都在里面）
         startupUpdate?.let { info ->
             DesktopUpdateDialog(
@@ -1092,6 +1094,8 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                 }
             }
         }
+        // jar（配置中心等）弹出的 Android 对话框画在最上层，点击回调 jar 自己的 listener
+        AndroidDialogHost()
         }
         }
     }

@@ -52,6 +52,9 @@ class DesktopConfigRepository(val dataDir: File) {
      */
     private var inlineLiveSources: List<DesktopLiveParser.LiveSource> = emptyList()
 
+    /** 配置中心源（`csp_Config`）：不参与源列表/搜索，桌面端由原生页面接管。 */
+    private var configCenterSource: SourceBean? = null
+
     private val liveCacheFile: File = File(dataDir, "live_cache.txt")
     private val liveCacheStampFile: File = File(dataDir, "live_cache.url")
 
@@ -147,13 +150,16 @@ class DesktopConfigRepository(val dataDir: File) {
      */
     fun homeSource(): SourceBean? {
         if (sites.isEmpty()) return null
+        // 「配置 • 中心」不是点播源：抽屉里保留，但绝不能成为首页默认源
+        val channels = sites.filterNot { isConfigCenterSource(it) }
+        if (channels.isEmpty()) return null
         val remembered = rememberedSourceKey()
         if (remembered.isNotEmpty()) {
-            sites.firstOrNull { it.key == remembered && !it.isHidden() }?.let { return it }
+            channels.firstOrNull { it.key == remembered && !it.isHidden() }?.let { return it }
         }
-        return sites.firstOrNull { it.isIndexSource && !it.isHidden() }
-            ?: sites.firstOrNull { !it.isHidden() }
-            ?: sites.first()
+        return channels.firstOrNull { it.isIndexSource && !it.isHidden() }
+            ?: channels.firstOrNull { !it.isHidden() }
+            ?: channels.first()
     }
 
     /** 上次选中站点的 key，未选过或读不到时为空串。 */
@@ -178,6 +184,7 @@ class DesktopConfigRepository(val dataDir: File) {
         // 换订阅配置后旧的站点 key 没有意义（往往会在新配置里撞到同名源），回到新配置的首页源。
         rememberSource(null)
         sites = emptyList()
+        configCenterSource = null
         liveGroups = emptyList()
         defaultEpg = ""
         inlineLiveGroups = emptyList()
@@ -290,22 +297,23 @@ class DesktopConfigRepository(val dataDir: File) {
         liveGroups = inlineLiveGroups
         defaultEpg = inlineLiveEpg
         val all = ConfigParser.parseSites(root)
-        // 桌面端跑不起来的源（配置中心）先摘掉：它的分类/详情在手机端全是 AlertDialog 弹窗，
-        // 桌面点进去必抛 NoClassDefFoundError，页面停在空白加载态 → 用户看到的是「白屏 + 卡死」。
-        val parsed = all.filterNot { isAndroidUiOnlySource(it) }
-        if (parsed.size != all.size) {
-            AppLog.i("echo-desktop skip android-ui-only sources: " + (all.size - parsed.size))
-        }
-        sites = parsed
-        return parsed
+        // 「配置 • 中心」（csp_Config）保留在源列表里（用户要从源抽屉点进去），
+        // 只是它的 jar 详情链路是 Android 弹窗，桌面端由原生配置页接管（见 [configCenterSite]）。
+        configCenterSource = all.firstOrNull { isConfigCenterSource(it) }
+        sites = all
+        return all
     }
 
     /**
-     * 「配置 • 中心」（jar 里的 `csp_Config`）：分类项全是网盘扫码/重置配置这类 Android 弹窗，
-     * 桌面端没有那套控件，进不去也用不了。网盘登录改由「设置 → 网盘登录」直接提供，
-     * 所以这个源不再出现在源抽屉里。
+     * 「配置 • 中心」（jar 里的 `csp_Config`）对应的源。
+     *
+     * 桌面端不调它的 `detailContent`（Android 弹窗），而是用 [DesktopJarConfigCenter] 直接读
+     * `homeContent` / `categoryContent` 的分类与设置项，再把点击行为原生化。
      */
-    private fun isAndroidUiOnlySource(site: SourceBean): Boolean =
+    fun configCenterSite(): SourceBean? = configCenterSource
+
+    /** 是否是订阅里的「配置 • 中心」源。 */
+    fun isConfigCenterSource(site: SourceBean): Boolean =
         site.api.orEmpty().substringBefore(';').substringBefore('?').trim()
             .equals("csp_Config", ignoreCase = true)
 

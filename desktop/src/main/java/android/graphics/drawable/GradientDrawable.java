@@ -16,6 +16,11 @@ public class GradientDrawable extends Drawable {
     public static final int RADIAL_GRADIENT = 1;
     public static final int SWEEP_GRADIENT = 2;
 
+    private int shape = RECTANGLE;
+    private int color;
+    private boolean hasColor;
+    private float cornerRadius;
+
     public GradientDrawable() {
     }
 
@@ -23,15 +28,35 @@ public class GradientDrawable extends Drawable {
     }
 
     public void setShape(int shape) {
+        this.shape = shape;
+    }
+
+    public int getShape() {
+        return shape;
     }
 
     public void setColor(int argb) {
+        this.color = argb;
+        this.hasColor = true;
+    }
+
+    public int getColor() {
+        return color;
+    }
+
+    public boolean hasColor() {
+        return hasColor;
+    }
+
+    public float getCornerRadius() {
+        return cornerRadius;
     }
 
     public void setColors(int[] colors) {
     }
 
     public void setCornerRadius(float radius) {
+        this.cornerRadius = radius;
     }
 
     public void setCornerRadii(float[] radii) {
