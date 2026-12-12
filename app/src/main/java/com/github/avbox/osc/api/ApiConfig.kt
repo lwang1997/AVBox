@@ -4,6 +4,7 @@ import android.net.Uri
 import android.text.TextUtils
 import android.util.Base64
 
+import com.github.catvod.Proxy
 import com.github.catvod.crawler.Spider
 import com.github.avbox.osc.R
 import com.github.avbox.osc.base.App
@@ -668,7 +669,8 @@ class ApiConfig private constructor() {
                         if (fixUrl.startsWith("http")) {
                             fixUrl = Base64.encodeToString(fixUrl.toByteArray(Charsets.UTF_8), Base64.DEFAULT or Base64.URL_SAFE or Base64.NO_WRAP)
                         }
-                        fixUrl = "http://127.0.0.1:9978/proxy?do=live&type=txt&ext=" + fixUrl
+                        // 本地服务端口可能因 9978 被占而漂移，写死会把请求打到别的应用上。
+                        fixUrl = Proxy.getUrl(true) + "?do=live&type=txt&ext=" + fixUrl
                     }
                     if (type == "3") {
                         val jarUrl = if (livesOBJ.has("jar")) livesOBJ.get("jar").asString.trim { it <= ' ' } else ""

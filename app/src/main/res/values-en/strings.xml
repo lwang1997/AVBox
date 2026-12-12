@@ -1163,4 +1163,5 @@
     <string name="proxy_loading">Loading…</string>
     <string name="proxy_close">Close</string>
     <string name="proxy_manual_name">Manual node</string>
+    <string name="control_port_fallback">Another app is using the local service port, so it switched to %1$d. If live TV or danmaku misbehaves, restart the app.</string>
 </resources>

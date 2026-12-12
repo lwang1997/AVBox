@@ -30,6 +30,7 @@ import java.net.Inet4Address
 import java.net.Inet6Address
 import java.net.InetAddress
 import java.net.NetworkInterface
+import java.net.ServerSocket
 import java.net.SocketException
 import java.text.SimpleDateFormat
 import java.util.Calendar
@@ -66,6 +67,18 @@ class RemoteServer(port: Int, context: Context) : NanoHTTPD(port) {
     override fun start(timeout: Int, daemon: Boolean) {
         isStarted = true
         super.start(timeout, daemon)
+    }
+
+    /**
+     * 监听套接字必须带超时：Linux/Android 上 close() 唤不醒阻塞在 accept() 里的线程，
+     * 而 NanoHTTPD.stop() 会 join 该线程 —— 不设超时，退出应用时主线程调
+     * [com.github.avbox.osc.server.ControlManager.stopServer] 会永久卡住。
+     * 带超时后 accept 每 [ACCEPT_POLL_MS] 醒来检查 isClosed()，stop 最多等这么久。
+     */
+    override fun getServerSocketFactory(): NanoHTTPD.ServerSocketFactory {
+        return NanoHTTPD.ServerSocketFactory {
+            ServerSocket().apply { soTimeout = ACCEPT_POLL_MS }
+        }
     }
 
     override fun stop() {
@@ -406,10 +419,16 @@ class RemoteServer(port: Int, context: Context) : NanoHTTPD(port) {
     }
 
     companion object {
+        /** 本地服务默认端口；被占用时 [ControlManager] 从它开始逐个往上换。 */
+        const val DEFAULT_PORT = 9978
+
         @JvmField
-        var serverPort = 9978
+        var serverPort = DEFAULT_PORT
 
         private const val M3U8_SLOT_LIMIT = 4
+
+        /** 监听 accept 的轮询间隔：决定 stop() 最长要等多久才能返回。 */
+        private const val ACCEPT_POLL_MS = 200
 
         private val m3u8Seq = AtomicLong(0)
 

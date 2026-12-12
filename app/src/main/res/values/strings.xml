@@ -1163,4 +1163,5 @@
     <string name="proxy_loading">加载中…</string>
     <string name="proxy_close">关闭</string>
     <string name="proxy_manual_name">手动节点</string>
+    <string name="control_port_fallback">本地服务端口被其他应用占用，已自动改用 %1$d；若直播或弹幕异常，重启应用即可恢复</string>
 </resources>
