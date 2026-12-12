@@ -190,12 +190,48 @@ fun copyMpvDllIfPresent() {
     }
 }
 
-// createDistributable 是本地迭代最常用的打包任务，同样需要带上 mpv 与 JVM 参数，
-// 否则产物「能编译、双击打不开/无播放内核」。
+// 内置 CPython bundle：桌面端 98 个 .py 源靠 Python 子进程桥解析，打包版必须自带
+// 精简 CPython + requests/lxml/Crypto 依赖 + runner 脚本，否则 py 源全部
+// "python bridge not ready"（开发期靠 AVBOX_PYTHON 环境变量，打包后双击 exe 没有）。
+// 用「要内置的源 python」运行裁剪脚本（须已装 requests/lxml/pycryptodome）：
+//   AVBOX_PYTHON 可覆盖，默认从 PATH 找 python；缺失时仅告警，构建不失败。
+fun copyPyBundleIfPresent() {
+    val appImageDir = layout.buildDirectory.dir("compose/binaries/main/app/AVBox").get().asFile
+    val script = file("tools/build_pybundle.py")
+    val python = System.getenv("AVBOX_PYTHON")
+        ?: listOf("C:/Python310/python.exe", "python").firstOrNull { candidate ->
+            candidate == "python" || file(candidate).isFile
+        }
+    if (python == null || (!file(python).isFile && python != "python")) {
+        println("[AVBox] 警告: 未找到源 Python，产物将不含 Python 桥，py 源不可用")
+        println("[AVBox]       设置 AVBOX_PYTHON=C:/Python310/python.exe 后重新打包")
+        return
+    }
+    try {
+        val proc = ProcessBuilder(
+            python, script.absolutePath,
+            "--python", python,
+            "--app-image", appImageDir.absolutePath,
+            "--repo-root", rootProject.projectDir.absolutePath,
+        ).redirectErrorStream(true).start()
+        val output = proc.inputStream.bufferedReader().readText()
+        val code = proc.waitFor()
+        print(output)
+        if (code != 0) println("[AVBox] 警告: CPython bundle 裁剪失败（exit=$code），py 源可能不可用")
+    } catch (t: Throwable) {
+        println("[AVBox] 警告: CPython bundle 裁剪异常: ${t.message}")
+    }
+}
+
+// createDistributable 是本地迭代最常用的打包任务，同样需要带上 mpv、Python 桥与 JVM 参数，
+// 否则产物「能编译、双击打不开/无播放内核/无 py 源」。
 tasks.matching {
     it.name in setOf("createDistributable", "packageAppImage", "packageReleaseAppImage")
 }.configureEach {
-    doLast { copyMpvDllIfPresent() }
+    doLast {
+        copyMpvDllIfPresent()
+        copyPyBundleIfPresent()
+    }
 }
 
 // ---------- Windows EXE 安装包（Inno Setup） ----------
@@ -240,6 +276,13 @@ tasks.register<Exec>("packageExe") {
             )
         }
         require(srcDir.resolve("AVBox.exe").isFile) { "app-image 不完整：$srcDir 缺少 AVBox.exe" }
+        // Compose 同步 app-image 时会清掉非清单文件（如根级的 pyramid/），且 createDistributable
+        // 若 UP-TO-DATE 不会重跑 doLast。打包前再补一次 mpv 与 Python 桥，确保安装包完整。
+        copyMpvDllIfPresent()
+        copyPyBundleIfPresent()
+        require(srcDir.resolve("desktop/runtime/cpython/python.exe").isFile) {
+            "app-image 缺少内置 Python（py 源不可用）；请检查 AVBOX_PYTHON 与裁剪脚本"
+        }
         outDir.mkdirs()
     }
     commandLine(

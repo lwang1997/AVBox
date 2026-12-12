@@ -83,6 +83,8 @@ fun DetailContentScreen(
     onSearch: (String) -> Unit,
     onMusic: () -> Unit,
     onCast: () -> Unit,
+    /** 是否显示「投屏」按钮；桌面端无 DLNA 能力时传 false 隐藏。 */
+    showCast: Boolean = true,
     /**
      * 列表底部留白。桌面端内容延伸到悬浮导航胶囊后面（glass 重叠模式），
      * 需要比手机端更大的底部留白，否则播放按钮/剧集会被导航带压住。
@@ -136,6 +138,7 @@ fun DetailContentScreen(
                 onPlay = { host.onPlayCapsuleRequested() },
                 onMusic = onMusic,
                 onCast = onCast,
+                showCast = showCast,
                 onCollect = { host.toggleCollect() },
                 onDownload = { host.beginEpisodeDownloadSelect() },
                 onFollow = {

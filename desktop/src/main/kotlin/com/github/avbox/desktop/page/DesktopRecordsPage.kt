@@ -107,6 +107,10 @@ fun DesktopRecordsPage(
     repo: DesktopConfigRepository,
     client: DesktopSourceClient,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** 从设置页「下载管理」入口跳入时置 true：首次组合直接落在下载分段。 */
+    startAtDownload: Boolean = false,
+    /** 已切到下载分段后回调，供主壳清掉一次性标志。 */
+    onDownloadTabShown: () -> Unit = {},
     /** 二级页面（详情）开关：进入后隐藏左侧 tab 栏。 */
     onSecondaryOpenChange: (Boolean) -> Unit = {},
     /** 详情页开关：与原版一致，详情内容从窗口顶部开始。 */
@@ -114,7 +118,9 @@ fun DesktopRecordsPage(
 ) {
     val scope = rememberCoroutineScope()
     var detailTarget by remember { mutableStateOf<DetailTarget?>(null) }
-    var mode by remember { mutableStateOf(RecordsMode.History) }
+    var mode by remember {
+        mutableStateOf(if (startAtDownload) RecordsMode.Download else RecordsMode.History)
+    }
     var dialog by remember { mutableStateOf<RecordsDialog?>(null) }
 
     var historyItems by remember { mutableStateOf<List<VodInfo>?>(null) }
@@ -149,6 +155,14 @@ fun DesktopRecordsPage(
         onDispose {
             onSecondaryOpenChange(false)
             onDetailOpenChange(false)
+        }
+    }
+    // 从设置页跳入：即使记录页已被 Pager 复用（mode 停在别处）也要落到下载分段；
+    // 清标志的回调让主壳把一次性开关复位，避免下次进记录页又强制落在下载。
+    LaunchedEffect(startAtDownload) {
+        if (startAtDownload) {
+            mode = RecordsMode.Download
+            onDownloadTabShown()
         }
     }
     LaunchedEffect(mode) {

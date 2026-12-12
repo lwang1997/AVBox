@@ -163,6 +163,8 @@ private fun DetailContent(
                     },
                     onMusic = { host.playMusic() },
                     onCast = {},
+                    // 桌面端无 DLNA 投屏能力，隐藏空实现的投屏按钮
+                    showCast = false,
                     // 侧边导航占宽时内容整体右移，导航胶囊才不会盖住标题/播放按钮
                     bottomContentPadding = 32.dp,
                 )

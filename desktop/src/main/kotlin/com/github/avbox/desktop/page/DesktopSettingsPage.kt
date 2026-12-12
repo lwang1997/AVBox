@@ -88,6 +88,8 @@ fun DesktopSettingsPage(
     client: DesktopSourceClient,
     versionName: String,
     contentPadding: PaddingValues = PaddingValues(0.dp),
+    /** 打开下载管理（跳到记录页的下载分段）。 */
+    onOpenDownloads: () -> Unit = {},
     /** 二级设置页开关：进入后隐藏左侧 tab 栏。 */
     onSecondaryOpenChange: (Boolean) -> Unit = {},
 ) {
@@ -111,6 +113,7 @@ fun DesktopSettingsPage(
             startPad = startPad,
             bottomPad = bottomPad,
             onOpen = { route = it },
+            onOpenDownloads = onOpenDownloads,
         )
 
         SettingsRoute.Theme -> SettingsPageFrame(startPad, bottomPad) {
@@ -172,7 +175,7 @@ fun DesktopSettingsPage(
             DesktopProxyPage(onBack = back)
         }
 
-        // 网盘登录：桌面端的独立实现（内嵌浏览器登录 → Cookie 落进 jar 读的凭证文件）。
+        // 网盘登录：桌面端的独立实现（系统浏览器 + CDP 自动读 Cookie → 落进 jar 读的凭证文件）。
         // 取代 jar 的「配置中心」源（那边全是 Android 弹窗，桌面跑不了）。
         SettingsRoute.PanLogin -> SettingsPageFrame(startPad, bottomPad) {
             DesktopPanLoginPage(onBack = back)
@@ -235,6 +238,7 @@ private fun SettingsHome(
     startPad: androidx.compose.ui.unit.Dp,
     bottomPad: androidx.compose.ui.unit.Dp,
     onOpen: (SettingsRoute) -> Unit,
+    onOpenDownloads: () -> Unit,
 ) {
     val uiConfig = UiSettingsState.config
     val historyIndex = SearchSettingsState.config.historyNumIndex
@@ -395,9 +399,17 @@ private fun SettingsHome(
                 SettingsCard(SettingsCardPosition.FIRST) {
                     SettingsRow(
                         title = "网盘登录",
-                        subtitle = "夸克 / UC / 百度：内嵌浏览器登录，Cookie 直接写入 jar 读取的凭证文件",
+                        subtitle = "夸克 / UC / 百度：浏览器登录自动读取 Cookie，无需手动复制",
                         iconRes = Res.drawable.ic_subscribe_source,
                         onClick = { onOpen(SettingsRoute.PanLogin) },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.MIDDLE) {
+                    SettingsRow(
+                        title = "下载管理",
+                        subtitle = "查看 / 暂停 / 继续下载任务，打开下载目录",
+                        iconRes = Res.drawable.ic_download,
+                        onClick = onOpenDownloads,
                     )
                 }
                 SettingsCard(SettingsCardPosition.LAST) {

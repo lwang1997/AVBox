@@ -906,6 +906,8 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
         var detailOpen by remember { mutableStateOf(false) }
         // 直播：与手机端一致，作为导航中间的独立入口（不是普通 tab），进入后收起导航
         var liveOpen by remember { mutableStateOf(false) }
+        // 设置页「下载管理」入口：跳到记录 tab 并直接落在下载分段（复用已有下载内容）
+        var recordsStartAtDownload by remember { mutableStateOf(false) }
         // 内嵌播放：设置里选择「直接在当前界面播放」时，播放器覆盖主窗口内容
         val playerSession by DesktopPlayerLauncher.session.collectAsState()
         val inlineSession = playerSession?.takeIf { it.inline }
@@ -933,7 +935,7 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                 MainShellTab(Res.string.tab_following, Res.drawable.ic_tab_following),
                 MainShellTab(Res.string.tab_mine, Res.drawable.ic_tab_mine),
             ),
-            page = { index, contentPadding, _ ->
+            page = { index, contentPadding, selectTab ->
                 when (index) {
                     0 -> DesktopBrowsePage(
                         repo = repo,
@@ -946,6 +948,8 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         repo = repo,
                         client = client,
                         contentPadding = contentPadding,
+                        startAtDownload = recordsStartAtDownload,
+                        onDownloadTabShown = { recordsStartAtDownload = false },
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                     )
@@ -961,6 +965,10 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         client = client,
                         versionName = DesktopVersion.current,
                         contentPadding = contentPadding,
+                        onOpenDownloads = {
+                            recordsStartAtDownload = true
+                            selectTab(1)
+                        },
                         onSecondaryOpenChange = { secondaryOpen = it },
                     )
                 }

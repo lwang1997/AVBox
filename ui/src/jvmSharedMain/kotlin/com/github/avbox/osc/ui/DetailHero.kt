@@ -224,6 +224,7 @@ public fun DetailHero(
     onPlay: () -> Unit,
     onMusic: () -> Unit,
     onCast: () -> Unit,
+    showCast: Boolean = true,
     onCollect: () -> Unit,
     onDownload: () -> Unit,
     onFollow: () -> Unit,
@@ -309,6 +310,7 @@ public fun DetailHero(
                     followed = followed,
                     onMusic = onMusic,
                     onCast = onCast,
+                    showCast = showCast,
                     onFollow = onFollow,
                     captionColor = captionColor,
                     flat = true,
@@ -402,6 +404,7 @@ public fun DetailHero(
             followed = followed,
             onMusic = onMusic,
             onCast = onCast,
+            showCast = showCast,
             onFollow = onFollow,
             captionColor = captionColor,
             modifier = Modifier.padding(
@@ -511,6 +514,7 @@ private fun DetailHeroInfoBlock(
     followed: Boolean,
     onMusic: () -> Unit,
     onCast: () -> Unit,
+    showCast: Boolean = true,
     onFollow: () -> Unit,
     captionColor: Color,
     flat: Boolean = false,
@@ -570,6 +574,7 @@ private fun DetailHeroInfoBlock(
             followed = followed,
             onMusic = onMusic,
             onCast = onCast,
+            showCast = showCast,
             onFollow = onFollow,
             modifier = Modifier.padding(top = HeroButtonRowSpacing),
         )
@@ -583,6 +588,7 @@ public fun DetailActionRow(
     onCast: () -> Unit,
     onFollow: () -> Unit,
     modifier: Modifier = Modifier,
+    showCast: Boolean = true,
 ) {
     Row(
         modifier = modifier,
@@ -595,12 +601,14 @@ public fun DetailActionRow(
             selected = false,
             onClick = onMusic,
         )
-        HeroCircleButton(
-            iconRes = Res.drawable.ic_detail_cast,
-            contentDescription = stringResource(Res.string.common_cast),
-            selected = false,
-            onClick = onCast,
-        )
+        if (showCast) {
+            HeroCircleButton(
+                iconRes = Res.drawable.ic_detail_cast,
+                contentDescription = stringResource(Res.string.common_cast),
+                selected = false,
+                onClick = onCast,
+            )
+        }
         HeroCircleButton(
             iconRes = Res.drawable.ic_tab_following,
             contentDescription = stringResource(Res.string.tab_following),
