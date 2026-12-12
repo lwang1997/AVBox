@@ -598,12 +598,23 @@ object DesktopSelfTest {
      * 是站点没数据，还是解析/桩类出问题。
      */
     /**
-     * 单集播放解析自检：`AVBox --selftest-play <源key> <剧集id> [flag]`。
+     * 单集播放解析自检：`AVBox --selftest-play <源key> <剧集id|-> [flag] [--vod <vodId>] [--mpv]`。
      *
      * 走生产同一条 [DesktopSourceClient.play] 路径（含 play 接口 JSON 归一化、
      * 本地代理地址还原），打印最终交给播放器的地址与请求头，并探一次直链可达性。
+     *
+     * 传了 `--vod` 时先调 detail 再逐条线路试播，模拟 App 里「点开详情 → 点某一集」的
+     * 真实顺序。这一步对 py 源是必需的：站点脚本把解码参数存在 spider 实例上，
+     * 没有 detail 打底，play 只会返回 `parse=1` + 脚本内部加密 id。
      */
-    fun runPlay(dataDir: File, key: String, episodeId: String, flag: String?, playInMpv: Boolean = false): Int = runBlocking {
+    fun runPlay(
+        dataDir: File,
+        key: String,
+        episodeId: String,
+        flag: String?,
+        playInMpv: Boolean = false,
+        vodId: String? = null,
+    ): Int = runBlocking {
         val repo = DesktopConfigRepository(dataDir)
         DesktopPyBridge.apiBase = { repo.apiUrl }
         val client = DesktopSourceClient(
@@ -620,31 +631,58 @@ object DesktopSelfTest {
             println("[selftest-play] FAIL 没有 key=" + key + " 的源")
             return@runBlocking 4
         }
-        when (val outcome = client.play(site, episodeId, flag)) {
+
+        suspend fun tryPlay(ep: String, lineFlag: String?): Int = when (val outcome = client.play(site, ep, lineFlag)) {
             is DesktopSourceClient.Outcome.Err -> {
-                println("[selftest-play] FAIL " + outcome.message)
-                return@runBlocking 3
+                println("[selftest-play] [" + (lineFlag ?: "-") + "] FAIL " + outcome.message)
+                3
             }
             is DesktopSourceClient.Outcome.Ok -> {
                 val result = outcome.value
-                println("[selftest-play] url=" + result.url.take(300))
-                println("[selftest-play] hls=" + result.isHls + " needParse=" + result.needParse +
-                    " headers=" + result.headers.keys.joinToString(","))
+                println("[selftest-play] [" + (lineFlag ?: "-") + "] url=" + result.url.take(300))
+                println("[selftest-play] [" + (lineFlag ?: "-") + "] hls=" + result.isHls +
+                    " needParse=" + result.needParse + " headers=" + result.headers.keys.joinToString(","))
                 println("[selftest-play] danmaku=" + (result.danmaku ?: "-"))
                 if (result.needParse) {
                     println("[selftest-play] WARN 仍需二级解析，桌面端播放会失败")
-                    return@runBlocking 5
+                    5
+                } else {
+                    val reachable = probePlayable(result.url, result.headers)
+                    println("[selftest-play] [" + (lineFlag ?: "-") + "] 直链可达=" + reachable)
+                    when {
+                        !reachable -> 6
+                        playInMpv -> {
+                            println("[selftest-play] 交给 mpv 起播验证")
+                            runMpv(dataDir, null, result.url, result.headers)
+                        }
+                        else -> 0
+                    }
                 }
-                val reachable = probePlayable(result.url, result.headers)
-                println("[selftest-play] 直链可达=" + reachable)
-                if (!reachable) return@runBlocking 6
-                if (playInMpv) {
-                    println("[selftest-play] 交给 mpv 起播验证")
-                    return@runBlocking runMpv(dataDir, null, result.url, result.headers)
-                }
-                0
             }
         }
+
+        if (vodId == null) return@runBlocking tryPlay(episodeId, flag)
+
+        val detail = client.detail(site, vodId)
+        if (detail is DesktopSourceClient.Outcome.Err) {
+            println("[selftest-play] FAIL detail: " + detail.message)
+            return@runBlocking 7
+        }
+        val video = (detail as DesktopSourceClient.Outcome.Ok).value
+        val lines = video?.urlBean?.infoList.orEmpty()
+        println("[selftest-play] detail ok name=" + video?.name + " lines=" + lines.size +
+            " -> " + lines.joinToString(",") { it.flag.orEmpty() })
+        if (lines.isEmpty()) return@runBlocking 8
+        val ordered = if (flag.isNullOrBlank()) lines else lines.filter { it.flag == flag }.ifEmpty { lines }
+        var code = 3
+        for (line in ordered.take(4)) {
+            val ep = line.beanList?.firstOrNull()?.url
+                ?: line.urls?.split("#")?.firstOrNull()?.substringAfter("$")
+            if (ep.isNullOrBlank()) continue
+            code = tryPlay(ep, line.flag)
+            if (code == 0) break
+        }
+        code
     }
 
     fun runRaw(dataDir: File, key: String, action: String, tid: String?, flag: String? = null): Int = runBlocking {

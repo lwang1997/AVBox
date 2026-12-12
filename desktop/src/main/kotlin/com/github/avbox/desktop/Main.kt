@@ -368,16 +368,20 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
-    // 单集播放解析自检：AVBox --selftest-play <源key> <剧集id> [flag] [--mpv]
+    // 单集播放解析自检：AVBox --selftest-play <源key> <剧集id> [flag] [--vod <vodId>] [--mpv]
+    // 传 --vod 时先 detail 再逐条线路试播（py 源必须这样走：解码状态挂在 detail 上）。
     if (args.contains("--selftest-play")) {
         val withMpv = args.contains("--mpv")
-        val rest = args.dropWhile { it != "--selftest-play" }.drop(1).filter { !it.startsWith("-") }
-        if (rest.size < 2) {
-            println("[selftest-play] 用法: --selftest-play <源key> <剧集id> [flag] [--mpv]")
+        val vodId = args.indexOf("--vod").takeIf { it >= 0 }?.let { args.getOrNull(it + 1) }
+        val rest = args.dropWhile { it != "--selftest-play" }.drop(1)
+            .filter { !it.startsWith("-") }
+            .filter { it != vodId }
+        if (rest.isEmpty() || (rest.size < 2 && vodId == null)) {
+            println("[selftest-play] 用法: --selftest-play <源key> <剧集id> [flag] [--vod <vodId>] [--mpv]")
             kotlin.system.exitProcess(2)
         }
         val code = com.github.avbox.desktop.data.DesktopSelfTest.runPlay(
-            dataDir, rest[0], rest[1], rest.getOrNull(2), withMpv,
+            dataDir, rest[0], rest.getOrNull(1).orEmpty(), rest.getOrNull(2), withMpv, vodId,
         )
         println("[selftest-play] exit=" + code)
         kotlin.system.exitProcess(code)

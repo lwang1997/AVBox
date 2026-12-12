@@ -203,9 +203,11 @@ fun copyPyBundleIfPresent() {
             candidate == "python" || file(candidate).isFile
         }
     if (python == null || (!file(python).isFile && python != "python")) {
-        println("[AVBox] 警告: 未找到源 Python，产物将不含 Python 桥，py 源不可用")
-        println("[AVBox]       设置 AVBOX_PYTHON=C:/Python310/python.exe 后重新打包")
-        return
+        throw GradleException(
+            "未找到源 Python，打包会产出「py 源全不可用」的安装包。\n" +
+                "  设置环境变量 AVBOX_PYTHON=C:/Python310/python.exe 后重新打包\n" +
+                "  （该 Python 需已装 requests / lxml / pycryptodome / pyquery / cryptography / bs4）",
+        )
     }
     try {
         val proc = ProcessBuilder(
@@ -217,9 +219,13 @@ fun copyPyBundleIfPresent() {
         val output = proc.inputStream.bufferedReader().readText()
         val code = proc.waitFor()
         print(output)
-        if (code != 0) println("[AVBox] 警告: CPython bundle 裁剪失败（exit=$code），py 源可能不可用")
+        // 裁剪失败或依赖自检不过 → 硬失败。否则会打出「安装成功但 py 源全废」的包，
+        // 排查成本远高于构建时直接报错。
+        if (code != 0) throw GradleException("CPython bundle 裁剪失败（exit=$code），见上方输出")
+    } catch (t: GradleException) {
+        throw t
     } catch (t: Throwable) {
-        println("[AVBox] 警告: CPython bundle 裁剪异常: ${t.message}")
+        throw GradleException("CPython bundle 裁剪异常: ${t.message}", t)
     }
 }
 

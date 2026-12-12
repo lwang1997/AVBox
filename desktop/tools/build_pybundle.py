@@ -29,12 +29,31 @@ import subprocess
 import sys
 import sysconfig
 
-# runner（app.py / base.spider / crypto_protocol_dh）实际用到的第三方包。
+# 第三方「目录型」包：runner 用到的 + 站点脚本（运行时从配置中心下载）用到的。
+# 缺一个就会让对应源 start 直接 ModuleNotFoundError，所以按需收全。
 # 只收这些 + 各自 dist-info，绝不整包拷 site-packages（本机有 3.4G）。
 BUNDLE_PKGS = [
+    # runner 自身：HTTP / HTML 解析 / ECDH
     "requests", "urllib3", "certifi", "charset_normalizer",
     "idna", "chardet", "lxml", "Crypto",
+    # 站点脚本常见依赖：jQuery 式解析（4KAV/redflix/爱听音乐 等）
+    "pyquery", "cssselect",
+    # BeautifulSoup（acgxmh/auete/dmbus/freeok 等十几个源）
+    "bs4", "soupsieve",
+    # hongguo 等源的对称加密
+    "cryptography", "cffi", "pycparser",
 ]
+
+# 第三方「单文件」扩展模块（.pyd）：_collect_pkg 只认目录，这里按前缀收。
+# ujson → 日剧；_cffi_backend → cryptography 的运行时后端。
+BUNDLE_MODULES = ["ujson", "_cffi_backend"]
+
+# 站点脚本里有写 `from Cryptodome.Cipher import AES`（pycryptodomex 包名），
+# 而本机装的是 pycryptodome（包名 Crypto）。两者不能靠「复制改名」共存：
+# 同进程先后导入会撞 cffi 符号（FFIError: multiple declarations），
+# py 桥恰好是单进程跑所有源。所以必须用真正的 pycryptodomex（独立 .pyd 命名空间，
+# 实测可与 Crypto 共存）。构建时按需下载并缓存到 build 目录，不往仓库塞二进制。
+CRYPTODOMEX_PKG = "pycryptodomex"
 
 # 标准库裁掉的大件：测试、GUI、打包工具、venv、缓存。
 STDLIB_EXCLUDE = {
@@ -76,6 +95,58 @@ def _collect_pkg(src_root: str, name: str, dest_sp: str) -> int:
     return copied
 
 
+def _collect_module(name: str, dest_sp: str) -> int:
+    """收单文件扩展模块（ujson.cp310-win_amd64.pyd、_cffi_backend.*.pyd 等）。"""
+    copied = 0
+    for sp in _site_packages():
+        for cand in glob.glob(os.path.join(sp, name + ".*.pyd")) + \
+                glob.glob(os.path.join(sp, name + ".py")):
+            base = os.path.basename(cand)
+            dest = os.path.join(dest_sp, base)
+            if os.path.exists(dest):
+                continue
+            shutil.copy2(cand, dest)
+            copied += 1
+    return copied
+
+
+def _ensure_cryptodomex(src_python: str, dest_sp: str, cache_dir: str) -> str:
+    """确保 bundle 里有真正的 pycryptodomex（包名 Cryptodome）。
+
+    本机的 pycryptodome（Crypto）不能靠改名替代：同进程同时导入会撞 cffi 符号。
+    优先复用源 site-packages 里已装的；没有就 pip download 一个 wheel 解压进来
+    （wheel 缓存在 build 目录，二次构建无需联网）。
+    返回状态描述，失败抛 SystemExit。
+    """
+    # 1) 源环境已装 pycryptodomex → 直接收
+    if _collect_pkg("", "Cryptodome", dest_sp) > 0:
+        return "from source env"
+    # 2) 缓存里已有解压结果
+    if os.path.isdir(os.path.join(dest_sp, "Cryptodome")):
+        return "already bundled"
+    # 3) 找/下 wheel
+    os.makedirs(cache_dir, exist_ok=True)
+    wheels = glob.glob(os.path.join(cache_dir, CRYPTODOMEX_PKG + "-*.whl"))
+    if not wheels:
+        print("[pybundle] 下载 " + CRYPTODOMEX_PKG + " 到 " + cache_dir)
+        r = subprocess.run(
+            [src_python, "-m", "pip", "download", "--no-deps", "-d", cache_dir, CRYPTODOMEX_PKG],
+            capture_output=True, text=True,
+        )
+        wheels = glob.glob(os.path.join(cache_dir, CRYPTODOMEX_PKG + "-*.whl"))
+        if not wheels:
+            raise SystemExit(
+                "[pybundle] 无法获取 " + CRYPTODOMEX_PKG + "（离线且未缓存）。\n"
+                + (r.stderr or r.stdout or "")[-600:])
+    # 4) 解压 wheel（wheel 就是 zip，不必走 pip install）
+    import zipfile
+    with zipfile.ZipFile(wheels[0]) as z:
+        for entry in z.namelist():
+            if entry.startswith("Cryptodome/") or entry.startswith(CRYPTODOMEX_PKG):
+                z.extract(entry, dest_sp)
+    return "from wheel " + os.path.basename(wheels[0])
+
+
 def _clean_pycache(root: str) -> None:
     # 不用 shutil.rmtree：批量删除大量文件会触发宿主安全策略拦截（exit=1）。
     # 逐个 unlink + 删空目录，单次删除量小；失败一律忽略。
@@ -92,7 +163,7 @@ def _clean_pycache(root: str) -> None:
                 pass
 
 
-def build_bundle(src_python: str, app_image: str) -> str:
+def build_bundle(src_python: str, app_image: str, repo_root: str) -> str:
     src_root = os.path.dirname(os.path.abspath(src_python))
     stdlib = os.path.join(src_root, "Lib")
     dest = os.path.join(app_image, "desktop", "runtime", "cpython")
@@ -126,16 +197,62 @@ def build_bundle(src_python: str, app_image: str) -> str:
         elif os.path.isfile(s):
             shutil.copy2(s, d)
 
-    # 4) 第三方依赖：runner 实际用到的包，集中到 bundle 自己的 site-packages
+    # 4) 第三方依赖：runner + 站点脚本实际用到的包，集中到 bundle 自己的 site-packages
     dest_sp = os.path.join(dest, "Lib", "site-packages")
-    for name in ("requests", "urllib3", "certifi", "charset_normalizer",
-                 "idna", "chardet", "lxml", "Crypto"):
+    for name in BUNDLE_PKGS:
         n = _collect_pkg(src_root, name, dest_sp)
         print("[pybundle]   %-20s %d item(s)" % (name, n))
+    for name in BUNDLE_MODULES:
+        n = _collect_module(name, dest_sp)
+        print("[pybundle]   %-20s %d module(s)" % (name, n))
+    # wheel 缓存放 app-image 外面，否则会被一起打进安装包
+    cache_dir = os.path.join(repo_root, "desktop", "build", "pybundle-wheel-cache")
+    status = _ensure_cryptodomex(src_python, dest_sp, cache_dir)
+    print("[pybundle]   %-20s %s" % ("Cryptodome", status))
 
-    # 不清理 __pycache__：构建脚本内的批量删除会触发宿主安全策略拦截（exit=1），
-    # 且 .pyc 缓存体积很小、带着无害。首次裁剪时源目录的缓存本就没拷进来。
+    # 5) 自检：这些 import 不通说明裁剪漏了，直接失败（比打出坏包再排查便宜）
+    missing = _verify_imports(dest, dest_sp)
+    if missing:
+        raise SystemExit("[pybundle] 依赖自检失败，缺少: " + ", ".join(missing))
     return dest
+
+
+def _verify_imports(dest: str, dest_sp: str) -> list[str]:
+    """用 bundle 自带的 python 验证「runner + 站点脚本常用依赖」都能 import。
+
+    站点脚本是运行时下载的，所以要按最宽的口径检查（含 pyquery/Cryptodome 等）。
+    """
+    modules = [
+        "requests", "urllib3", "certifi", "charset_normalizer", "idna",
+        "lxml.etree", "Crypto.Cipher.AES", "Cryptodome.Cipher.AES",
+        "Cryptodome.Util.Padding", "pyquery", "cssselect", "cryptography", "cffi",
+        "ujson", "bs4",
+    ]
+    # dest = <app-image>/desktop/runtime/cpython
+    app_image = os.path.normpath(os.path.join(dest, "..", "..", ".."))
+    runner_dir = os.path.join(app_image, "pyramid", "src", "python")
+    code = "import importlib,sys\nbad=[]\n"
+    for m in modules:
+        code += (
+            "try:\n    importlib.import_module(%r)\n"
+            "except Exception as e:\n    bad.append(%r + ':' + type(e).__name__)\n" % (m, m)
+        )
+    code += "print('|'.join(bad))\n"
+    py = os.path.join(dest, "python.exe")
+    env = dict(os.environ)
+    env.pop("PYTHONPATH", None)
+    env.pop("PYTHONHOME", None)
+    if os.path.isdir(runner_dir):
+        env["PYTHONPATH"] = runner_dir
+    try:
+        # -s 关掉用户级 site-packages：否则本机 %APPDATA%/Python 里的包会「假装」bundle 有，
+        # 打包到干净机器就 ModuleNotFoundError（bs4 就踩过这个坑）。
+        r = subprocess.run([py, "-s", "-c", code], cwd=dest, env=env,
+                           capture_output=True, text=True, timeout=120)
+    except Exception as ex:  # noqa: BLE001
+        return ["verify-error:" + type(ex).__name__]
+    out = (r.stdout or "").strip().split("|")
+    return [x for x in out if x]
 
 
 def copy_runner(repo_root: str, app_image: str) -> int:
@@ -163,8 +280,9 @@ def main() -> None:
     if not os.path.isfile(os.path.join(args.app_image, "AVBox.exe")):
         raise SystemExit("[pybundle] app-image 不完整: " + args.app_image)
 
-    dest = build_bundle(args.python, args.app_image)
+    # 先铺 runner（build_bundle 的依赖自检会把它加进 PYTHONPATH 兜底），再裁 bundle。
     n_py = copy_runner(args.repo_root, args.app_image)
+    dest = build_bundle(args.python, args.app_image, args.repo_root)
     print("[pybundle] bundle -> " + dest)
     print("[pybundle] runner py files -> %d" % n_py)
 

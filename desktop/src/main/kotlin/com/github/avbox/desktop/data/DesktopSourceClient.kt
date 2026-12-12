@@ -84,6 +84,39 @@ class DesktopSourceClient(
         }
     }
 
+    /** 按源类型取 play 的原始响应体（py 桥 / jar / HTTP play 接口）。 */
+    private suspend fun playBody(source: SourceBean, episodeUrl: String, playFlag: String?): String = when {
+        isPySource(source) -> pyBody(source, "play", mapOf(
+            "flag" to playFlag, "id" to episodeUrl, "vipFlags" to emptyList<String>(),
+        )).orEmpty()
+        source.type == 3 -> jarLoader.getSpider(source, globalJar())
+            .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
+            .orEmpty()
+        else -> {
+            val extend = SourceJsonParser.extendParam(source)
+            Http.get(api(source), siteClient) {
+                headers(source.header.orEmpty())
+                params("play", episodeUrl)
+                params("flag", playFlag.orEmpty())
+                if (extend.isNotEmpty()) params("extend", extend)
+            }
+        }
+    }
+
+    /**
+     * 判断 play 结果是不是「没解码出来的加密 id」：`parse=1` 且 url 不是 http。
+     *
+     * 正常的 parse=1 是给一个网页地址去嗅探；拿到 `zijian_xxx` / `CO4K_xxx` 这类
+     * 脚本内部 id 说明站点脚本的解码失败了（通常是 spider 实例状态被清空）。
+     */
+    private fun isUndecodedId(body: String): Boolean {
+        if (body.isBlank()) return false
+        val obj = JsonParser.parseString(body).asJsonObjectOrNull() ?: return false
+        if (obj.optInt("parse", 0) != 1) return false
+        val url = obj.str("url") ?: return false
+        return !url.startsWith("http", ignoreCase = true)
+    }
+
     /**
      * 站点交互专用短超时通道：从默认 client 派生（保留代理/DNS/SSL 行为），
      * connect 8s / read 15s —— 个别源宕机时切换站点不必等满 30s 才报错。
@@ -328,24 +361,24 @@ class DesktopSourceClient(
         try {
             if (source.type == 3 || source.type == 4 || isPySource(source)) {
                 AppLog.i("desktop play req " + source.key + " flag=" + playFlag + " id=" + episodeUrl.take(160))
-                val body = when {
-                    isPySource(source) -> pyBody(source, "play", mapOf(
-                        "flag" to playFlag, "id" to episodeUrl, "vipFlags" to emptyList<String>(),
-                    )).orEmpty()
-                    source.type == 3 -> jarLoader.getSpider(source, globalJar())
-                        .playerContent(playFlag.orEmpty(), episodeUrl, emptyList<String>())
-                        .orEmpty()
-                    else -> {
-                        val extend = SourceJsonParser.extendParam(source)
-                        Http.get(api(source), siteClient) {
-                            headers(source.header.orEmpty())
-                            params("play", episodeUrl)
-                            params("flag", playFlag.orEmpty())
-                            if (extend.isNotEmpty()) params("extend", extend)
-                        }
+                var body = playBody(source, episodeUrl, playFlag)
+                // py 源的解码状态挂在 spider 实例上：如果实例被换过（进程重启 / handle 重建），
+                // play 只能拿到空状态 → 返回 parse=1 + 脚本内部加密 id。这种情况自愈一次：
+                // 重建实例并重放 detail 恢复状态，再重试 play。
+                if (isPySource(source) && isUndecodedId(body)) {
+                    // resetState 返回 false = 实例没换过、状态还在，说明是站点侧拒绝解码，
+                    // 重建无用（省掉一次 10 秒的 start+detail 重放）
+                    val healed = pySource()?.resetState(source) == true
+                    AppLog.i("desktop play undecoded " + source.key + " healed=" + healed)
+                    if (healed) {
+                        body = playBody(source, episodeUrl, playFlag)
                     }
                 }
                 AppLog.i("desktop play resp " + source.key + " len=" + body.length + " body=" + body.take(600))
+                // py 桥超时/进程异常时 body 为空，别让用户看到「响应不是 JSON」这种内部措辞
+                if (body.isBlank() && isPySource(source)) {
+                    return@withContext Outcome.Err("源站响应超时（该线路解码较慢，可换线路重试）")
+                }
                 normalizePlayResult(source, body, playFlag)
             } else {
                 if (DefaultConfig.isVideoFormat(episodeUrl)) {

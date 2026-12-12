@@ -78,6 +78,20 @@ class DesktopPySource(
         }
     }
 
+    /**
+     * 重建该源的 spider 实例并重放最近一次 detail，恢复脚本的解码状态。
+     *
+     * 用于 play 返回 `parse=1` + 脚本内部加密 id（说明 `playerContent` 没取到解码参数，
+     * 典型原因是实例被换过）时自愈。没有现存 host 时返回 false（交给正常 start 流程）。
+     */
+    fun resetState(bean: SourceBean): Boolean {
+        val key = bean.key ?: return false
+        val host = hosts[key] ?: return false
+        return runCatching { host.resetDecoderState() }
+            .onFailure { AppLog.e(DesktopPyProcess.TAG, "py reset state failed: $key", it) }
+            .getOrDefault(false)
+    }
+
     fun proxyLocal(params: Map<String, String>): ProxyPayload? {
         val key = lastKey ?: hosts.keys.firstOrNull() ?: return null
         val host = hosts[key] ?: return null
