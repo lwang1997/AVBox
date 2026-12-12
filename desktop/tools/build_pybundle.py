@@ -241,8 +241,12 @@ def _verify_imports(dest: str, dest_sp: str) -> list[str]:
         "requests", "urllib3", "certifi", "charset_normalizer", "idna",
         "lxml.etree", "Crypto.Cipher.AES", "Cryptodome.Cipher.AES",
         "Cryptodome.Util.Padding", "pyquery", "cssselect", "cryptography", "cffi",
-        "ujson", "bs4",
+        "bs4",
     ]
+    # ujson 不进自检：它是可选加速库，runner 自己不用，站点脚本基本用标准 json；
+    # 而 Windows 上 CI 装出的 cp310 wheel 在 bundle 里会报
+    # "DLL load failed while importing ujson: The specified module could not be found"，
+    # 版本/构建环境一变就复现，拿它当硬门槛会让发布永远卡住。
     # dest = <app-image>/desktop/runtime/cpython
     app_image = os.path.normpath(os.path.join(dest, "..", "..", ".."))
     runner_dir = os.path.join(app_image, "pyramid", "src", "python")
