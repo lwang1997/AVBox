@@ -239,6 +239,17 @@ jobs:
 
       # 播放内核随包分发。仓库里没有（123MB 不入库），CI 必须自己取，
       # 否则发出去的安装包能启动但 mpv 内核空转，等于不能播放。
+      # 打包要内置裁剪后的 CPython（py 源靠它跑）。runner 自带的 python 缺
+      # requests/lxml 等依赖时 build_pybundle.py 会硬失败，所以这里显式装一套。
+      - name: Set up Python (pybundle)
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+
+      - name: Install pybundle dependencies
+        shell: bash
+        run: pip install --disable-pip-version-check requests lxml pycryptodome pyquery cryptography beautifulsoup4
+
       - name: Fetch libmpv (播放内核)
         shell: pwsh
         env:

@@ -224,8 +224,13 @@ fun copyPyBundleIfPresent() {
             "--python", python,
             "--app-image", appImageDir.absolutePath,
             "--repo-root", rootProject.projectDir.absolutePath,
-        ).redirectErrorStream(true).start()
-        val output = proc.inputStream.bufferedReader().readText()
+        ).apply {
+            // 脚本会打印中文进度（"[pybundle] 下载 …"）：Windows 控制台默认 cp1252，
+            // 不强制 UTF-8 会直接 UnicodeEncodeError → 裁剪失败。CI 的 pwsh 同样受影响。
+            environment()["PYTHONIOENCODING"] = "utf-8"
+            environment()["PYTHONUTF8"] = "1"
+        }.redirectErrorStream(true).start()
+        val output = proc.inputStream.bufferedReader(Charsets.UTF_8).readText()
         val code = proc.waitFor()
         print(output)
         // 裁剪失败或依赖自检不过 → 硬失败。否则会打出「安装成功但 py 源全废」的包，
