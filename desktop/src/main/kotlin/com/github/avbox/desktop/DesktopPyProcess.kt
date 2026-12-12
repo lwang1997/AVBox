@@ -63,7 +63,9 @@ class DesktopPyProcess(
             kill()
             throw dead
         } catch (timeout: PyTimeoutException) {
-            if (op != OP_PROXY) kill()
+            // 单个源超时不再杀掉整个 python 进程：否则所有 spider 的 handle 一起失效，
+            // 切站点时撞上全量重建（重新下载脚本 + init）导致明显卡顿。
+            // handle 失效交给 DesktopSpiderHost 的 rebuild() 按需重建，互不影响。
             throw timeout
         }
     }

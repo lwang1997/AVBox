@@ -29,6 +29,21 @@ _KEYS = set()
 _SITE_MAP = {}
 _HANDLE_SEQ = [0]
 
+# 同一个 spider 实例（handle）上的操作必须串行：TVBox 的 py 脚本普遍用 self.xxx
+# 实例变量缓存「当前影片/线路/限速时间」等状态，并发调用会互相覆盖，导致详情串片、
+# 偶发返回空。不同 handle 之间仍可并发，避免拖慢多站点健康探测。
+_HANDLE_LOCKS = {}
+_HANDLE_LOCKS_GUARD = threading.Lock()
+
+
+def _handle_lock(handle):
+    with _HANDLE_LOCKS_GUARD:
+        lock = _HANDLE_LOCKS.get(handle)
+        if lock is None:
+            lock = threading.Lock()
+            _HANDLE_LOCKS[handle] = lock
+        return lock
+
 
 class UnknownHandle(Exception):
     pass
@@ -348,7 +363,37 @@ def serve():
         raw = _PROTOCOL_IN.readline()
         if not raw:
             break
-        threading.Thread(target=_handle_line, args=(raw,), daemon=True).start()
+        # 同一 handle 上的操作串行：py 脚本用实例变量存当前影片状态，并发会串片/返回空。
+        # 带 handle 的请求（含 destroy）走该 handle 的锁；start/config/ping 无 handle，
+        # 其中 start 会改注册表，用全局 _REGISTRY_LOCK 保护。
+        try:
+            req_hint = json.loads(raw.decode("utf-8", "replace").strip())
+        except Exception:
+            req_hint = None
+        if not isinstance(req_hint, dict):
+            threading.Thread(target=_handle_line, args=(raw,), daemon=True).start()
+            continue
+        handle = req_hint.get("handle")
+        op = req_hint.get("op")
+        if isinstance(handle, str) and handle:
+            threading.Thread(target=_handle_locked, args=(raw, handle), daemon=True).start()
+        elif op in ("start", "destroy"):
+            threading.Thread(target=_handle_registry, args=(raw,), daemon=True).start()
+        else:
+            threading.Thread(target=_handle_line, args=(raw,), daemon=True).start()
+
+
+_REGISTRY_LOCK = threading.Lock()
+
+
+def _handle_locked(raw, handle):
+    with _handle_lock(handle):
+        _handle_line(raw)
+
+
+def _handle_registry(raw):
+    with _REGISTRY_LOCK:
+        _handle_line(raw)
 
 
 if __name__ == "__main__":

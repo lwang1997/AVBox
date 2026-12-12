@@ -17,6 +17,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
 import com.google.gson.JsonPrimitive
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
@@ -279,6 +280,10 @@ class DesktopSourceClient(
                 val video = parsed.movie?.videoList?.firstOrNull()
                 if (video == null) Outcome.Err("详情为空") else Outcome.Ok(video)
             }
+        } catch (c: CancellationException) {
+            // 切换影片会取消旧请求；取消必须透传，否则旧结果会被当成正常结果提交，
+            // 表现为「详情页标题/海报和点击的视频对不上」。
+            throw c
         } catch (t: Throwable) {
             AppLog.e("desktop detail failed " + source.key + " id=" + id + ": " + t.message)
             Outcome.Err(t.message ?: t.javaClass.simpleName)

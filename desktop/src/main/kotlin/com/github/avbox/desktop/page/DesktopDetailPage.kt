@@ -56,6 +56,8 @@ import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.common_retry
 import com.github.avbox.ui.resources.ic_arrow_left
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 
@@ -239,6 +241,9 @@ fun DesktopDetailPage(
         com.github.avbox.osc.util.AppLog.i("desktop detail open: " + source.key + " id=" + videoId)
         when (val outcome = client.detail(source, videoId)) {
             is Outcome.Ok -> {
+                // 双保险：detail 若因取消未及时中断仍返回了结果，只要当前详情页已切走
+                // （协程取消或 videoId 变化），就丢弃这份过期数据，避免串片。
+                if (!currentCoroutineContext().isActive) return@LaunchedEffect
                 val ok = host.submitVideo(outcome.value, seed)
                 com.github.avbox.osc.util.AppLog.i(
                     "desktop detail ok: " + source.key + " id=" + videoId + " submitted=" + ok
