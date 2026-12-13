@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -38,6 +39,7 @@ import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.ui.DetailHeroPoster
 import com.github.avbox.osc.ui.EpisodeSheet
 import com.github.avbox.osc.ui.components.LoadState
+import com.github.avbox.osc.ui.components.LocalTopBarGlassBackdrop
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.flatHeroLayout
@@ -47,10 +49,14 @@ import com.github.avbox.osc.ui.page.heroScrollProgress
 import com.github.avbox.osc.ui.platformSupportsFlatDetailHero
 import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
+import com.github.avbox.osc.ui.platform.isPlatformGlassSupported
+import com.github.avbox.osc.ui.platform.platformLayerBackdrop
+import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.screenHeightDp
 import com.github.avbox.osc.ui.platform.screenWidthDp
 import com.github.avbox.osc.ui.platform.smallestScreenWidthDp
 import com.github.avbox.osc.ui.theme.AppThemeState
+import com.github.avbox.osc.ui.theme.LiquidGlassState
 import com.github.avbox.osc.util.TmdbImages
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
@@ -102,10 +108,26 @@ private fun DetailContent(
     } else {
         MaterialTheme.colorScheme
     }
+    // 详情页卡片的玻璃雾面要采样页面背幕；宽窗口的 flat 版式才有整屏海报可采。
+    // 窄窗口背景是纯色，采不到东西，保持原来的半透明卡即可。
+    val pageBackdrop = rememberPlatformLayerBackdrop(onDraw = { drawContent() })
+    val glassEnabled = flat &&
+        LiquidGlassState.config.controlsEnabled &&
+        isPlatformGlassSupported()
     MaterialTheme(colorScheme = scheme) {
         Box(modifier = Modifier.fillMaxSize()) {
             if (flat) {
-                Box(modifier = Modifier.fillMaxSize()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .then(
+                            if (glassEnabled) {
+                                Modifier.platformLayerBackdrop(pageBackdrop)
+                            } else {
+                                Modifier
+                            },
+                        ),
+                ) {
                     if (!info.pic.isNullOrBlank() || TmdbImages.isActive()) {
                         DetailHeroPoster(
                             vm = host,
@@ -150,26 +172,30 @@ private fun DetailContent(
                     ),
             )
             Box(modifier = Modifier.fillMaxSize().padding(start = startInset)) {
-                DetailContentScreen(
-                    host = host,
-                    info = info,
-                    displaySourceName = displaySourceName,
-                    listState = listState,
-                    onPosterPic = {},
-                    onSeed = {},
-                    onBack = onBack,
-                    onSearch = { keyword ->
-                        com.github.avbox.osc.ui.platform.PlatformToast.show(
-                            "请到首页顶栏搜索「" + keyword + "」",
-                        )
-                    },
-                    onMusic = { host.playMusic() },
-                    onCast = {},
-                    // 桌面端无 DLNA 投屏能力，隐藏空实现的投屏按钮
-                    showCast = false,
-                    // 侧边导航占宽时内容整体右移，导航胶囊才不会盖住标题/播放按钮
-                    bottomContentPadding = 32.dp,
-                )
+                CompositionLocalProvider(
+                    LocalTopBarGlassBackdrop provides if (glassEnabled) pageBackdrop else null,
+                ) {
+                    DetailContentScreen(
+                        host = host,
+                        info = info,
+                        displaySourceName = displaySourceName,
+                        listState = listState,
+                        onPosterPic = {},
+                        onSeed = {},
+                        onBack = onBack,
+                        onSearch = { keyword ->
+                            com.github.avbox.osc.ui.platform.PlatformToast.show(
+                                "请到首页顶栏搜索「" + keyword + "」",
+                            )
+                        },
+                        onMusic = { host.playMusic() },
+                        onCast = {},
+                        // 桌面端无 DLNA 投屏能力，隐藏空实现的投屏按钮
+                        showCast = false,
+                        // 侧边导航占宽时内容整体右移，导航胶囊才不会盖住标题/播放按钮
+                        bottomContentPadding = 32.dp,
+                    )
+                }
             }
         }
     }
