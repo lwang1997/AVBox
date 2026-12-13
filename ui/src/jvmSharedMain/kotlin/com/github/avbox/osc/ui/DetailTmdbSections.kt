@@ -22,7 +22,6 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import com.github.avbox.osc.ui.platform.platformCookieShape
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -187,9 +186,9 @@ fun TmdbGenreSection(
 
 @Composable
 private fun TmdbGenreChip(label: String) {
-    Surface(
-        shape = RoundedCornerShape(20.dp),
-        color = detailCardColor(),
+    Box(
+        modifier = Modifier.detailGlass(RoundedCornerShape(20.dp)),
+        contentAlignment = Alignment.Center,
     ) {
         Text(
             text = label,

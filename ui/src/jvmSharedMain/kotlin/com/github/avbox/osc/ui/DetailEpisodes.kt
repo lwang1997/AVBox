@@ -462,8 +462,7 @@ private fun EpisodeCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .aspectRatio(16f / 9f)
-                .clip(RoundedCornerShape(12.dp))
-                .background(detailCardColor())
+                .detailGlass(RoundedCornerShape(12.dp))
                 .then(
                     if (selected) {
                         Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(12.dp))

@@ -128,7 +128,8 @@ private fun RecommendCard(item: TmdbRecommendation, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(detailCardColor()),
+                .background(detailCardColor())
+                .detailGlassSheen(RoundedCornerShape(10.dp)),
         ) {
             AsyncImage(
                 model = TmdbImages.imageUrl(item.posterPath, large = false),
@@ -181,7 +182,7 @@ fun DoubanCommentsSection(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 10.dp),
         ) {
-            SectionTitleIcon(painterResource(Res.drawable.ic_tab_collect_filled))
+            SectionTitleIcon(painterResource(Res.drawable.ic_tab_collect))
             Text(
                 text = stringResource(Res.string.detail_douban_comments),
                 style = MaterialTheme.typography.titleLarge,
@@ -219,8 +220,7 @@ private fun CommentCard(comment: DoubanComment) {
         modifier = Modifier
             .width(CommentCardWidth)
             .height(CommentCardHeight)
-            .clip(RoundedCornerShape(14.dp))
-            .background(detailCardColor())
+            .detailGlass(RoundedCornerShape(14.dp))
             .padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {

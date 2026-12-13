@@ -72,6 +72,7 @@ import com.github.avbox.osc.download.DownloadConflict
 import com.github.avbox.osc.ui.player.DownloadConflictDialog
 import com.github.avbox.osc.ui.download.DownloadMethodDialog
 import com.github.avbox.osc.ui.theme.AppThemeState
+import com.github.avbox.osc.ui.theme.LiquidGlassState
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -83,6 +84,7 @@ import com.github.avbox.osc.ui.page.HeroScrollFadeDistance
 import com.github.avbox.osc.ui.page.heroScrollProgress
 import com.github.avbox.osc.ui.page.jumpToSearch
 import com.github.avbox.osc.ui.platform.GlassBackdrop
+import com.github.avbox.osc.ui.platform.isPlatformGlassSupported
 import com.github.avbox.osc.ui.platform.rememberPlatformLayerBackdrop
 import com.github.avbox.osc.ui.platform.platformLayerBackdrop
 import com.github.avbox.ui.resources.*
@@ -269,6 +271,13 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
     }
 
     val pageBackdrop = rememberPlatformLayerBackdrop(onDraw = { drawContent() })
+    // 详情页卡片/按钮的玻璃雾面要采样这层背幕；玻璃关掉或系统不支持时不必多录一张全屏纹理
+    val glassSurfaceEnabled = LiquidGlassState.config.controlsEnabled && isPlatformGlassSupported()
+    val pageBackdropModifier = if (glassSurfaceEnabled) {
+        Modifier.platformLayerBackdrop(pageBackdrop)
+    } else {
+        Modifier
+    }
     MaterialTheme(colorScheme = colorScheme) {
         Box(
             modifier = Modifier
@@ -278,7 +287,7 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
         ) {
             if (flatHero) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    Box(modifier = Modifier.fillMaxSize().platformLayerBackdrop(pageBackdrop)) {
+                    Box(modifier = Modifier.fillMaxSize().then(pageBackdropModifier)) {
                         val info = vm.vodInfo
                         if (info != null) {
                             DetailHeroPoster(
@@ -307,15 +316,17 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
                     FlatScrollScrim(progress = { heroProgress })
                 }
             } else {
-                PosterBackdrop(
-                    pic = backdropSource,
-                    onImage = { image ->
-                        scope.launch {
-                            val seed = withContext(Dispatchers.Default) { ImagePalette.seedOf(image) }
-                            if (seed != null && backdropSeed == null) backdropSeed = seed
-                        }
-                    },
-                )
+                Box(modifier = Modifier.fillMaxSize().then(pageBackdropModifier)) {
+                    PosterBackdrop(
+                        pic = backdropSource,
+                        onImage = { image ->
+                            scope.launch {
+                                val seed = withContext(Dispatchers.Default) { ImagePalette.seedOf(image) }
+                                if (seed != null && backdropSeed == null) backdropSeed = seed
+                            }
+                        },
+                    )
+                }
             }
 
             Box(
