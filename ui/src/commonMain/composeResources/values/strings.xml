@@ -128,6 +128,7 @@
     <string name="toast_cast_failed">投屏失败</string>
 
     <string name="common_back">返回</string>
+    <string name="common_back_to_top">回到顶部</string>
     <string name="common_not_set">未设置</string>
     <string name="common_set">已设置</string>
     <string name="common_vod">点播</string>

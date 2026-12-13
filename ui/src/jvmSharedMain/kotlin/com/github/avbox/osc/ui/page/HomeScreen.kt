@@ -71,6 +71,7 @@ import com.github.avbox.osc.net.SiteSearch
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.ui.components.AVBoxOptionMenuAction
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
+import com.github.avbox.osc.ui.components.BackToTopEffect
 import com.github.avbox.osc.ui.components.HeroSpotlight
 import com.github.avbox.osc.ui.components.HomeBackdrop
 import com.github.avbox.osc.ui.components.HomeHeroBackdrop
@@ -222,6 +223,8 @@ fun HomeScreen(
     )
 
     val listState = rememberLazyListState()
+    // 推荐流是首页的外层列表；竖排版式下由 HomeGridLayout 覆盖成当前分区的网格
+    BackToTopEffect(listState)
     val pullState = rememberPullToRefreshState()
 
     val storedHomeLayout by HomeSettings.layoutFlow.collectAsStateWithLifecycle()

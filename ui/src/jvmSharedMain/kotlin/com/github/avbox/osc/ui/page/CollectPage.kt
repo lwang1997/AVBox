@@ -39,6 +39,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.WindowSize
 import com.github.avbox.osc.ui.uniqueLazyKeys
+import com.github.avbox.osc.ui.components.BackToTopEffect
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.VodPoster
@@ -78,6 +79,7 @@ fun CollectTab(
     navStart: Dp,
     navBottom: Dp,
 ) {
+    BackToTopEffect(listState)
     when {
         loading -> Box(
             modifier = Modifier

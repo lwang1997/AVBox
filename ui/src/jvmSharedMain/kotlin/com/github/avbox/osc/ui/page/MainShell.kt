@@ -46,7 +46,12 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.github.avbox.osc.ui.platform.GlassBackdrop
 import com.github.avbox.osc.ui.platform.PlatformPageLifecycleOwner
+import com.github.avbox.osc.ui.components.BackToTopFabOverlay
+import com.github.avbox.osc.ui.components.BackToTopHost
+import com.github.avbox.osc.ui.components.LocalBackToTopHost
+import com.github.avbox.osc.ui.components.LocalBackToTopPage
 import com.github.avbox.osc.ui.components.LocalSheetHost
 import com.github.avbox.osc.ui.components.LocalTopBarGlassPauseRecording
 import com.github.avbox.osc.ui.components.SheetHost
@@ -82,6 +87,12 @@ data class MainShellTab(
     val labelRes: StringResource,
     val icon: DrawableResource,
 )
+
+/** 横排玻璃导航时背景带的录制高度：要把悬浮按钮（含底栏、安全区和外边距）一起盖住。 */
+private val BackToTopBandExtent = 204.dp
+
+/** 侧边 rail 时按钮自己录制的右下角方块边长：按钮 + 外边距 + 模糊/折射的采样余量。 */
+private val BackToTopCornerSide = 216.dp
 
 /**
  * 主界面导航壳（自 app MainScreen.kt 的 MainContent 下沉，T5 范式）。
@@ -152,9 +163,52 @@ fun MainShell(
     val surfaceNavVisible = !liquidGlassEnabled && !navHidden
     val navBarsPadding = WindowInsets.navigationBars.asPaddingValues()
     val navBandExtent = NavMetrics.BAND_EXTENT_DP.dp
-    val liquidBackdropBounds: (Size) -> Rect? = remember(density, navBandExtent, navAxis) {
+
+    // 回到顶部按钮的玻璃底：
+    // - 横排玻璃导航：直接复用底栏那条每帧都在录的背景带（录制高度抬到按钮之上），
+    //   不再给按钮多录一层 —— 否则滚动时每帧要多跑一遍整页绘制。
+    // - 侧边 rail / 无玻璃导航：底栏在左侧或没有，单独录右下角一小块。
+    val backToTopHost = remember { BackToTopHost() }
+    val glassControlsEnabled = liquidGlassConfig.controlsEnabled && isPlatformGlassSupported()
+    val backToTopSharesNavBand = liquidGlassEnabled && navAxis == NavAxis.Horizontal
+    val backToTopOwnBackdrop = if (backToTopSharesNavBand) null else rememberPlatformLayerBackdrop()
+    val backToTopBackdrop: GlassBackdrop? =
+        if (backToTopSharesNavBand) liquidBackdrop else backToTopOwnBackdrop
+    val backToTopCornerPx = with(density) { BackToTopCornerSide.toPx() }
+    val backToTopCornerBounds: (Size) -> Rect? = remember(backToTopCornerPx) {
         { size ->
-            val extentPx = with(density) { navBandExtent.toPx() }
+            val side = backToTopCornerPx
+            Rect(
+                left = (size.width - side).coerceAtLeast(0f),
+                top = (size.height - side).coerceAtLeast(0f),
+                right = size.width,
+                bottom = size.height,
+            )
+        }
+    }
+    val pauseBackToTopRecording: () -> Boolean = remember(
+        backToTopHost,
+        pagerState,
+        sheetHost,
+        glassControlsEnabled,
+        navHidden,
+    ) {
+        {
+            !glassControlsEnabled ||
+                navHidden ||
+                pagerState.isScrollInProgress ||
+                sheetHost.request != null ||
+                backToTopHost.targetOf(pagerState.targetPage)?.shouldShow?.value != true
+        }
+    }
+    val recordedBandExtent = if (backToTopSharesNavBand) {
+        maxOf(navBandExtent, BackToTopBandExtent)
+    } else {
+        navBandExtent
+    }
+    val liquidBackdropBounds: (Size) -> Rect? = remember(density, recordedBandExtent, navAxis) {
+        { size ->
+            val extentPx = with(density) { recordedBandExtent.toPx() }
             if (navAxis == NavAxis.Horizontal) {
                 Rect(0f, size.height - extentPx, size.width, size.height)
             } else {
@@ -163,6 +217,12 @@ fun MainShell(
         }
     }
     val navReserve = NavMetrics.reserveDp(liquidGlassEnabled, navAxis).dp
+    // 悬浮按钮要压在底部导航之上：玻璃导航是「留白 + 胶囊」，实体导航还要多让一个底栏高度
+    val backToTopBottomGap = when {
+        railMode -> 16.dp
+        liquidGlassEnabled -> (NavMetrics.MARGIN_DP + NavMetrics.BAR_CROSS_DP + 12).dp
+        else -> 92.dp
+    }
     val pageContentPadding: PaddingValues = when {
         // 与原版桌面一致：二级路由（详情/分区/设置子页）与播放页不渲染导航，也不保留导航占位
         navHidden -> PaddingValues(0.dp)
@@ -245,6 +305,17 @@ fun MainShell(
                             } else {
                                 Modifier
                             }
+                        )
+                        .then(
+                            if (!backToTopSharesNavBand && !navHidden && glassControlsEnabled) {
+                                Modifier.platformLayerBackdrop(
+                                    backToTopOwnBackdrop ?: liquidBackdrop,
+                                    backToTopCornerBounds,
+                                    pauseBackToTopRecording,
+                                )
+                            } else {
+                                Modifier
+                            }
                         ),
                 ) {
                     HorizontalPager(
@@ -262,7 +333,11 @@ fun MainShell(
                                 Lifecycle.State.STARTED
                             }
                         )
-                        CompositionLocalProvider(LocalLifecycleOwner provides pageLifecycleOwner) {
+                        CompositionLocalProvider(
+                            LocalLifecycleOwner provides pageLifecycleOwner,
+                            LocalBackToTopHost provides backToTopHost,
+                            LocalBackToTopPage provides page,
+                        ) {
                             page(page, pageContentPadding, selectTab)
                         }
                     }
@@ -346,6 +421,17 @@ fun MainShell(
                         )
                     }
                 }
+            }
+            if (!navHidden) {
+                BackToTopFabOverlay(
+                    host = backToTopHost,
+                    pageIndex = { pagerState.targetPage },
+                    backdrop = backToTopBackdrop,
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .windowInsetsPadding(WindowInsets.navigationBars)
+                        .padding(end = 16.dp, bottom = backToTopBottomGap),
+                )
             }
             SheetHost(sheetHost)
         }

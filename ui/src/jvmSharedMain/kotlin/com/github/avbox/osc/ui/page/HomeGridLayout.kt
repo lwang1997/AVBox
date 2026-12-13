@@ -62,6 +62,7 @@ import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.ui.WindowSize
+import com.github.avbox.osc.ui.components.BackToTopEffect
 import com.github.avbox.osc.ui.components.FilterSheet
 import com.github.avbox.osc.ui.components.SkeletonBox
 import com.github.avbox.osc.ui.components.VodCard
@@ -161,6 +162,8 @@ fun HomeGridLayout(
             val tabPartition = partitions.firstOrNull { it.sort.id == tabId }
             val tabSort = tabPartition?.sort ?: sorts.firstOrNull { it.id == tabId }
             val tabGridState = gridStates.getOrPut(tabId) { LazyGridState() }
+            // 只让当前分区接管「回到顶部」，Crossfade 的另一半退场中不应抢注册
+            if (tabId == selectedSortId) BackToTopEffect(tabGridState)
             val tabVideos = tabPartition?.videos.orEmpty()
             val tabStyle = tabVideos.firstOrNull()?.style ?: tabSort?.style() ?: sourceKey?.vodStyle()
             val folderList = tabSort?.isFolderClass() == true

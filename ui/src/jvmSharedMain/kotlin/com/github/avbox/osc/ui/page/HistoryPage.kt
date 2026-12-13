@@ -37,6 +37,7 @@ import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.ui.WindowSize
 import com.github.avbox.osc.ui.uniqueLazyKeys
 import com.github.avbox.osc.ui.components.AVBoxOptionSheet
+import com.github.avbox.osc.ui.components.BackToTopEffect
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
@@ -77,6 +78,7 @@ fun HistoryTab(
 ) {
     val nowMsState = rememberMinuteTickState()
     var menuTarget by remember { mutableStateOf<VodInfo?>(null) }
+    BackToTopEffect(listState)
 
     when {
         incognito -> LoadStateBox(

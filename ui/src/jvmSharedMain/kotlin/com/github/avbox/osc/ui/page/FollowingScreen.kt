@@ -59,6 +59,7 @@ import com.github.avbox.osc.ui.WindowSize
 import com.github.avbox.osc.ui.uniqueLazyKeys
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
+import com.github.avbox.osc.ui.components.BackToTopEffect
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.ProvideTmdbPosterLookup
@@ -99,6 +100,7 @@ fun FollowingScreen(
     val navBottom = contentPadding.calculateBottomPadding()
 
     val listState = rememberLazyGridState()
+    BackToTopEffect(listState)
     val topBarExpanded = remember { mutableStateOf(true) }
     val atTop by remember {
         derivedStateOf { !listState.canScrollBackward && topBarExpanded.value }

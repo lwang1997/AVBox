@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.navbar.InteractiveHighlight
 import com.github.avbox.osc.ui.theme.LiquidGlassState
@@ -44,12 +45,21 @@ fun Modifier.glassSurface(
     pressEffect: Boolean = true,
 ): Modifier = glassSurface(emptyGlassBackdrop(), shape, fallbackColor, pressEffect)
 
+/**
+ * 采样 [backdrop] 的玻璃表面（顶栏按钮 / 悬浮按钮共用）。
+ *
+ * @param lensCap 折射上限：顶栏那种横向胶囊用整块面板的一半即可，但 48dp 的圆钮
+ *   套同一个上限会被扭曲成鱼眼，所以按控件尺寸单独收一档。
+ * @param shadowRadius 投影扩散半径：悬浮在内容之上的按钮比顶栏按钮要多一点层次。
+ */
 @Composable
-private fun Modifier.glassSurface(
+fun Modifier.glassSurface(
     backdrop: GlassBackdrop?,
     shape: Shape,
     fallbackColor: Color,
-    pressEffect: Boolean,
+    pressEffect: Boolean = true,
+    lensCap: Dp? = null,
+    shadowRadius: Dp = 8.dp,
 ): Modifier {
     val config = LiquidGlassState.config
     val glassEnabled = backdrop != null &&
@@ -82,7 +92,9 @@ private fun Modifier.glassSurface(
             )
             blur(blurPx)
             if (supportsLens) {
-                val refraction = min(distortionPx, size.minDimension / 2f)
+                val naturalCap = size.minDimension / 2f
+                val cap = lensCap?.toPx()?.coerceAtMost(naturalCap) ?: naturalCap
+                val refraction = min(distortionPx, cap)
                 lens(
                     refraction,
                     refraction,
@@ -93,7 +105,7 @@ private fun Modifier.glassSurface(
         highlight = { GlassHighlight.Default },
         shadow = {
             GlassShadow(
-                radius = 8.dp,
+                radius = shadowRadius,
                 color = Color.Black.copy(if (isLightTheme) 0.1f else 0.2f),
             )
         },

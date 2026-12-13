@@ -58,6 +58,7 @@ import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
 import com.github.avbox.osc.ui.components.ProvideTmdbPosterLookup
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
+import com.github.avbox.osc.ui.components.BackToTopBox
 import com.github.avbox.osc.bean.VodStyle
 import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardMenu
@@ -362,37 +363,39 @@ private fun VideoGrid(
     LaunchedEffect(resetKey) {
         if (resetKey != null) gridState.scrollToItem(0)
     }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(gridColumns),
-        state = gridState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding + 28.dp, bottom = 8.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp),
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        itemsIndexed(videos, key = { i, video -> "${i}_${video.id}_${video.name}" }) { _, video ->
-            VodCard(
-                video = video,
-                onClick = { onCardClick(video) },
-                onLongClick = { onCardLongClick(video) },
-                style = if (folderList) VodCardStyle.List else pageStyle.cardLayout(),
-                aspectRatio = pageStyle.cardAspectRatio(),
-            )
-        }
-        if (enableLoadMore) {
-            item(span = { GridItemSpan(maxLineSpan) }) {
-                LaunchedEffect(videos.size) { onLoadMore() }
+    BackToTopBox(state = gridState, bottomPadding = 20.dp) {
+        LazyVerticalGrid(
+            columns = GridCells.Fixed(gridColumns),
+            state = gridState,
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = topPadding + 28.dp, bottom = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(videos, key = { i, video -> "${i}_${video.id}_${video.name}" }) { _, video ->
+                VodCard(
+                    video = video,
+                    onClick = { onCardClick(video) },
+                    onLongClick = { onCardLongClick(video) },
+                    style = if (folderList) VodCardStyle.List else pageStyle.cardLayout(),
+                    aspectRatio = pageStyle.cardAspectRatio(),
+                )
+            }
+            if (enableLoadMore) {
+                item(span = { GridItemSpan(maxLineSpan) }) {
+                    LaunchedEffect(videos.size) { onLoadMore() }
+                }
             }
         }
-    }
-    if (enableLoadMore) {
-        LaunchedEffect(gridState, videos.size) {
-            snapshotFlow { gridState.layoutInfo }
-                .first { info ->
-                    val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@first false
-                    shouldPrefetchNextPage(last, info.totalItemsCount, gridColumns)
-                }
-            onLoadMore()
+        if (enableLoadMore) {
+            LaunchedEffect(gridState, videos.size) {
+                snapshotFlow { gridState.layoutInfo }
+                    .first { info ->
+                        val last = info.visibleItemsInfo.lastOrNull()?.index ?: return@first false
+                        shouldPrefetchNextPage(last, info.totalItemsCount, gridColumns)
+                    }
+                onLoadMore()
+            }
         }
     }
     }
