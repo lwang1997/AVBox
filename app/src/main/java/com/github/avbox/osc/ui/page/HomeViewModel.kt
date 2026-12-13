@@ -28,6 +28,7 @@ import com.github.avbox.osc.util.HomeSettings
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.LanguageManager
+import com.github.avbox.osc.util.SiteManageRules
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -76,6 +77,10 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     val currentSource = _currentSource.asStateFlow()
     private val _sources = MutableStateFlow<List<SourceBean>>(emptyList())
     val sources = _sources.asStateFlow()
+
+    /** 站点管理面板状态（排序 / 隐藏 / 密码保护）。 */
+    private val _siteManage = MutableStateFlow(SiteManageUiState())
+    val siteManage = _siteManage.asStateFlow()
     // 站点状态由 api 层的真实使用埋点与闲时补查产生，VM 只读投影
     val sourceHealth: StateFlow<Map<String, SiteHealth>> get() = SiteHealthChecker.results
     private val _subscribeItems = MutableStateFlow<List<SubscribeSource>>(emptyList())
@@ -179,7 +184,7 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
                 reload()
             }
         }
-        _sources.value = ApiConfig.get().switchSourceBeanList()
+        refreshSiteLists()
         _currentSource.value = ApiConfig.get().homeSourceBean()
         refreshSubscribes()
         scope.launch {
@@ -207,11 +212,17 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
                     AppGraph.historyRepository.observeVodRecords(cid, CONTINUE_WATCHING_QUERY_LIMIT)
                 },
                 HomeSettings.continueWatchingFlow,
-            ) { records, enabled ->
+                // 站点隐藏 / 密码保护状态变化时重算，保证观看记录同步隐藏
+                SiteManageRules.version,
+            ) { records, enabled, _ ->
                 if (!enabled || HistoryHelper.isIncognito()) {
                     emptyList()
                 } else {
-                    records.sortedByDescending { it.updateTime }.take(CONTINUE_WATCHING_SHOW_COUNT)
+                    val apiUrl = currentApiUrl()
+                    records
+                        .filterNot { SiteManageRules.isSiteHidden(apiUrl, it.sourceKey) }
+                        .sortedByDescending { it.updateTime }
+                        .take(CONTINUE_WATCHING_SHOW_COUNT)
                 }
             }.collect { list -> _continueWatching.value = list }
         }
@@ -263,13 +274,66 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
         }
     }
 
+    private fun currentApiUrl(): String = KV.get(KVKeys.API_URL, "")
+
+    /** 按站点管理规则（排序 / 隐藏 / 密码保护）重算抽屉列表与管理面板状态。 */
+    private fun refreshSiteLists() {
+        val apiUrl = currentApiUrl()
+        val raw = ApiConfig.get().switchSourceBeanList()
+        _sources.value = SiteManageRules.apply(raw, apiUrl)
+        _siteManage.value = SiteManageUiState(
+            sources = SiteManageRules.ordered(raw, apiUrl),
+            hidden = SiteManageRules.hidden(apiUrl),
+            protectedSites = SiteManageRules.protected(apiUrl),
+            hasPassword = SiteManageRules.hasPassword(),
+            unlocked = SiteManageRules.isUnlocked(),
+        )
+    }
+
+    fun reorderSites(keys: List<String>) {
+        SiteManageRules.setOrder(currentApiUrl(), keys)
+        refreshSiteLists()
+    }
+
+    fun toggleSiteHidden(key: String, hidden: Boolean) {
+        SiteManageRules.setHidden(currentApiUrl(), key, hidden)
+        refreshSiteLists()
+    }
+
+    fun toggleSiteProtected(key: String, protected: Boolean) {
+        SiteManageRules.setProtected(currentApiUrl(), key, protected)
+        refreshSiteLists()
+    }
+
+    fun unlockSites(password: String): Boolean {
+        val ok = SiteManageRules.verifyPassword(password)
+        if (ok) refreshSiteLists()
+        return ok
+    }
+
+    fun setSitePassword(password: String) {
+        SiteManageRules.setPassword(password)
+        refreshSiteLists()
+    }
+
+    fun lockSites() {
+        SiteManageRules.lock()
+        refreshSiteLists()
+    }
+
     fun loadHome() {
-        _sources.value = ApiConfig.get().switchSourceBeanList()
+        refreshSiteLists()
         refreshSubscribes()
         val home = ApiConfig.get().homeSourceBean()
-        loadingSourceKey = if (home.key.isNullOrEmpty()) null else home.key
-        AppLog.i("echo--sort-loadHome: key=${loadingSourceKey} name=${home.name} srcCount=${_sources.value.size}")
-        _currentSource.value = home
+        // 站点被用户隐藏/保护后，回落到抽屉里第一个可见站点，避免首页显示列表外的源
+        val resolved = if (_sources.value.any { it.key == home.key }) {
+            home
+        } else {
+            _sources.value.firstOrNull() ?: home
+        }
+        loadingSourceKey = if (resolved.key.isNullOrEmpty()) null else resolved.key
+        AppLog.i("echo--sort-loadHome: key=${loadingSourceKey} name=${resolved.name} srcCount=${_sources.value.size}")
+        _currentSource.value = resolved
         _pageLoading.value = true
         sortsLoaded.value = false
         _sortLoadFailed.value = false

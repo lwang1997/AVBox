@@ -56,8 +56,10 @@ import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
+import kotlinx.coroutines.flow.combine
 import com.github.avbox.osc.util.SearchSettingsState
 import com.github.avbox.osc.util.SearchVariants
+import com.github.avbox.osc.util.SiteManageRules
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.page.HomeGridActions
@@ -69,6 +71,7 @@ import com.github.avbox.osc.ui.page.HomeScreenState
 import com.github.avbox.osc.ui.page.HomeSubscribeOption
 import com.github.avbox.osc.ui.page.Partition
 import com.github.avbox.osc.ui.page.PartitionState
+import com.github.avbox.osc.ui.page.SiteManageUiState
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
@@ -143,12 +146,20 @@ fun DesktopBrowsePage(
         if (!repo.loaded) repo.load(useCache = true)
         controller.ensureSource()
         // 继续观看：Room 历史流（与手机端同一套数据层；Room 流在 DB 变化时自动重发）
-        DesktopGraph.historyRepository.observeVodRecords(CurrentSubscription.cid(), 8)
+        // 叠加站点管理状态：被隐藏 / 受密码保护且锁定的站点，其观看记录一并隐藏
+        combine(
+            DesktopGraph.historyRepository.observeVodRecords(CurrentSubscription.cid(), 8),
+            SiteManageRules.version,
+        ) { records, _ -> records }
             .collect { records ->
                 controller.continueWatching = if (HistoryHelper.isIncognito()) {
                     emptyList()
                 } else {
-                    records.sortedByDescending { it.updateTime }.take(HOME_CONTINUE_SHOW_COUNT)
+                    val apiUrl = repo.apiUrl
+                    records
+                        .filterNot { SiteManageRules.isSiteHidden(apiUrl, it.sourceKey) }
+                        .sortedByDescending { it.updateTime }
+                        .take(HOME_CONTINUE_SHOW_COUNT)
                 }
             }
     }
@@ -315,6 +326,7 @@ fun DesktopBrowsePage(
             activeSubscribeIndex = controller.activeSubscribeIndex,
             searchSources = controller.searchableSources,
             searchPickedKeys = controller.searchPickedKeys,
+            siteManage = controller.siteManage,
         ),
         actions = HomeScreenActions(
             onRefresh = { controller.refresh() },
@@ -334,6 +346,12 @@ fun DesktopBrowsePage(
             onSwitchSubscribe = { controller.switchSubscribe(it) },
             onOpenSources = { controller.probeSourceHealth() },
             onApplySearchSources = controller::applySearchSources,
+            onSiteManageReorder = controller::reorderSites,
+            onSiteManageToggleHidden = controller::toggleSiteHidden,
+            onSiteManageToggleProtected = controller::toggleSiteProtected,
+            onUnlockSites = controller::unlockSites,
+            onSetSitePassword = controller::setSitePassword,
+            onLockSites = controller::lockSites,
             onOpenSearch = { searchOpen = true },
             onSearchSimilar = { keyword ->
                 // 「搜索相似」直接进独立搜索页，而不是旧的分区网格
@@ -512,6 +530,13 @@ class DesktopBrowseController(
     var sources: List<SourceBean> by mutableStateOf(emptyList())
         private set
 
+    /** 站点管理面板状态（排序 / 隐藏 / 密码保护），与抽屉共用同一份站点数据。 */
+    var siteManage: SiteManageUiState by mutableStateOf(SiteManageUiState())
+        private set
+
+    /** 未过滤的站点（含隐藏 / 受保护站点），[sources] 与 [siteManage] 都由它派生。 */
+    private var rawSites: List<SourceBean> = emptyList()
+
     var source: SourceBean? by mutableStateOf(null)
         private set
 
@@ -620,7 +645,8 @@ class DesktopBrowseController(
             sortLoading = false
             result.fold(
                 onSuccess = { loaded ->
-                    sources = loaded
+                    rawSites = loaded
+                    refreshSiteLists()
                     source = repo.homeSource()
                     sorts = emptyList()
                     partitions = emptyList()
@@ -642,7 +668,8 @@ class DesktopBrowseController(
             val result = repo.load(useCache = true)
             result.fold(
                 onSuccess = { loaded ->
-                    sources = loaded
+                    rawSites = loaded
+                    refreshSiteLists()
                     source = repo.homeSource()
                     sorts = emptyList()
                     partitions = emptyList()
@@ -655,7 +682,8 @@ class DesktopBrowseController(
                     if (source == null) pageLoading = false else refresh()
                 },
                 onFailure = {
-                    sources = emptyList()
+                    rawSites = emptyList()
+                    refreshSiteLists()
                     source = null
                     pageLoading = false
                     error = "配置加载失败：" + it.message
@@ -665,11 +693,72 @@ class DesktopBrowseController(
     }
 
     fun ensureSource() {
-        sources = repo.sites()
+        rawSites = repo.sites()
+        refreshSiteLists()
         if (source == null) {
             source = repo.homeSource()
             source?.let { refresh() }
         }
+    }
+
+    /** 按站点管理规则重算抽屉列表与管理面板状态。 */
+    private fun refreshSiteLists() {
+        val apiUrl = repo.apiUrl
+        sources = SiteManageRules.apply(rawSites, apiUrl)
+        siteManage = SiteManageUiState(
+            sources = SiteManageRules.ordered(rawSites, apiUrl),
+            hidden = SiteManageRules.hidden(apiUrl),
+            protectedSites = SiteManageRules.protected(apiUrl),
+            hasPassword = SiteManageRules.hasPassword(),
+            unlocked = SiteManageRules.isUnlocked(),
+        )
+    }
+
+    fun reorderSites(keys: List<String>) {
+        SiteManageRules.setOrder(repo.apiUrl, keys)
+        refreshSiteLists()
+    }
+
+    fun toggleSiteHidden(key: String, hidden: Boolean) {
+        SiteManageRules.setHidden(repo.apiUrl, key, hidden)
+        refreshSiteLists()
+        fallbackIfCurrentHidden()
+    }
+
+    fun toggleSiteProtected(key: String, protected: Boolean) {
+        SiteManageRules.setProtected(repo.apiUrl, key, protected)
+        refreshSiteLists()
+        fallbackIfCurrentHidden()
+    }
+
+    fun unlockSites(password: String): Boolean {
+        val ok = SiteManageRules.verifyPassword(password)
+        if (ok) refreshSiteLists()
+        return ok
+    }
+
+    fun setSitePassword(password: String) {
+        SiteManageRules.setPassword(password)
+        refreshSiteLists()
+    }
+
+    fun lockSites() {
+        SiteManageRules.lock()
+        refreshSiteLists()
+        fallbackIfCurrentHidden()
+    }
+
+    /** 当前播放的站点被隐藏/保护后，回到可展示的首页源，避免抽屉里选不到它。 */
+    private fun fallbackIfCurrentHidden() {
+        val current = source ?: return
+        if (sources.any { it.key == current.key }) return
+        source = repo.homeSource()
+        sorts = emptyList()
+        partitions = emptyList()
+        activeSortId = null
+        sortLoadFailed = false
+        loadingKeys.clear()
+        refresh()
     }
 
     /** 打开源抽屉时补齐健康采样：只查没有近期数据的站点，低并发执行。 */

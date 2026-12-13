@@ -8,6 +8,7 @@ import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.DefaultConfig
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
+import com.github.avbox.osc.util.SiteManageRules
 import com.github.avbox.osc.util.UriUtils
 import com.github.avbox.desktop.jarhost.DesktopJarHost
 import com.google.gson.JsonObject
@@ -154,13 +155,17 @@ class DesktopConfigRepository(val dataDir: File) {
         // 「配置 • 中心」不是点播源：抽屉里保留，但绝不能成为首页默认源
         val channels = sites.filterNot { isConfigCenterSource(it) }
         if (channels.isEmpty()) return null
+        // 站点管理（排序 / 隐藏 / 密码保护）叠加在配置自身的 hide 之上；
+        // 全部被隐藏/保护时回退到完整列表，避免首页直接空白。
+        val visible = SiteManageRules.apply(channels, apiUrl)
+        val pool = visible.ifEmpty { channels }
         val remembered = rememberedSourceKey()
         if (remembered.isNotEmpty()) {
-            channels.firstOrNull { it.key == remembered && !it.isHidden() }?.let { return it }
+            pool.firstOrNull { it.key == remembered && !it.isHidden() }?.let { return it }
         }
-        return channels.firstOrNull { it.isIndexSource && !it.isHidden() }
-            ?: channels.firstOrNull { !it.isHidden() }
-            ?: channels.first()
+        return pool.firstOrNull { it.isIndexSource && !it.isHidden() }
+            ?: pool.firstOrNull { !it.isHidden() }
+            ?: pool.first()
     }
 
     /** 上次选中站点的 key，未选过或读不到时为空串。 */
@@ -177,7 +182,8 @@ class DesktopConfigRepository(val dataDir: File) {
         }
     }
 
-    fun searchableSites(): List<SourceBean> = sites.filter { it.isSearchable() && !it.isHidden() }
+    fun searchableSites(): List<SourceBean> =
+        SiteManageRules.apply(sites.filter { it.isSearchable() && !it.isHidden() }, apiUrl)
 
     /** 切换配置地址：写入 KV（`api_url`），并清掉内存/磁盘缓存。 */
     fun switchTo(url: String) {

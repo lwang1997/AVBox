@@ -1163,4 +1163,20 @@
     <string name="proxy_loading">Loading…</string>
     <string name="proxy_close">Close</string>
     <string name="proxy_manual_name">Manual node</string>
+    <string name="settings_site_manage">Site management</string>
+    <string name="site_manage_subtitle">Reorder, hide, and password-protect sites</string>
+    <string name="site_manage_order_hint">Long-press and drag to reorder sites</string>
+    <string name="site_manage_reset_order">Reset order</string>
+    <string name="site_manage_hide">Hidden</string>
+    <string name="site_manage_protected">Password protected</string>
+    <string name="site_manage_password_title">Site management password</string>
+    <string name="site_manage_password_hint">Protected sites stay hidden until a password is set</string>
+    <string name="site_manage_unlock">Enter password to show protected sites</string>
+    <string name="site_manage_locked">Locked</string>
+    <string name="site_manage_unlocked">Unlocked</string>
+    <string name="site_manage_password_set">Password set</string>
+    <string name="site_manage_password_wrong">Wrong password</string>
+    <string name="site_manage_set_password">Set password</string>
+    <string name="site_manage_password_change">Change password</string>
+    <string name="site_manage_password_clear">Clear password</string>
 </resources>

@@ -1168,4 +1168,20 @@
     <string name="proxy_loading">加载中…</string>
     <string name="proxy_close">关闭</string>
     <string name="proxy_manual_name">手动节点</string>
+    <string name="settings_site_manage">站点管理</string>
+    <string name="site_manage_subtitle">排序、隐藏与密码保护</string>
+    <string name="site_manage_order_hint">长按拖动调整站点顺序</string>
+    <string name="site_manage_reset_order">恢复默认顺序</string>
+    <string name="site_manage_hide">隐藏</string>
+    <string name="site_manage_protected">密码保护</string>
+    <string name="site_manage_password_title">站点管理密码</string>
+    <string name="site_manage_password_hint">未设置密码时，受保护站点不会显示</string>
+    <string name="site_manage_unlock">输入密码显示受保护站点</string>
+    <string name="site_manage_locked">已锁定</string>
+    <string name="site_manage_unlocked">已解锁</string>
+    <string name="site_manage_password_set">密码已设置</string>
+    <string name="site_manage_password_wrong">密码错误</string>
+    <string name="site_manage_set_password">设置密码</string>
+    <string name="site_manage_password_change">修改密码</string>
+    <string name="site_manage_password_clear">清除密码</string>
 </resources>

@@ -20,6 +20,7 @@ import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.SearchSettingsState
+import com.github.avbox.osc.util.SiteManageRules
 import com.github.avbox.osc.util.TrackMemory
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -60,7 +61,12 @@ class HistoryViewModel(
                         .flatMapLatest { limit -> history.observeVodRecords(cid, limit) }
                 },
                 snapshotFlow { UiSettingsState.config.incognito }.distinctUntilChanged(),
-            ) { list, hidden -> list to hidden }
+                // 站点隐藏 / 密码保护状态变化时重算，保证观看记录同步隐藏
+                SiteManageRules.version,
+            ) { list, hidden, _ ->
+                val apiUrl = KV.get(KVKeys.API_URL, "")
+                list.filterNot { SiteManageRules.isSiteHidden(apiUrl, it.sourceKey) } to hidden
+            }
                 .collect { (list, hidden) ->
                     _incognito.value = hidden
                     _items.value = if (hidden) emptyList() else list

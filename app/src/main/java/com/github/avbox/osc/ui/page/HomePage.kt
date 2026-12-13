@@ -48,6 +48,7 @@ fun HomePage(
     val subscribes by vm.subscribeItems.collectAsStateWithLifecycle()
     val activeSubscribeIndex by vm.activeSubscribeIndex.collectAsStateWithLifecycle()
     val sourceHealth by vm.sourceHealth.collectAsStateWithLifecycle()
+    val siteManage by vm.siteManage.collectAsStateWithLifecycle()
 
     LaunchedEffect(homeLayout) { vm.onLayoutChanged() }
     LaunchedEffect(vm) {
@@ -83,6 +84,7 @@ fun HomePage(
             tmdbCache = vm,
             searchSources = searchUi.sources,
             searchPickedKeys = searchUi.pickedKeys,
+            siteManage = siteManage,
         ),
         actions = HomeScreenActions(
             onRefresh = vm::reload,
@@ -105,6 +107,12 @@ fun HomePage(
             },
             onSearchSimilar = { context.jumpToSearch(it) },
             onApplySearchSources = { SearchSourcesState.applySelection(it) },
+            onSiteManageReorder = vm::reorderSites,
+            onSiteManageToggleHidden = vm::toggleSiteHidden,
+            onSiteManageToggleProtected = vm::toggleSiteProtected,
+            onUnlockSites = vm::unlockSites,
+            onSetSitePassword = vm::setSitePassword,
+            onLockSites = vm::lockSites,
             onOpenConfigManage = { ConfigManageActivity.start(context) },
             onOpenPartition = { PartitionListActivity.startForPartition(context, it) },
             onOpenDetail = { id, sourceKey, title, picture ->

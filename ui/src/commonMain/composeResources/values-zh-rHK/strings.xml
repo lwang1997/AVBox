@@ -447,4 +447,20 @@
     <string name="detail_douban_open">在豆瓣打開</string>
     <string name="detail_douban_useful">%1$d 有用</string>
     <string name="detail_douban_score">豆瓣 %1$s</string>
+    <string name="settings_site_manage">站點管理</string>
+    <string name="site_manage_subtitle">排序、隱藏與密碼保護</string>
+    <string name="site_manage_order_hint">長按拖動調整站點順序</string>
+    <string name="site_manage_reset_order">恢復預設順序</string>
+    <string name="site_manage_hide">隱藏</string>
+    <string name="site_manage_protected">密碼保護</string>
+    <string name="site_manage_password_title">站點管理密碼</string>
+    <string name="site_manage_password_hint">未設定密碼時，受保護站點不會顯示</string>
+    <string name="site_manage_unlock">輸入密碼顯示受保護站點</string>
+    <string name="site_manage_locked">已鎖定</string>
+    <string name="site_manage_unlocked">已解鎖</string>
+    <string name="site_manage_password_set">密碼已設定</string>
+    <string name="site_manage_password_wrong">密碼錯誤</string>
+    <string name="site_manage_set_password">設定密碼</string>
+    <string name="site_manage_password_change">修改密碼</string>
+    <string name="site_manage_password_clear">清除密碼</string>
 </resources>

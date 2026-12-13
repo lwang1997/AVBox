@@ -127,6 +127,8 @@ import com.github.avbox.ui.resources.ic_launcher_foreground
 import com.github.avbox.ui.resources.ic_more_vert
 import com.github.avbox.ui.resources.search_settings
 import com.github.avbox.ui.resources.settings_config_manage
+import com.github.avbox.ui.resources.settings_site_manage
+import com.github.avbox.ui.resources.site_manage_subtitle
 import com.github.avbox.ui.resources.toast_source_auto_disabled
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
@@ -168,6 +170,8 @@ data class HomeScreenState(
     val tmdbCache: TmdbPosterCache? = null,
     val searchSources: List<SourceBean> = emptyList(),
     val searchPickedKeys: Set<String> = emptySet(),
+    /** 站点管理面板状态（排序 / 隐藏 / 密码保护）。 */
+    val siteManage: SiteManageUiState = SiteManageUiState(),
 )
 
 /** 首页动作回调（页面跳转等平台差异全部留在宿主侧）。 */
@@ -187,6 +191,14 @@ class HomeScreenActions(
     val onOpenSources: () -> Unit = {},
     val onSearchSimilar: (String) -> Unit = {},
     val onApplySearchSources: (Set<String>) -> Unit = {},
+    /** 站点管理：保存顺序 / 隐藏 / 密码保护。 */
+    val onSiteManageReorder: (List<String>) -> Unit = {},
+    val onSiteManageToggleHidden: (String, Boolean) -> Unit = { _, _ -> },
+    val onSiteManageToggleProtected: (String, Boolean) -> Unit = { _, _ -> },
+    /** 抽屉输入框里的密码校验：通过返回 true（宿主同时刷新站点列表）。 */
+    val onUnlockSites: (String) -> Boolean = { false },
+    val onSetSitePassword: (String) -> Unit = {},
+    val onLockSites: () -> Unit = {},
     val onOpenConfigManage: () -> Unit = {},
     val onOpenPartition: (MovieSort.SortData) -> Unit = {},
     val onOpenDetail: (id: String?, sourceKey: String?, title: String?, picture: String?) -> Unit = { _, _, _, _ -> },
@@ -236,8 +248,17 @@ fun HomeScreen(
     var backdropSeed by remember { mutableStateOf<Int?>(null) }
     var backdropPic by remember { mutableStateOf("") }
     var showSourceSheet by remember { mutableStateOf(false) }
+    var showSiteManage by remember { mutableStateOf(false) }
+    // 抽屉退场动画结束后再打开管理面板：SheetHost 只有一个槽位，同时提交会互相顶掉
+    var pendingSiteManage by remember { mutableStateOf(false) }
     var showSearchSettings by remember { mutableStateOf(false) }
     var sourceQuery by remember { mutableStateOf("") }
+    LaunchedEffect(showSourceSheet, pendingSiteManage) {
+        if (!showSourceSheet && pendingSiteManage) {
+            pendingSiteManage = false
+            showSiteManage = true
+        }
+    }
     val backdropContainer by animateColorAsState(
         targetValue = backdropSeed
             ?.takeIf { homeLayout == HomeSettings.HomeLayout.Horizontal }
@@ -589,7 +610,14 @@ fun HomeScreen(
             SearchField(
                 query = sourceQuery,
                 onQueryChange = { sourceQuery = it },
-                onSearch = { keyboard?.hide() },
+                // 先当站点管理密码校验：命中即解锁并清空输入，不当作搜索词。
+                onSearch = {
+                    val input = sourceQuery.trim()
+                    if (input.isNotEmpty() && actions.onUnlockSites(input)) {
+                        sourceQuery = ""
+                    }
+                    keyboard?.hide()
+                },
                 hint = stringResource(Res.string.home_site_search_hint),
                 modifier = Modifier
                     .fillMaxWidth()
@@ -669,8 +697,23 @@ fun HomeScreen(
                 }
                 item {
                     SettingsGroup(title = null, modifier = Modifier.padding(top = 20.dp)) {
+                        // 只有宿主提供了站点管理数据时才显示（配置中心的 HomeScreen 复用不带这些能力）
+                        val manageAvailable = state.siteManage.sources.isNotEmpty()
                         SettingsCard(
-                            position = SettingsCardPosition.SINGLE,
+                            position = if (manageAvailable) SettingsCardPosition.FIRST else SettingsCardPosition.SINGLE,
+                            color = MaterialTheme.colorScheme.surfaceBright,
+                        ) {
+                            SettingsRow(
+                                title = stringResource(Res.string.settings_site_manage),
+                                subtitle = stringResource(Res.string.site_manage_subtitle),
+                                onClick = {
+                                    pendingSiteManage = true
+                                    dismissAnimated()
+                                },
+                            )
+                        }
+                        SettingsCard(
+                            position = if (manageAvailable) SettingsCardPosition.LAST else SettingsCardPosition.SINGLE,
                             color = MaterialTheme.colorScheme.surfaceBright,
                         ) {
                             SettingsRow(
@@ -685,6 +728,19 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showSiteManage) {
+        SiteManageSheet(
+            state = state.siteManage,
+            onReorder = actions.onSiteManageReorder,
+            onToggleHidden = actions.onSiteManageToggleHidden,
+            onToggleProtected = actions.onSiteManageToggleProtected,
+            onSetPassword = actions.onSetSitePassword,
+            onUnlock = actions.onUnlockSites,
+            onLock = actions.onLockSites,
+            onDismissRequest = { showSiteManage = false },
+        )
     }
 
     if (showSearchSettings) {

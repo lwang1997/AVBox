@@ -51,6 +51,8 @@ import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.osc.ui.platform.SegmentOption
 import com.github.avbox.osc.ui.settings.UiSettingsState
 import com.github.avbox.osc.util.HistoryHelper
+import com.github.avbox.osc.util.SiteManageRules
+import kotlinx.coroutines.flow.combine
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.collect_clear
 import com.github.avbox.ui.resources.collect_clear_message
@@ -186,8 +188,17 @@ fun DesktopRecordsPage(
         if (!repo.loaded) repo.load(useCache = true)
         sourcesReady = repo.loaded
         // 记录按线路（cid）隔离，与手机端同一规则；Room 流在 DB 变化时自动重发
-        DesktopGraph.historyRepository.observeVodRecords(CurrentSubscription.cid(), RECORDS_QUERY_LIMIT)
-            .collect { records -> historyItems = records.sortedByDescending { it.updateTime } }
+        // 叠加站点管理状态：被隐藏 / 受密码保护且锁定的站点，其观看记录一并隐藏
+        combine(
+            DesktopGraph.historyRepository.observeVodRecords(CurrentSubscription.cid(), RECORDS_QUERY_LIMIT),
+            SiteManageRules.version,
+        ) { records, _ -> records }
+            .collect { records ->
+                val apiUrl = repo.apiUrl
+                historyItems = records
+                    .filterNot { SiteManageRules.isSiteHidden(apiUrl, it.sourceKey) }
+                    .sortedByDescending { it.updateTime }
+            }
     }
     LaunchedEffect(repo) {
         DesktopGraph.collectRepository.observeAll()
