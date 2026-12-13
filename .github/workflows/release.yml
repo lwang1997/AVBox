@@ -249,11 +249,19 @@ jobs:
 
       - name: Install pybundle dependencies
         shell: bash
-        # ujson 是自检清单里的硬依赖；bs4 锁 4.12.3 —— 4.13 起会额外依赖 typing_extensions，
-        # 而裁剪清单里没有它，CI 上会表现成「bs4:ModuleNotFoundError」。
-        run: pip install --disable-pip-version-check requests lxml pycryptodome pyquery cryptography ujson "beautifulsoup4==4.12.3"
+        run: pip install --disable-pip-version-check -r desktop/tools/requirements-pybundle.txt
+
+      # 内核 123MB 且不入库，每次发版都联网拉一次太脆（限流/上游换名就挂）。
+      # key 带版本号：换内核时把 v1 改成 v2 即可让缓存失效。
+      - name: Cache libmpv
+        id: mpv-cache
+        uses: actions/cache@v4
+        with:
+          path: desktop/mpv/libmpv-2.dll
+          key: libmpv-win64-v1
 
       - name: Fetch libmpv (播放内核)
+        if: steps.mpv-cache.outputs.cache-hit != 'true'
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

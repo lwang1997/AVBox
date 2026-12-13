@@ -1,0 +1,87 @@
+name: Desktop Build Check
+
+# 只验证桌面端能打出 app image，不发版、不创建 Release。
+# 目的：把 pybundle / 版本号 / 依赖这类问题拦在 PR，而不是发版当天才发现。
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'source/**'
+      - 'ui/**'
+      - 'gradle.properties'
+      - 'gradle/**'
+      - '.github/workflows/desktop-build-check.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: .
+
+jobs:
+  build-app-image:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Set up Python (pybundle)
+        id: pysetup
+        uses: actions/setup-python@v7
+        with:
+          python-version: '3.10'
+
+      - name: Install pybundle dependencies
+        shell: bash
+        run: pip install --disable-pip-version-check -r desktop/tools/requirements-pybundle.txt
+
+      # 与 release.yml 共用同一个 key，发版那次基本能直接命中缓存。
+      - name: Cache libmpv
+        id: mpv-cache
+        uses: actions/cache@v4
+        with:
+          path: desktop/mpv/libmpv-2.dll
+          key: libmpv-win64-v1
+
+      - name: Fetch libmpv (播放内核)
+        if: steps.mpv-cache.outputs.cache-hit != 'true'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $hdr = @{ 'User-Agent' = 'AVBox-CI'; 'Accept' = 'application/vnd.github+json'; 'Authorization' = "Bearer $env:GH_TOKEN" }
+          $rels = Invoke-RestMethod -Headers $hdr -Uri 'https://api.github.com/repos/shinchiro/mpv-winbuild-cmake/releases?per_page=5'
+          $asset = $null
+          foreach ($r in $rels) {
+            $a = $r.assets | Where-Object { $_.name -like 'mpv-dev-x86_64-*.7z' } | Select-Object -First 1
+            if ($a) { $asset = $a; break }
+          }
+          if (-not $asset) { throw "shinchiro release 里找不到 mpv-dev-x86_64-*.7z" }
+          Write-Host "下载 $($asset.name) ($([math]::Round($asset.size/1MB,1)) MB)"
+          $tmp = Join-Path $env:RUNNER_TEMP 'mpv.7z'
+          curl.exe -L --retry 3 --retry-delay 5 -o $tmp $asset.browser_download_url
+          if ($LASTEXITCODE -ne 0) { throw "下载 mpv 失败" }
+          & "C:\Program Files\7-Zip\7z.exe" x $tmp "-o$env:RUNNER_TEMP\mpv" -y | Out-Null
+          $dll = Get-ChildItem "$env:RUNNER_TEMP\mpv" -Recurse -Filter 'libmpv-2.dll' | Select-Object -First 1
+          if (-not $dll) { throw "7z 包里没有 libmpv-2.dll" }
+          New-Item -ItemType Directory -Force -Path 'desktop/mpv' | Out-Null
+          Copy-Item $dll.FullName 'desktop/mpv/libmpv-2.dll' -Force
+          Write-Host "libmpv-2.dll $([math]::Round((Get-Item 'desktop/mpv/libmpv-2.dll').Length/1MB,1)) MB"
+
+      - name: Build app image
+        shell: bash
+        env:
+          AVBOX_PYTHON: ${{ steps.pysetup.outputs.python-path }}
+        run: ./gradlew :desktop:createDistributable --no-daemon --stacktrace

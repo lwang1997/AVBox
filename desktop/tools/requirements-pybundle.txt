@@ -1,0 +1,20 @@
+# 桌面安装包内置 CPython 的第三方依赖（build_pybundle.py 裁剪时按这份清单装）。
+# 与脚本里的 BUNDLE_PKGS / BUNDLE_MODULES 对应：只在这里加、那边没加，不会进包。
+#
+# beautifulsoup4 必须锁 4.12.x：4.13 起多依赖 typing_extensions，而裁剪清单里没有它，
+# CI 上会表现成「bs4:ModuleNotFoundError」。其余给宽区间，避免某天被自动升级打断发版。
+
+requests>=2.31,<3
+urllib3>=2.0,<3
+certifi>=2024.2
+charset-normalizer>=3.3,<4
+idna>=3.6,<4
+lxml>=5.0,<7
+pycryptodome>=3.20,<4
+pyquery>=2.0,<3
+cssselect>=1.2,<2
+cryptography>=42,<50
+cffi>=1.16,<3
+ujson>=5.9,<6
+beautifulsoup4==4.12.3
+soupsieve>=2.5,<3
