@@ -359,6 +359,20 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 批量体检链路自检：AVBox --selftest-health [源key] [--limit N]
+    if (args.contains("--selftest-health")) {
+        val rest = args.dropWhile { it != "--selftest-health" }.drop(1)
+        val limitIndex = rest.indexOf("--limit")
+        val limitValueIndex = if (limitIndex >= 0) limitIndex + 1 else -1
+        val limit = rest.getOrNull(limitValueIndex)?.toIntOrNull() ?: 0
+        val key = rest.withIndex()
+            .firstOrNull { (index, value) -> !value.startsWith("-") && index != limitValueIndex }
+            ?.value
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runHealth(dataDir, key, limit)
+        println("[selftest-health] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     // 单源原始响应：AVBox --selftest-raw <源key> <动作> [tid]（看未解析原文，定位空列表）
     if (args.contains("--selftest-raw")) {
         val rest = args.dropWhile { it != "--selftest-raw" }.drop(1).filter { !it.startsWith("-") }

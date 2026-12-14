@@ -75,6 +75,114 @@ object DesktopSelfTest {
     }
 
     /**
+     * 批量体检链路自检（无 GUI）：`AVBox --selftest-health [源key] [--limit N]`。
+     *
+     * 走与「源工具 → 批量体检」完全相同的 [DesktopSourceHealthController] + [DesktopSourceHealthRunner]：
+     * 打印每站结论与汇总，并核对结论是否真的写回了 [DesktopSiteHealth]（首页/换源标识读的就是它）。
+     */
+    fun runHealth(dataDir: File, onlyKey: String? = null, limit: Int = 0): Int = runBlocking {
+        val repo = DesktopConfigRepository(dataDir)
+        DesktopPyBridge.apiBase = { repo.apiUrl }
+        val client = DesktopSourceClient(
+            globalJar = { repo.spiderJar },
+            pySource = { DesktopPyBridge.get() },
+            configUrl = { repo.apiUrl },
+        )
+        val sites = repo.load(useCache = true).getOrElse {
+            println("[selftest-health] FAIL 配置加载: " + it.message)
+            return@runBlocking 1
+        }
+        var targets = sites.filter { bean ->
+            val key = bean.key
+            val api = bean.api.orEmpty().trim()
+            !key.isNullOrEmpty() && api.isNotEmpty() && !api.startsWith("custom_") &&
+                key != "push_agent" && bean.type in setOf(0, 1, 3, 4)
+        }
+        if (onlyKey != null) {
+            targets = targets.filter { it.key == onlyKey }
+            if (targets.isEmpty()) {
+                println("[selftest-health] FAIL 没有可体检的 key=" + onlyKey)
+                return@runBlocking 4
+            }
+        }
+        if (limit > 0) targets = targets.take(limit)
+        println(
+            "[selftest-health] dataDir=" + dataDir.absolutePath + " 站点 " + sites.size +
+                " 个，本轮体检 " + targets.size + " 个，网络=" + DesktopSiteHealth.isOnline(),
+        )
+        if (targets.isEmpty()) {
+            println("[selftest-health] FAIL 没有可体检站点")
+            return@runBlocking 2
+        }
+
+        val controller = DesktopSourceHealthController(this, client) { targets }
+        controller.refreshSources()
+        println("[selftest-health] available=" + controller.state.value.available)
+        controller.start()
+        val deadline = System.currentTimeMillis() + 10 * 60 * 1000
+        while (controller.state.value.running && System.currentTimeMillis() < deadline) {
+            kotlinx.coroutines.delay(300)
+        }
+        val state = controller.state.value
+        if (state.running) {
+            println("[selftest-health] FAIL 10 分钟未跑完")
+            controller.cancel()
+            return@runBlocking 5
+        }
+        if (state.rows.isEmpty()) {
+            println("[selftest-health] FAIL 没有任何结果行")
+            return@runBlocking 6
+        }
+        state.rows.forEach { row ->
+            println(
+                "[selftest-health] " + label(row.status) + " " + row.name + " (" + row.key + ") " +
+                    row.engine + " " + row.latencyMs + "ms " + row.detail,
+            )
+        }
+        val summary = state.summary
+        println(
+            "[selftest-health] 汇总 total=" + summary.total + " ok=" + summary.ok + " slow=" + summary.slow +
+                " fail=" + summary.fail + " skip=" + summary.skip + " elapsed=" + summary.elapsedMs + "ms" +
+                " finishedAt=" + state.finishedAt,
+        )
+
+        // 结论是否写回站点健康：跳过类（未参与探测）允许没有条目，其余必须与面板一致
+        val health = DesktopSiteHealth.results.value
+        var mismatch = 0
+        state.rows.forEach { row ->
+            val actual = health[row.key]?.state
+            val expected = when (row.status) {
+                com.github.avbox.osc.ui.page.HealthStatus.FAIL -> com.github.avbox.osc.bean.SiteHealth.State.BAD
+                com.github.avbox.osc.ui.page.HealthStatus.SKIP -> com.github.avbox.osc.bean.SiteHealth.State.NO_LIST
+                com.github.avbox.osc.ui.page.HealthStatus.SLOW -> com.github.avbox.osc.bean.SiteHealth.State.SLOW
+                com.github.avbox.osc.ui.page.HealthStatus.OK -> com.github.avbox.osc.bean.SiteHealth.State.GOOD
+            }
+            if (row.status == com.github.avbox.osc.ui.page.HealthStatus.SKIP && actual == null) return@forEach
+            if (actual != expected) {
+                mismatch++
+                println("[selftest-health] WARN 写回不一致 " + row.key + " 期望=" + expected + " 实际=" + actual)
+            }
+        }
+        println("[selftest-health] 健康写回 " + (state.rows.size - mismatch) + "/" + state.rows.size + " 一致")
+
+        // 面板的筛选/排序口径：失败在最前，同档按耗时从慢到快
+        val sorted = state.rows.sortedWith(compareBy({ it.status.ordinal }, { -it.latencyMs }, { it.name }))
+        println("[selftest-health] 排序一致=" + (sorted.map { it.key } == state.rows.map { it.key }))
+
+        val usable = summary.ok + summary.slow
+        val code = if (usable > 0 && mismatch == 0 && state.summary.total == state.rows.size) 0 else 3
+        println("[selftest-health] exit=" + code)
+        code
+    }
+
+    private fun label(status: com.github.avbox.osc.ui.page.HealthStatus): String = when (status) {
+        com.github.avbox.osc.ui.page.HealthStatus.OK -> "OK  "
+        com.github.avbox.osc.ui.page.HealthStatus.SLOW -> "SLOW"
+        com.github.avbox.osc.ui.page.HealthStatus.FAIL -> "FAIL"
+        com.github.avbox.osc.ui.page.HealthStatus.SKIP -> "SKIP"
+    }
+
+    /**
      * 直播链路自检（无 GUI）：`AVBox --selftest-live`。
      *
      * 配置里的 `lives` 有两种形态：内联 `{group, channels}` 分组，和 `{name,type,url}`

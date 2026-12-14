@@ -227,7 +227,7 @@ class DesktopSourceClient(
     }
 
     /** 分类树 + 首页推荐位。 */
-    suspend fun sorts(source: SourceBean): Outcome<AbsSortXml> = withContext(Dispatchers.IO) {
+    suspend fun sorts(source: SourceBean, recordHealth: Boolean = true): Outcome<AbsSortXml> = withContext(Dispatchers.IO) {
         if (!supports(source)) return@withContext Outcome.Err(unsupportedReason(source))
         val t0 = System.currentTimeMillis()
         val outcome = try {
@@ -261,7 +261,10 @@ class DesktopSourceClient(
             Outcome.Err(t.message ?: t.javaClass.simpleName)
         }
         // 首页请求即真实使用样本：成功/失败与耗时直接进站点健康。
-        DesktopSiteHealth.record(source, outcome is Outcome.Ok, System.currentTimeMillis() - t0)
+        // 体检自己会写权威结论（单次即可定档），传 false 避免同一站点被写两次、后到的旁路采样覆盖结论。
+        if (recordHealth) {
+            DesktopSiteHealth.record(source, outcome is Outcome.Ok, System.currentTimeMillis() - t0)
+        }
         outcome
     }
 

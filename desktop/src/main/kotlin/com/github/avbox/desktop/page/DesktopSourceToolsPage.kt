@@ -44,16 +44,17 @@ import com.github.avbox.desktop.data.DesktopConfigRepository
 import com.github.avbox.desktop.data.DesktopDebugAction
 import com.github.avbox.desktop.data.DesktopDebugRequest
 import com.github.avbox.desktop.data.DesktopDebugResult
-import com.github.avbox.desktop.data.DesktopSiteHealth
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.desktop.data.DesktopSourceDebugger
-import com.github.avbox.osc.bean.SiteHealth
+import com.github.avbox.desktop.data.DesktopSourceHealthController
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
 import com.github.avbox.osc.ui.components.SettingsGroup
 import com.github.avbox.osc.ui.components.TopBarActionBox
+import com.github.avbox.osc.ui.page.SourceHealthActions
+import com.github.avbox.osc.ui.page.SourceHealthScreen
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
@@ -77,12 +78,18 @@ fun DesktopSourceToolsPage(
 ) {
     var tab by remember { mutableIntStateOf(0) }
     var sources by remember { mutableStateOf(repo.sites()) }
+    // 控制器放在页级：切到「单源调试」再切回来时，体检结果仍在
+    val healthScope = rememberCoroutineScope()
+    val health = remember(client) {
+        DesktopSourceHealthController(healthScope, client) { sources }
+    }
 
     LaunchedEffect(Unit) {
         if (sources.isEmpty()) {
             repo.load(useCache = true)
             sources = repo.sites()
         }
+        health.refreshSources()
     }
 
     AppTopBarScaffold(
@@ -126,7 +133,7 @@ fun DesktopSourceToolsPage(
             if (tab == 0) {
                 DebugPanel(sources, client, Modifier.weight(1f))
             } else {
-                HealthPanel(sources, client, Modifier.weight(1f))
+                HealthPanel(health, Modifier.weight(1f))
             }
         }
     }
@@ -577,111 +584,23 @@ private fun DebugField(
 
 @Composable
 private fun HealthPanel(
-    sources: List<SourceBean>,
-    client: DesktopSourceClient,
+    controller: DesktopSourceHealthController,
     modifier: Modifier = Modifier,
 ) {
-    val scope = rememberCoroutineScope()
-    val health by DesktopSiteHealth.results.collectAsState()
-    val probing by DesktopSiteHealth.isProbing.collectAsState()
-
-    Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = 10.dp)) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Button(
-                enabled = !probing && sources.isNotEmpty(),
-                onClick = {
-                    DesktopSiteHealth.probe(
-                        scope = scope,
-                        sources = sources,
-                        supports = client::supports,
-                        force = true,
-                        probe = { client.sorts(it) },
-                    )
-                },
-            ) {
-                Text(if (probing) "体检中…" else "开始体检")
-            }
-            Text(
-                text = "对桌面端支持的站点并发发起首页请求，结果同步到站点健康（不影响播放）。",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+    val state by controller.state.collectAsState()
+    SourceHealthScreen(
+        state = state,
+        actions = remember(controller) {
+            SourceHealthActions(
+                onStart = controller::start,
+                onRetestFailed = controller::retestFailed,
+                onCancel = controller::cancel,
+                onExport = controller::exportReport,
+                onCopyFailures = controller::copyFailures,
             )
-        }
-        LazyColumn(
-            Modifier.fillMaxSize().padding(top = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(2.dp),
-        ) {
-            items(sources) { bean ->
-                val state = health[bean.key]?.state ?: SiteHealth.State.UNKNOWN
-                val latency = health[bean.key]?.latencyMs ?: 0L
-                val supported = client.supports(bean)
-                Row(
-                    Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(MaterialTheme.colorScheme.surfaceContainerHigh)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            text = bean.name.orEmpty().ifBlank { bean.key.orEmpty() },
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        Text(
-                            text = "type=" + bean.type + " · " + DesktopSourceDebugger.describeEngine(bean),
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    if (!supported) {
-                        Text(
-                            text = "桌面不支持",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Text(
-                            text = healthLabel(state),
-                            style = MaterialTheme.typography.labelMedium,
-                            color = healthColor(state),
-                        )
-                        if (latency > 0) {
-                            Text(
-                                text = "  " + latency + "ms",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-private fun healthLabel(state: SiteHealth.State): String = when (state) {
-    SiteHealth.State.GOOD -> "良好"
-    SiteHealth.State.SLOW -> "偏慢"
-    SiteHealth.State.BAD -> "异常"
-    SiteHealth.State.NO_LIST -> "无列表"
-    SiteHealth.State.UNKNOWN -> "未检测"
-}
-
-@Composable
-private fun healthColor(state: SiteHealth.State): Color = when (state) {
-    SiteHealth.State.GOOD -> MaterialTheme.colorScheme.primary
-    SiteHealth.State.SLOW -> Color(0xFFB26A00)
-    SiteHealth.State.BAD -> MaterialTheme.colorScheme.error
-    else -> MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        modifier = modifier,
+    )
 }
 
 private fun copyToClipboard(text: String) {

@@ -28,6 +28,10 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import java.net.ConnectException
+import java.net.SocketTimeoutException
+import java.net.UnknownHostException
 import java.util.concurrent.Callable
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ExecutionException
@@ -37,6 +41,7 @@ import java.util.concurrent.Future
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 import java.util.concurrent.atomic.AtomicInteger
+import javax.net.ssl.SSLException
 
 /**
  * 批量源体检执行器：按站点类型走与生产一致的首轮加载（spider 的 homeContent、HTTP 接口站点的
@@ -70,21 +75,29 @@ class SourceHealthRunner {
         timeoutMs: Long,
         onProgress: (HealthProbeResult, Int, Int) -> Unit,
         onPaused: (Boolean) -> Unit = {},
-    ): List<HealthProbeResult> = coroutineScope {
-        val total = beans.size
-        val done = AtomicInteger()
-        // 接口源先跑（快、不建引擎），spider 源排在后面逐个加载
-        beans.sortedBy { if (it.type == TYPE_SPIDER) 1 else 0 }.map { bean ->
-            async(Dispatchers.IO) {
-                val slot = if (bean.type == TYPE_SPIDER) spiderSlots else httpSlots
-                slot.withPermit {
-                    awaitPlaybackIdle(onPaused)
-                    val row = probe(bean, timeoutMs)
-                    onProgress(row, done.incrementAndGet(), total)
-                    row
-                }
+    ): List<HealthProbeResult> {
+        // 体检期间让闲时补查/切源补查让路，同一个站点不要被两条链路各探一次
+        SiteHealthChecker.beginBatch()
+        return try {
+            coroutineScope {
+                val total = beans.size
+                val done = AtomicInteger()
+                // 接口源先跑（快、不建引擎），spider 源排在后面逐个加载
+                beans.sortedBy { if (it.type == TYPE_SPIDER) 1 else 0 }.map { bean ->
+                    async(Dispatchers.IO) {
+                        val slot = if (bean.type == TYPE_SPIDER) spiderSlots else httpSlots
+                        slot.withPermit {
+                            awaitPlaybackIdle(onPaused)
+                            val row = probe(bean, timeoutMs)
+                            onProgress(row, done.incrementAndGet(), total)
+                            row
+                        }
+                    }
+                }.awaitAll()
             }
-        }.awaitAll()
+        } finally {
+            SiteHealthChecker.endBatch()
+        }
     }
 
     /** 播放优先：有播放页或播放会话时挂起体检，播放结束后自动继续。 */
@@ -108,6 +121,18 @@ class SourceHealthRunner {
         val engine = SourceDebugger.describeEngine(bean)
         skipReason(bean)?.let { reason ->
             return HealthProbeResult(key, name, engine, bean.type, HealthOutcome.SKIP, 0, detail = reason)
+        }
+        // 没网时逐个去探只会得到一串失败，还会把整份订阅标红：直接跳过，等有网再检
+        if (!SiteHealthChecker.isOnline()) {
+            return HealthProbeResult(
+                key = key,
+                name = name,
+                engine = engine,
+                type = bean.type,
+                outcome = HealthOutcome.SKIP,
+                latencyMs = 0,
+                detail = "设备当前无网络，未检测",
+            )
         }
 
         var classes = 0
@@ -321,9 +346,23 @@ class SourceHealthRunner {
         if (videos > 0) append(" · 影片 ").append(videos).append(" 条")
     }
 
+    /** 把底层异常翻译成一眼能看懂的原因；原始消息保留在括号里便于排查。 */
     private fun describeError(t: Throwable): String {
+        val label = when (t) {
+            is SocketTimeoutException -> "网络超时"
+            is UnknownHostException -> "域名解析失败"
+            is ConnectException -> "连接失败"
+            is SSLException -> "证书或 TLS 失败"
+            is IOException -> "网络错误"
+            else -> null
+        }
         val message = t.message?.takeIf { it.isNotBlank() } ?: t.javaClass.simpleName
-        return message.take(300)
+        val text = when {
+            label == null -> message
+            message == label || message.contains(label) -> message
+            else -> "$label（$message）"
+        }
+        return text.take(300)
     }
 
     private fun skipReason(bean: SourceBean): String? {

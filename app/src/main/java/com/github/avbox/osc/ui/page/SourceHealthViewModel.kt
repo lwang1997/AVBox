@@ -11,6 +11,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.github.avbox.osc.R
 import com.github.avbox.osc.api.ApiConfig
+import com.github.avbox.osc.api.SiteHealthChecker
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.sourcedata.debug.HealthOutcome
 import com.github.avbox.osc.sourcedata.debug.HealthProbeResult
@@ -28,43 +29,7 @@ import kotlinx.coroutines.launch
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
 
-/** 体检状态档位；枚举顺序即列表展示优先级。 */
-enum class HealthStatus { FAIL, SLOW, SKIP, OK }
-
-/** 列表行（只含基础类型，Screen 因此不需要 import sourcedata）。 */
-data class HealthRowUi(
-    val key: String,
-    val name: String,
-    val engine: String,
-    val status: HealthStatus,
-    val latencyMs: Long,
-    val classes: Int,
-    val videos: Int,
-    val detail: String,
-)
-
-data class HealthSummaryUi(
-    val total: Int = 0,
-    val ok: Int = 0,
-    val slow: Int = 0,
-    val fail: Int = 0,
-    val skip: Int = 0,
-    val elapsedMs: Long = 0L,
-)
-
-data class SourceHealthUiState(
-    val running: Boolean = false,
-    val done: Int = 0,
-    val total: Int = 0,
-    val currentName: String = "",
-    val available: Int = 0,
-    val rows: List<HealthRowUi> = emptyList(),
-    val summary: HealthSummaryUi = HealthSummaryUi(),
-    val finishedAt: Long = 0L,
-    /** 有播放会话时体检会挂起等待，UI 据此提示。 */
-    val paused: Boolean = false,
-)
-
+/** 状态与行模型来自 `:ui` 的共享体检契约（桌面端同款），这里只做探测与状态持有。 */
 class SourceHealthViewModel : ViewModel() {
 
     private val runner = SourceHealthRunner()
@@ -127,19 +92,31 @@ class SourceHealthViewModel : ViewModel() {
         _state.update { it.copy(available = count) }
     }
 
-    fun start() {
+    fun start(context: Context) {
         if (_state.value.running) return
+        if (!ensureOnline(context)) return
         launch(checkableSources(), resetRows = true)
     }
 
-    fun retestFailed() {
+    fun retestFailed(context: Context) {
         if (_state.value.running) return
+        if (!ensureOnline(context)) return
         val failedKeys = rawRows.asSequence()
             .filter { it.outcome == HealthOutcome.FAIL }
             .map { it.key }
             .toSet()
         if (failedKeys.isEmpty()) return
         launch(checkableSources().filter { it.key in failedKeys }, resetRows = false)
+    }
+
+    /**
+     * 没网时不启动：一次断网会把所有站点记成失败，并覆盖掉上一次有效的体检结果。
+     * 巡检中途断网由执行器按站点跳过，不会写坏站点状态。
+     */
+    private fun ensureOnline(context: Context): Boolean {
+        if (SiteHealthChecker.isOnline()) return true
+        Toast.makeText(context, R.string.health_offline, Toast.LENGTH_SHORT).show()
+        return false
     }
 
     private fun launch(beans: List<SourceBean>, resetRows: Boolean) {

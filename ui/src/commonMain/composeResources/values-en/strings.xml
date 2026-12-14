@@ -1053,6 +1053,7 @@
     <string name="health_section_result">Results</string>
     <string name="health_empty">No results yet</string>
     <string name="health_empty_hint">Tap \"Start check\" to scan every site</string>
+    <string name="health_offline">No network connection. Connect to the internet and try again.</string>
     <string name="health_filter_all">All %1$d</string>
     <string name="health_filter_fail">Failed %1$d</string>
     <string name="health_filter_slow">Slow %1$d</string>

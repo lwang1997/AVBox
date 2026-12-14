@@ -1053,6 +1053,7 @@
     <string name="health_section_result">結果</string>
     <string name="health_empty">尚無健檢結果</string>
     <string name="health_empty_hint">點「開始健檢」掃描全部站點</string>
+    <string name="health_offline">目前無網路連線，無法健檢，請連線後重試</string>
     <string name="health_filter_all">全部 %1$d</string>
     <string name="health_filter_fail">失敗 %1$d</string>
     <string name="health_filter_slow">偏慢 %1$d</string>

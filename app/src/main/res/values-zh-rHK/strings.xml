@@ -337,6 +337,7 @@
     <string name="health_section_result">結果</string>
     <string name="health_empty">仲未有健檢結果</string>
     <string name="health_empty_hint">撳「開始健檢」掃描全部站點</string>
+    <string name="health_offline">而家冇網絡連線，未能健檢，請連線後再試</string>
     <string name="health_filter_all">全部 %1$d</string>
     <string name="health_filter_fail">失敗 %1$d</string>
     <string name="health_filter_slow">偏慢 %1$d</string>

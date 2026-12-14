@@ -1,8 +1,12 @@
 package com.github.avbox.osc.api
 
+import android.content.Context
+import android.net.ConnectivityManager
+import android.net.NetworkCapabilities
 import com.github.avbox.osc.bean.SiteHealth
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.data.PlaybackPorts
+import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.SourceBodyCheck
 import com.github.avbox.osc.util.SourceSearchKeywords
@@ -67,6 +71,8 @@ object SiteHealthChecker {
     private const val IDLE_FRESH_MS = 30L * 60 * 1000
     private const val PROBLEM_FRESH_MS = 5L * 60 * 1000
     private const val IDLE_QUIET_MS = 12_000L
+    /** 网络可用性缓存：批量体检每个站点都要问一次，避免反复跨进程查询 ConnectivityService。 */
+    private const val ONLINE_CACHE_MS = 5_000L
     private const val IDLE_GAP_MS = 1_000L
     private const val IDLE_BATCH_SIZE = 10
     private const val IDLE_ROUND_BUDGET_MS = 45_000L
@@ -120,6 +126,54 @@ object SiteHealthChecker {
 
     /** 当前在跑的补查；真实使用到来时立刻取消，保证内容加载/播放优先。 */
     private val activeProbe = AtomicReference<ProbeCall?>()
+
+    /** 正在跑的主动体检数量（可能短暂重叠）。>0 时闲时补查让路，避免同一站点被两条链路同时探测。 */
+    private val batchCount = AtomicInteger()
+
+    @Volatile
+    private var onlineCheckedAt = 0L
+
+    @Volatile
+    private var online = true
+
+    /**
+     * 设备当前是否有可用网络。没网时所有失败都不该算到站点头上（否则一次断网会把整份订阅标红），
+     * 所以记录失败前先看这里；取不到 Context（极早期启动）时按有网处理，不阻断原有逻辑。
+     */
+    fun isOnline(): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - onlineCheckedAt < ONLINE_CACHE_MS) return online
+        val context = AppContextHolder.context()
+        val result = if (context == null) {
+            true
+        } else {
+            runCatching {
+                val manager = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
+                    ?: return@runCatching true
+                val network = manager.activeNetwork ?: return@runCatching false
+                manager.getNetworkCapabilities(network)
+                    ?.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET) == true
+            }.getOrDefault(true)
+        }
+        online = result
+        onlineCheckedAt = now
+        return result
+    }
+
+    /**
+     * 主动体检开始/结束。体检期间暂停闲时补查与切源补查，并掐掉在跑的补查：
+     * 否则同一站点会被体检和补查各请求一次，既慢又可能让两条链路的结论互相覆盖。
+     */
+    fun beginBatch() {
+        batchCount.incrementAndGet()
+        activeProbe.get()?.cancel()
+    }
+
+    fun endBatch() {
+        batchCount.updateAndGet { count -> if (count > 0) count - 1 else 0 }
+    }
+
+    private fun batchRunning(): Boolean = batchCount.get() > 0
 
     fun bumpGeneration() {
         generation.incrementAndGet()
@@ -184,12 +238,14 @@ object SiteHealthChecker {
      */
     fun ensureFresh(bean: SourceBean) {
         noteUse()
+        // 体检自己在逐个站点取结论，切源补查再插一脚只会重复请求
+        if (batchRunning()) return
         val key = bean.key ?: return
         if (key.isEmpty()) return
         refreshExecutor.schedule(
             {
                 try {
-                    if (!isFresh(key)) probe(bean)
+                    if (!batchRunning() && !isFresh(key)) probe(bean)
                 } catch (t: Throwable) {
                     AppLog.e("echo-site-health switch probe failed: " + t.message)
                 }
@@ -258,6 +314,8 @@ object SiteHealthChecker {
      */
     fun recordPlayback(key: String?, ok: Boolean, latencyMs: Long) {
         if (key.isNullOrEmpty()) return
+        // 没网时的播放失败是设备问题，不是站点问题
+        if (!ok && !isOnline()) return
         val state = when {
             !ok -> SiteHealth.State.SLOW
             latencyMs <= GOOD_MAX_MS -> SiteHealth.State.GOOD
@@ -276,6 +334,7 @@ object SiteHealthChecker {
      */
     fun recordManualCheck(key: String?, ok: Boolean, latencyMs: Long) {
         if (key.isNullOrEmpty()) return
+        if (!ok && !isOnline()) return
         failCounts[key] = 0
         val state = when {
             !ok -> SiteHealth.State.BAD
@@ -314,6 +373,8 @@ object SiteHealthChecker {
         val gen = generation.get()
         try {
             if (!isIdle()) return
+            // 正在体检或设备没网：本轮补查没有意义，也别把失败记到站点头上
+            if (batchRunning() || !isOnline()) return
             val beans = staleBeans()
             if (beans.isEmpty()) {
                 KV.put(KVKeys.SITE_HEALTH_IDLE_LAST_AT, System.currentTimeMillis())
@@ -323,6 +384,7 @@ object SiteHealthChecker {
                 if (gen != generation.get()) return
                 // 用户在操作、有播放页或播放会话时立刻停，不打断真实使用
                 if (!isIdle()) return
+                if (batchRunning() || !isOnline()) return
                 if (System.currentTimeMillis() - startedAt > IDLE_ROUND_BUDGET_MS) return
                 probe(bean)
                 Thread.sleep(IDLE_GAP_MS)
@@ -537,6 +599,8 @@ object SiteHealthChecker {
         authoritative: Boolean = false,
     ) {
         if (!ok) {
+            // 断网/飞行模式下不记失败：这类失败与站点无关，记了会把整份订阅标红
+            if (!isOnline()) return
             val fails = (failCounts[key] ?: 0) + 1
             failCounts[key] = fails
             // 单次失败只降偏慢；异常要连续失败才判，避免搜索偶发失败/空数据误报
