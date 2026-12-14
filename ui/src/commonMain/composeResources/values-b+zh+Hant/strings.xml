@@ -624,6 +624,7 @@
     <string name="settings_picture_in_picture_auto">切換背景時自動畫中畫</string>
     <string name="settings_m3u8_purify">M3U8 淨化</string>
     <string name="settings_logs_title">日誌記錄</string>
+    <string name="settings_logs_tab_runtime">執行日誌</string>
     <string name="settings_logs_subtitle">查看應用程式執行日誌</string>
     <string name="settings_logs_hidden_enabled">日誌已開啟，已顯示「日誌記錄」入口</string>
     <string name="settings_logs_hidden_disabled">日誌已關閉，已隱藏「日誌記錄」入口</string>
@@ -1069,6 +1070,17 @@
     <string name="source_tools_title">來源診斷</string>
     <string name="source_tools_tab_debug">單源偵錯</string>
     <string name="source_tools_tab_health">批次健檢</string>
+    <string name="source_tools_tab_netlog">區域網路日誌</string>
+    <string name="netlog_lan_title">區域網路日誌</string>
+    <string name="netlog_lan_desc">同一 Wi-Fi 下的手機或電腦用瀏覽器開啟下面的位址，可即時查看 App 的網路請求（網域、路徑、狀態碼、耗時），敏感查詢參數已打碼。</string>
+    <string name="netlog_lan_hint">該位址在同一區域網路內都能存取，公用網路用完請及時關閉 App。</string>
+    <string name="netlog_lan_copy">複製位址</string>
+    <string name="netlog_lan_open">用瀏覽器開啟</string>
+    <string name="netlog_lan_unavailable">本機服務未啟動，無法提供區域網路位址</string>
+    <string name="netlog_lan_copied">位址已複製</string>
+    <string name="netlog_lan_record_on">正在記錄網路請求與站點日誌</string>
+    <string name="netlog_lan_record_off">已關閉記錄</string>
+    <string name="netlog_lan_record_desc">關閉後不再採集新的日誌（已記錄的仍可在頁面查看），設定會保留；總開關「日誌記錄」關閉時同樣不採集。</string>
     <string name="health_paused_playing">播放中，健檢已暫停（播放結束後自動繼續）</string>
     <string name="site_health_no_list">僅搜尋</string>
 

@@ -71,7 +71,7 @@ class SearchLoader(
             val search = withContext(Dispatchers.IO) {
                 val spider = ApiConfig.get().getCSP(sourceBean)
                 // 搜索无结果是正常情况，只有异常/超时才记为异常
-                SiteHealthChecker.track(sourceBean.key, spider, emptyIsBad = false) {
+                SiteHealthChecker.track(sourceBean.key, spider, emptyIsBad = false, op = "搜索") {
                     if (page.isNullOrEmpty()) spider.searchContent(wd, false) else spider.searchContent(wd, false, page)
                 }
             }

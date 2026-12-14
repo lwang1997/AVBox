@@ -15,6 +15,7 @@ import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.util.net.Http
 import com.github.avbox.osc.util.net.HttpRequest
+import com.github.avbox.osc.util.net.NetLog
 import com.github.catvod.crawler.Spider
 import com.github.catvod.crawler.SpiderNull
 import com.github.catvod.crawler.SpiderReaper
@@ -261,20 +262,26 @@ object SiteHealthChecker {
         spider: Spider?,
         emptyIsBad: Boolean = true,
         authoritative: Boolean = false,
+        op: String = "",
         block: () -> T,
     ): T {
         if (key.isNullOrEmpty()) return SpiderReaper.track(spider, block)
         noteUse()
+        val name = sourceName(key)
         val start = System.nanoTime()
         return try {
-            val value = SpiderReaper.track(spider, block)
-            record(key, !emptyIsBad || !isBlank(value), elapsed(start), SiteHealth.VIA_USE, authoritative)
+            val value = NetLog.withSite(key, name) { SpiderReaper.track(spider, block) }
+            val cost = elapsed(start)
+            record(key, !emptyIsBad || !isBlank(value), cost, SiteHealth.VIA_USE, authoritative)
+            logSiteEvent(op, key, name, !emptyIsBad || !isBlank(value), cost, value, null)
             value
         } catch (e: CancellationException) {
             // 用户取消（例如取消搜索）不代表站点异常
             throw e
         } catch (t: Throwable) {
-            record(key, ok = false, elapsed(start), SiteHealth.VIA_USE)
+            val cost = elapsed(start)
+            record(key, ok = false, cost, SiteHealth.VIA_USE)
+            logSiteEvent(op, key, name, false, cost, null, t)
             throw t
         }
     }
@@ -283,26 +290,35 @@ object SiteHealthChecker {
      * 包住一次挂起调用（HTTP 类站点），语义同 [track]。
      * [validate] 用于判定业务结果是否有效：默认非空即可，分类加载等场景可传入更严格的条件
      * （例如必须解析出有效分类），避免「接口通了但分类是空的」被误判为良好。
+     *
+     * 注意：这里不用 [NetLog.withSite] 包 [block] —— 挂起函数恢复时可能换线程，
+     * ThreadLocal 会留在原线程上串味；站点归属由 [HttpRequest.site] 在请求上显式带上。
      */
     suspend fun <T> observe(
         key: String?,
         emptyIsBad: Boolean = true,
         validate: (T) -> Boolean = { !isBlank(it) },
         authoritative: Boolean = false,
+        op: String = "",
         block: suspend () -> T,
     ): T {
         if (key.isNullOrEmpty()) return block()
         noteUse()
+        val name = sourceName(key)
         val start = System.nanoTime()
         return try {
             val value = block()
-            val ok = if (emptyIsBad) validate(value) else true
-            record(key, ok, elapsed(start), SiteHealth.VIA_USE, authoritative)
+            val cost = elapsed(start)
+            val ok = !emptyIsBad || validate(value)
+            record(key, ok, cost, SiteHealth.VIA_USE, authoritative)
+            logSiteEvent(op, key, name, ok, cost, value, null)
             value
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {
-            record(key, ok = false, elapsed(start), SiteHealth.VIA_USE)
+            val cost = elapsed(start)
+            record(key, ok = false, cost, SiteHealth.VIA_USE)
+            logSiteEvent(op, key, name, false, cost, null, t)
             throw t
         }
     }
@@ -326,6 +342,18 @@ object SiteHealthChecker {
         if (state == SiteHealth.State.GOOD &&
             (current == SiteHealth.State.BAD || current == SiteHealth.State.SLOW)) return
         recordState(key, state, latencyMs.coerceAtLeast(0L), SiteHealth.VIA_PLAY)
+        val level = when {
+            !ok -> NetLog.LEVEL_ERROR
+            latencyMs > GOOD_MAX_MS -> NetLog.LEVEL_WARN
+            else -> NetLog.LEVEL_INFO
+        }
+        NetLog.event(
+            NetLog.TAG_PLAYER,
+            if (ok) "起播 · " + latencyMs + "ms" else "播放失败",
+            level,
+            key,
+            sourceName(key),
+        )
     }
 
     /**
@@ -507,7 +535,9 @@ object SiteHealthChecker {
         // SpiderNull = 引擎脚本/jar 没起来，不能当成站点不可用
         if (spider is SpiderNull) return null
         // 与真实首页加载保持一致：分类是硬指标，必须解析出有效分类才算可用
-        val body = SpiderReaper.track(spider) { spider.homeContent(true) }
+        val body = NetLog.withSite(bean.key, bean.name) {
+            SpiderReaper.track(spider) { spider.homeContent(true) }
+        }
         return ProbeResult(SourceBodyCheck.hasJsonClasses(body), elapsed(start))
     }
 
@@ -530,7 +560,10 @@ object SiteHealthChecker {
         val future = probeExecutor.submit(Callable {
             val spider = ApiConfig.get().getCSP(bean)
             holder[0] = spider
-            if (spider is SpiderNull) null else SpiderReaper.track(spider) { spider.searchContent(keyword, false) }
+            if (spider is SpiderNull) null
+            else NetLog.withSite(bean.key, bean.name) {
+                SpiderReaper.track(spider) { spider.searchContent(keyword, false) }
+            }
         })
         return try {
             future.get(SEARCH_VERIFY_TIMEOUT_MS, TimeUnit.MILLISECONDS)
@@ -552,6 +585,7 @@ object SiteHealthChecker {
     private fun searchHttpBody(bean: SourceBean, keyword: String): String? {
         val api = bean.api ?: return null
         val request: HttpRequest.() -> Unit = {
+            site(bean.key, bean.name)
             for ((headerKey, headerValue) in bean.header.orEmpty()) headers(headerKey, headerValue)
             params("wd", keyword)
             if (bean.type == TYPE_JSON_API || bean.type == TYPE_EXTENDED_API) params("ac", "detail")
@@ -574,6 +608,7 @@ object SiteHealthChecker {
         val start = System.nanoTime()
         val api = requireNotNull(bean.api) { "source api missing" }
         val request: HttpRequest.() -> Unit = {
+            site(bean.key, bean.name)
             for ((headerKey, headerValue) in bean.header.orEmpty()) headers(headerKey, headerValue)
             if (extended) params("filter", "true")
         }
@@ -634,6 +669,40 @@ object SiteHealthChecker {
     private fun isBlank(value: Any?): Boolean {
         if (value == null) return true
         return value is CharSequence && value.isBlank()
+    }
+
+    private fun sourceName(key: String): String =
+        runCatching { ApiConfig.get().getSource(key)?.name }.getOrNull().orEmpty()
+
+    /**
+     * 站点层日志：让面板能看出「哪个站点、做了什么、结果如何」。
+     * [op] 为空时只更新健康状态、不写日志（例如 `SourceHelper.siteGet` 的内部请求，
+     * 已经在网络层带上了站点归属，不必再刷一条事件）。
+     */
+    private fun logSiteEvent(
+        op: String,
+        key: String,
+        name: String,
+        ok: Boolean,
+        costMs: Long,
+        value: Any?,
+        error: Throwable?,
+    ) {
+        if (op.isEmpty()) return
+        val text = if (error != null) {
+            op + "失败 · " + costMs + "ms · " + error.javaClass.simpleName +
+                (error.message?.take(120)?.let { ": " + it } ?: "")
+        } else {
+            val size = (value as? CharSequence)?.length ?: -1
+            op + (if (ok) "完成" else "返回空") + " · " + costMs + "ms" +
+                (if (size >= 0) " · " + size + " 字节" else "")
+        }
+        val level = when {
+            error != null -> NetLog.LEVEL_ERROR
+            !ok -> NetLog.LEVEL_WARN
+            else -> NetLog.LEVEL_INFO
+        }
+        NetLog.event(NetLog.TAG_SOURCE, text, level, key, name)
     }
 
     private fun elapsed(startNano: Long): Long =

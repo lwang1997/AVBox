@@ -9,6 +9,7 @@ import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.player.thirdparty.RemoteTVBox
 import com.github.avbox.osc.util.BoundedCall
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.net.NetLog
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -145,6 +146,7 @@ class SortLoader(
         val (sortJson, sortXml) = SiteHealthChecker.observe(
             sourceKey,
             authoritative = true,
+            op = "首页",
             validate = { pair: Pair<String?, AbsSortXml?> ->
                 pair.second?.classes?.sortList?.isNotEmpty() == true
             },
@@ -152,7 +154,9 @@ class SortLoader(
             withContext(Dispatchers.IO) {
                 val json = BoundedCall.call(Callable<String> {
                     val sp = ApiConfig.get().getCSP(sourceBean)
-                    SpiderReaper.track(sp) { sp.homeContent(true) }
+                    NetLog.withSite(sourceBean.key, sourceBean.name) {
+                        SpiderReaper.track(sp) { sp.homeContent(true) }
+                    }
                 }, sourceBean.playTimeoutSeconds() * 1000L, "echo--getSort--" + sourceBean.key)
                 val xml = if (json == null) null else resultParser.sortJson(sortResult, json)
                 Pair(json, xml)
@@ -187,6 +191,7 @@ class SortLoader(
             val sortXml: AbsSortXml? = SiteHealthChecker.observe(
                 sourceKey,
                 authoritative = true,
+                op = "首页",
                 validate = { xml: AbsSortXml? -> xml?.classes?.sortList?.isNotEmpty() == true },
             ) {
                 val body = SourceHelper.siteGet(sourceBean, trackHealth = false) {}
@@ -239,6 +244,7 @@ class SortLoader(
                 val (body, sortXml) = SiteHealthChecker.observe(
                     sourceKey,
                     authoritative = true,
+                    op = "首页",
                     validate = { pair: Pair<String, AbsSortXml?> ->
                         pair.second?.classes?.sortList?.isNotEmpty() == true
                     },
@@ -284,6 +290,7 @@ class SortLoader(
                 val (sortJson, sortXml) = SiteHealthChecker.observe(
                     sourceKey,
                     authoritative = true,
+                    op = "首页",
                     validate = { pair: Pair<String?, AbsSortXml?> ->
                         pair.second?.classes?.sortList?.isNotEmpty() == true
                     },

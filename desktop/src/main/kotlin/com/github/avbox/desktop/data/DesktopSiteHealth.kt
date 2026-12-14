@@ -2,6 +2,7 @@ package com.github.avbox.desktop.data
 
 import com.github.avbox.osc.bean.SiteHealth
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.util.net.NetLog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -100,6 +101,15 @@ object DesktopSiteHealth {
             if (count >= BAD_AFTER_FAILS) SiteHealth.State.BAD else SiteHealth.State.SLOW
         }
         write(key, state, elapsedMs, via)
+        // 局域网日志：让桌面面板也能看出「哪个站点、首页/补查、结果如何」
+        val label = if (via == SiteHealth.VIA_USE) "首页" else "补查"
+        NetLog.event(
+            NetLog.TAG_SOURCE,
+            label + (if (ok) "完成" else "失败") + " · " + elapsedMs + "ms",
+            if (ok) NetLog.LEVEL_INFO else NetLog.LEVEL_ERROR,
+            key,
+            source.name.orEmpty(),
+        )
     }
 
     /**

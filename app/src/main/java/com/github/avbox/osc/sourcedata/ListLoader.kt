@@ -11,6 +11,7 @@ import com.github.avbox.osc.bean.MovieSort
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.util.BoundedCall
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.net.NetLog
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -54,11 +55,13 @@ class ListLoader(
     }
 
     private suspend fun listFromSpider(sourceBean: SourceBean, sortData: MovieSort.SortData, page: Int) {
-        val json = SiteHealthChecker.observe(sourceBean.key) {
+        val json = SiteHealthChecker.observe(sourceBean.key, op = "分类") {
             withContext(Dispatchers.IO) {
                 BoundedCall.call(Callable<String> {
                     val sp = ApiConfig.get().getCSP(sourceBean)
-                    SpiderReaper.track(sp) { sp.categoryContent(sortData.id, page.toString(), true, sortData.filterSelect) }
+                    NetLog.withSite(sourceBean.key, sourceBean.name) {
+                        SpiderReaper.track(sp) { sp.categoryContent(sortData.id, page.toString(), true, sortData.filterSelect) }
+                    }
                 }, sourceBean.playTimeoutSeconds() * 1000L, "echo--getList--" + sourceBean.key)
             }
         }
@@ -146,11 +149,13 @@ class ListLoader(
     suspend fun homeRecList(sourceBean: SourceBean, ids: ArrayList<String?>?): MutableList<Movie.Video>? {
         val type = sourceBean.type
         if (type == 3) {
-            val sortJson = SiteHealthChecker.observe(sourceBean.key) {
+            val sortJson = SiteHealthChecker.observe(sourceBean.key, op = "推荐") {
                 withContext(Dispatchers.IO) {
                     BoundedCall.call(Callable<String> {
                         val sp = ApiConfig.get().getCSP(sourceBean)
-                        SpiderReaper.track(sp) { sp.homeVideoContent() }
+                        NetLog.withSite(sourceBean.key, sourceBean.name) {
+                            SpiderReaper.track(sp) { sp.homeVideoContent() }
+                        }
                     }, sourceBean.playTimeoutSeconds() * 1000L, "echo--homeRecList--" + sourceBean.key)
                 }
             }

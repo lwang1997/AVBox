@@ -16,6 +16,8 @@ import com.github.avbox.osc.net.ProxyResponsePolicy
 import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.RegexUtils
+import com.github.avbox.osc.util.net.NetLog
+import com.github.avbox.osc.util.net.NetLogPage
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 
@@ -186,7 +188,48 @@ class RemoteServer(port: Int, context: Context) : NanoHTTPD(port) {
             if (fileName.indexOf('?') >= 0) {
                 fileName = fileName.substring(0, fileName.indexOf('?'))
             }
+            // 「日志记录」总开关关闭时整块路由不可用：入口都隐藏了，不该还能从局域网访问/改开关
+            if (fileName.startsWith("/netlog") && !AppLog.isLogEnabled()) {
+                return NanoHTTPD.newFixedLengthResponse(
+                    NanoHTTPD.Response.Status.NOT_FOUND,
+                    NanoHTTPD.MIME_PLAINTEXT,
+                    "404",
+                )
+            }
+            // 日志开关：页面上点「关闭记录/开启记录」走这两个路由（GET/POST 都接受，方便 curl）
+            if (fileName == "/netlog/enable" || fileName == "/netlog/disable") {
+                NetLog.enabled = fileName == "/netlog/enable"
+                return NanoHTTPD.newFixedLengthResponse(
+                    NanoHTTPD.Response.Status.OK,
+                    "application/json; charset=utf-8",
+                    "{\"ok\":true,\"enabled\":" + NetLog.enabled + "}",
+                )
+            }
             if (session.method == NanoHTTPD.Method.GET) {
+                if (fileName == "/netlog" || fileName == "/netlog/" || fileName == "/netlog/index.html") {
+                    return NanoHTTPD.newFixedLengthResponse(
+                        NanoHTTPD.Response.Status.OK,
+                        "text/html; charset=utf-8",
+                        NetLogPage.html(),
+                    )
+                }
+                if (fileName == "/netlog/json") {
+                    val since = session.parms["since"]?.toLongOrNull() ?: 0L
+                    val limit = session.parms["limit"]?.toIntOrNull()?.coerceIn(1, 600) ?: 400
+                    return NanoHTTPD.newFixedLengthResponse(
+                        NanoHTTPD.Response.Status.OK,
+                        "application/json; charset=utf-8",
+                        NetLog.json(since, limit),
+                    )
+                }
+                if (fileName == "/netlog/clear") {
+                    NetLog.clear()
+                    return NanoHTTPD.newFixedLengthResponse(
+                        NanoHTTPD.Response.Status.OK,
+                        "application/json; charset=utf-8",
+                        "{\"ok\":true}",
+                    )
+                }
                 if (fileName == "/action" || fileName.startsWith("/action/")) {
                     return handleAction(session.parms)
                 }

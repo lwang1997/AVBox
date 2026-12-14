@@ -106,6 +106,16 @@ class HttpRequest internal constructor(private val url: String) {
     private val headers = LinkedHashMap<String, String>()
     private val params = LinkedHashMap<String, String>()
 
+    /** 站点归属（局域网日志用）：请求打上 tag，拦截器据此把日志挂到具体站点。 */
+    private var siteKey: String? = null
+
+    private var siteName: String? = null
+
+    fun site(key: String?, name: String? = null) {
+        siteKey = key
+        siteName = name
+    }
+
     fun headers(key: String, value: String) {
         headers[key] = value
     }
@@ -132,6 +142,10 @@ class HttpRequest internal constructor(private val url: String) {
         builder.header(HEADER_USER_AGENT, USER_AGENT)
         for ((key, value) in headers) {
             builder.header(key, value)
+        }
+        val key = siteKey
+        if (!key.isNullOrEmpty()) {
+            builder.tag(NetLog.SiteTag::class.java, NetLog.SiteTag(key, siteName.orEmpty()))
         }
         return builder.build()
     }

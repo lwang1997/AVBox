@@ -57,6 +57,8 @@ object KVKeys {
     const val LOG_LEVEL = "log_level"
     const val LOG_TO_FILE = "log_to_file"
     const val LOG_ENABLED = "log_enabled"
+    /** 局域网网络日志面板的采集开关（默认开；关掉后不再记录请求与站点事件）。 */
+    const val NET_LOG_ENABLED = "netlog_enabled"
     const val DETAIL_PLAY_FULLSCREEN = "detail_play_fullscreen"
     const val DETAIL_EPISODE_LIST_WIDE = "detail_episode_list_wide"
     const val PICTURE_READER_VERTICAL = "picture_reader_vertical"

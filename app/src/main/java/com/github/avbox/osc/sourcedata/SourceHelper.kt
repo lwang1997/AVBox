@@ -45,6 +45,8 @@ object SourceHelper {
     ): String {
         val request: suspend () -> String = {
             Http.get(requireNotNull(sourceBean.api) { "source api missing" }) {
+                // 局域网日志：把这批请求挂到站点上，面板里能看出发起方
+                site(sourceBean.key, sourceBean.name)
                 for ((key, value) in sourceBean.header.orEmpty()) {
                     headers(key, value)
                 }

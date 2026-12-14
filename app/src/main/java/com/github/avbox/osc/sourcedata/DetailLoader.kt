@@ -9,6 +9,7 @@ import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.util.BoundedCall
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.net.NetLog
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -76,13 +77,15 @@ class DetailLoader(
 
     private suspend fun detailFromSpider(sourceBean: SourceBean, id: String, fallback: Boolean, requestToken: Int?) {
         withContext(Dispatchers.IO) {
-            val json = SiteHealthChecker.observe(sourceBean.key) {
+            val json = SiteHealthChecker.observe(sourceBean.key, op = "详情") {
                 BoundedCall.call(Callable<String> {
                     val sp = ApiConfig.get().getCSP(sourceBean)
                     val ids = ArrayList<String>()
                     ids.add(id)
                     try {
-                        SpiderReaper.track(sp) { sp.detailContent(ids) }
+                        NetLog.withSite(sourceBean.key, sourceBean.name) {
+                            SpiderReaper.track(sp) { sp.detailContent(ids) }
+                        }
                     } catch (e: Exception) {
                         AppLog.i("echo--getDetail--error: " + e.message)
                         ""

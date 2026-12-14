@@ -373,6 +373,20 @@ fun main(args: Array<String>) {
         kotlin.system.exitProcess(code)
     }
 
+    // 局域网网络日志面板自检：AVBox --selftest-netlog [--port N]
+    if (args.contains("--selftest-netlog")) {
+        val rest = args.dropWhile { it != "--selftest-netlog" }.drop(1)
+        val portIndex = rest.indexOf("--port")
+        val port = if (portIndex >= 0) {
+            rest.getOrNull(portIndex + 1)?.toIntOrNull() ?: com.github.avbox.desktop.DesktopNetLogServer.DEFAULT_PORT
+        } else {
+            com.github.avbox.desktop.DesktopNetLogServer.DEFAULT_PORT
+        }
+        val code = com.github.avbox.desktop.data.DesktopSelfTest.runNetLog(port)
+        println("[selftest-netlog] exit=" + code)
+        kotlin.system.exitProcess(code)
+    }
+
     // 单源原始响应：AVBox --selftest-raw <源key> <动作> [tid]（看未解析原文，定位空列表）
     if (args.contains("--selftest-raw")) {
         val rest = args.dropWhile { it != "--selftest-raw" }.drop(1).filter { !it.startsWith("-") }

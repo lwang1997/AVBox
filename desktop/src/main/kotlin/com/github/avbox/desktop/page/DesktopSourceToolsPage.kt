@@ -120,7 +120,12 @@ fun DesktopSourceToolsPage(
                     onClick = { tab = 1 },
                     label = { Text("批量体检") },
                 )
-                if (sources.isEmpty()) {
+                FilterChip(
+                    selected = tab == 2,
+                    onClick = { tab = 2 },
+                    label = { Text("局域网日志") },
+                )
+                if (sources.isEmpty() && tab != 2) {
                     Text(
                         text = "尚未加载站点配置",
                         style = MaterialTheme.typography.bodySmall,
@@ -132,8 +137,10 @@ fun DesktopSourceToolsPage(
             HorizontalDivider()
             if (tab == 0) {
                 DebugPanel(sources, client, Modifier.weight(1f))
-            } else {
+            } else if (tab == 1) {
                 HealthPanel(health, Modifier.weight(1f))
+            } else {
+                DesktopNetLogPanel(Modifier.weight(1f))
             }
         }
     }
@@ -603,7 +610,7 @@ private fun HealthPanel(
     )
 }
 
-private fun copyToClipboard(text: String) {
+internal fun copyToClipboard(text: String) {
     if (text.isBlank()) return
     runCatching {
         java.awt.Toolkit.getDefaultToolkit().systemClipboard

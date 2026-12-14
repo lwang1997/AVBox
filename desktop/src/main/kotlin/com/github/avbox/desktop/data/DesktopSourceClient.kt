@@ -12,6 +12,7 @@ import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.DefaultConfig
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.util.net.Http
+import com.github.avbox.osc.util.net.NetLog
 import com.google.gson.Gson
 import com.google.gson.JsonArray
 import com.google.gson.JsonElement
@@ -119,12 +120,14 @@ class DesktopSourceClient(
         isPySource(source) -> pyBody(source, "play", mapOf(
             "flag" to playFlag, "id" to episodeUrl, "vipFlags" to vipFlags(),
         )).orEmpty()
-        source.type == 3 -> jarLoader.getSpider(source, globalJar())
-            .playerContent(playFlag.orEmpty(), episodeUrl, vipFlags())
-            .orEmpty()
+        source.type == 3 -> NetLog.withSite(source.key, source.name) {
+            jarLoader.getSpider(source, globalJar())
+                .playerContent(playFlag.orEmpty(), episodeUrl, vipFlags())
+        }.orEmpty()
         else -> {
             val extend = SourceJsonParser.extendParam(source)
             Http.get(api(source), siteClient) {
+                site(source.key, source.name)
                 headers(source.header.orEmpty())
                 params("play", episodeUrl)
                 params("flag", playFlag.orEmpty())
@@ -234,14 +237,20 @@ class DesktopSourceClient(
             AppLog.i("desktop sorts req " + source.key)
             val body = when {
                 isPySource(source) -> pyBody(source, "home", mapOf("filter" to true)).orEmpty()
-                source.type == 3 -> jarLoader.getSpider(source, globalJar()).homeContent(true).orEmpty()
+                source.type == 3 -> NetLog.withSite(source.key, source.name) {
+                    jarLoader.getSpider(source, globalJar()).homeContent(true)
+                }.orEmpty()
                 source.type == 4 -> Http.get(api(source), siteClient) {
+                    site(source.key, source.name)
                     headers(source.header.orEmpty())
                     params("filter", "true")
                     val extend = SourceJsonParser.extendParam(source)
                     if (extend.isNotEmpty()) params("extend", extend)
                 }
-                else -> Http.get(api(source), siteClient) { headers(source.header.orEmpty()) }
+                else -> Http.get(api(source), siteClient) {
+                    site(source.key, source.name)
+                    headers(source.header.orEmpty())
+                }
             }
             val parsed = if (source.type == 0) {
                 DesktopXmlSourceParser.parseSort(body)
@@ -283,11 +292,13 @@ class DesktopSourceClient(
             val body = if (pyCat != null) {
                 pyCat
             } else if (source.type == 3) {
-                jarLoader.getSpider(source, globalJar())
-                    .categoryContent(sortId, page.toString(), true, HashMap(filterSelect))
-                    .orEmpty()
+                NetLog.withSite(source.key, source.name) {
+                    jarLoader.getSpider(source, globalJar())
+                        .categoryContent(sortId, page.toString(), true, HashMap(filterSelect))
+                }.orEmpty()
             } else {
                 Http.get(api(source), siteClient) {
+                    site(source.key, source.name)
                     headers(source.header.orEmpty())
                     params("ac", if (source.type == 0) "videolist" else "detail")
                     params("t", sortId)
@@ -331,10 +342,13 @@ class DesktopSourceClient(
                     pySearch
                 } else if (source.type == 3) {
                     val spider = jarLoader.getSpider(source, globalJar())
-                    if (page == null) spider.searchContent(wd, false).orEmpty()
-                    else spider.searchContent(wd, false, page.toString()).orEmpty()
+                    NetLog.withSite(source.key, source.name) {
+                        if (page == null) spider.searchContent(wd, false)
+                        else spider.searchContent(wd, false, page.toString())
+                    }.orEmpty()
                 } else {
                     Http.get(api(source), siteClient) {
+                        site(source.key, source.name)
                         headers(source.header.orEmpty())
                         // XML 源的搜索接口不带 ac
                         if (source.type != 0) params("ac", "detail")
@@ -397,9 +411,12 @@ class DesktopSourceClient(
             val body = if (pyDetail != null) {
                 pyDetail
             } else if (source.type == 3) {
-                jarLoader.getSpider(source, globalJar()).detailContent(listOf(id)).orEmpty()
+                NetLog.withSite(source.key, source.name) {
+                    jarLoader.getSpider(source, globalJar()).detailContent(listOf(id))
+                }.orEmpty()
             } else {
                 Http.get(api(source), siteClient) {
+                    site(source.key, source.name)
                     headers(source.header.orEmpty())
                     params("ac", if (source.type == 0) "videolist" else "detail")
                     params("ids", id)
@@ -541,6 +558,7 @@ class DesktopSourceClient(
                 4 -> {
                     val extend = SourceJsonParser.extendParam(source)
                     Http.get(api(source), siteClient) {
+                        site(source.key, source.name)
                         headers(source.header.orEmpty())
                         params("play", episodeUrl)
                         params("flag", playFlag.orEmpty())
@@ -612,12 +630,16 @@ class DesktopSourceClient(
                 DesktopDebugAction.HOME -> when (source.type) {
                     3 -> jarLoader.getSpider(source, globalJar()).homeContent(true).orEmpty()
                     4 -> Http.get(api(source), siteClient) {
+                        site(source.key, source.name)
                         headers(source.header.orEmpty())
                         params("filter", "true")
                         val extend = SourceJsonParser.extendParam(source)
                         if (extend.isNotEmpty()) params("extend", extend)
                     }
-                    else -> Http.get(api(source), siteClient) { headers(source.header.orEmpty()) }
+                    else -> Http.get(api(source), siteClient) {
+                        site(source.key, source.name)
+                        headers(source.header.orEmpty())
+                    }
                 }
 
                 DesktopDebugAction.CATEGORY -> when (source.type) {
@@ -625,6 +647,7 @@ class DesktopSourceClient(
                         .categoryContent(tid.ifEmpty { null }, page.toString(), true, HashMap())
                         .orEmpty()
                     else -> Http.get(api(source), siteClient) {
+                        site(source.key, source.name)
                         headers(source.header.orEmpty())
                         params("ac", if (source.type == 0) "videolist" else "detail")
                         params("t", tid)
@@ -645,6 +668,7 @@ class DesktopSourceClient(
                         .searchContent(key.ifEmpty { null }, false, page.toString())
                         .orEmpty()
                     else -> Http.get(api(source), siteClient) {
+                        site(source.key, source.name)
                         headers(source.header.orEmpty())
                         if (source.type != 0) params("ac", "detail")
                         params("wd", key)
@@ -660,6 +684,7 @@ class DesktopSourceClient(
                         .detailContent(splitIds(ids))
                         .orEmpty()
                     else -> Http.get(api(source), siteClient) {
+                        site(source.key, source.name)
                         headers(source.header.orEmpty())
                         params("ac", if (source.type == 0) "videolist" else "detail")
                         params("ids", ids)
@@ -673,6 +698,7 @@ class DesktopSourceClient(
                         .playerContent(flag.ifEmpty { null }, id, vipFlags())
                         .orEmpty()
                     4 -> Http.get(api(source), siteClient) {
+                        site(source.key, source.name)
                         headers(source.header.orEmpty())
                         params("play", id)
                         params("flag", flag)

@@ -9,6 +9,7 @@ import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.util.BoundedCall
 import com.github.avbox.osc.util.DefaultConfig
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.net.NetLog
 import com.google.gson.Gson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -125,7 +126,9 @@ class PlayLoader(
                 if (TextUtils.isEmpty(requestUrl)) return@Callable ""
                 try {
                     AppLog.i("echo--getPlay--id: $requestUrl")
-                    SpiderReaper.track(sp) { sp.playerContent(playFlag, requestUrl, ApiConfig.get().vipParseFlags) }
+                    NetLog.withSite(sourceBean.key, sourceBean.name) {
+                        SpiderReaper.track(sp) { sp.playerContent(playFlag, requestUrl, ApiConfig.get().vipParseFlags) }
+                    }
                 } catch (e: Exception) {
                     AppLog.i("echo--getPlay--error: " + e.message)
                     ""

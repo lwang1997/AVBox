@@ -624,6 +624,7 @@
     <string name="settings_picture_in_picture_auto">Auto picture in picture on background</string>
     <string name="settings_m3u8_purify">M3U8 Purify</string>
     <string name="settings_logs_title">Logs</string>
+    <string name="settings_logs_tab_runtime">Runtime log</string>
     <string name="settings_logs_subtitle">View app runtime logs</string>
     <string name="settings_logs_hidden_enabled">Logging enabled. Logs entry is now shown.</string>
     <string name="settings_logs_hidden_disabled">Logging disabled. Logs entry is hidden.</string>
@@ -1069,6 +1070,17 @@
     <string name="source_tools_title">Source diagnostics</string>
     <string name="source_tools_tab_debug">Single source</string>
     <string name="source_tools_tab_health">Batch check</string>
+    <string name="source_tools_tab_netlog">LAN log</string>
+    <string name="netlog_lan_title">LAN network log</string>
+    <string name="netlog_lan_desc">Open the address below in a browser on the same Wi-Fi to watch the app's network requests live (host, path, status, duration). Sensitive query values are masked.</string>
+    <string name="netlog_lan_hint">Anyone on the same LAN can open this address. Quit the app after use on public networks.</string>
+    <string name="netlog_lan_copy">Copy address</string>
+    <string name="netlog_lan_open">Open in browser</string>
+    <string name="netlog_lan_unavailable">Local server is not running, no LAN address available</string>
+    <string name="netlog_lan_copied">Address copied</string>
+    <string name="netlog_lan_record_on">Recording requests and site logs</string>
+    <string name="netlog_lan_record_off">Recording is off</string>
+    <string name="netlog_lan_record_desc">Turn off to stop collecting new logs (existing entries stay available). The setting is kept; collection also follows the main "Logs" switch.</string>
     <string name="health_paused_playing">Playback in progress — check paused, resumes when playback ends</string>
     <string name="site_health_no_list">Search only</string>
 

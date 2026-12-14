@@ -12,6 +12,7 @@ import com.github.avbox.osc.util.Probe
 import com.github.avbox.osc.util.RegexUtils
 import com.github.avbox.osc.util.SSL.SSLSocketFactoryCompat
 import com.github.avbox.osc.util.ImageDns
+import com.github.avbox.osc.util.net.NetLogInterceptor
 import com.google.gson.JsonArray
 import com.google.gson.JsonParser
 
@@ -450,6 +451,8 @@ object HttpClients {
             builder.readTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)
             builder.writeTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)
             builder.connectTimeout(DEFAULT_MILLISECONDS, TimeUnit.MILLISECONDS)
+            // 局域网调试面板的数据源：只旁观，不改请求/响应（见 NetLog）
+            builder.addInterceptor(NetLogInterceptor())
             try {
                 setOkHttpSsl(builder)
             } catch (th: Throwable) {

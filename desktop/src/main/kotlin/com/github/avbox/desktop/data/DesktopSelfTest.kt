@@ -4,8 +4,12 @@ import androidx.compose.ui.graphics.asSkiaBitmap
 import com.github.avbox.desktop.danmaku.DesktopDanmaku
 import com.github.avbox.desktop.page.episodeLines
 import com.github.avbox.desktop.player.DesktopMpvPlayer
+import com.github.avbox.desktop.DesktopNetLogServer
 import com.github.avbox.osc.bean.SourceBean
+import com.github.avbox.osc.net.HttpClients
+import com.github.avbox.osc.util.net.NetLog
 import kotlinx.coroutines.runBlocking
+import okhttp3.Request
 import java.io.File
 
 /**
@@ -1294,6 +1298,107 @@ object DesktopSelfTest {
         } catch (th: Throwable) {
             println("[selftest-proxy] FAIL " + (th.message ?: th.javaClass.simpleName))
             5
+        }
+    }
+
+    /**
+     * 局域网网络日志自检：`AVBox --selftest-netlog [--port N]`。
+     *
+     * 链路：共享 OkHttpClient 的请求被 NetLogInterceptor 记下 → `/netlog/json` 能增量取到 →
+     * `/netlog` 返回 HTML 页面；顺带校验敏感查询参数打码与面板开关。
+     */
+    fun runNetLog(port: Int = DesktopNetLogServer.DEFAULT_PORT): Int {
+        var failures = 0
+        fun check(name: String, ok: Boolean, detail: String = "") {
+            println("[selftest-netlog] " + (if (ok) "OK " else "FAIL ") + name + (if (detail.isEmpty()) "" else " · " + detail))
+            if (!ok) failures++
+        }
+
+        val panel = DesktopNetLogServer.start(port)
+        check("面板启动", panel != null, panel.orEmpty())
+        if (panel == null) return 1
+
+        val base = "http://127.0.0.1:" + DesktopNetLogServer.port
+        NetLog.clear()
+        NetLog.enabled = true
+
+        val html = runCatching { readText(base + "/netlog") }.getOrNull().orEmpty()
+        check("页面 HTML", html.contains("<!doctype html>") && html.contains("网络日志"), "bytes=" + html.length)
+        check("页面含分类与开关", html.contains("站源") && html.contains("关闭记录"), "")
+
+        // 这一步必须走共享 OkHttpClient，才能验证拦截器确实挂上了；顺带验证站点 tag
+        val shared = HttpClients.defaultClient
+        val tagged = Request.Builder()
+            .url(base + "/netlog/json?since=0")
+            .header("X-Selftest", "netlog")
+            .tag(NetLog.SiteTag::class.java, NetLog.SiteTag("selftest", "自检源"))
+            .build()
+        val body = runCatching {
+            shared?.newCall(tagged)?.execute()?.use { it.body.string() }
+        }.getOrNull().orEmpty()
+        check("共享客户端请求", body.contains("\"items\""), "bytes=" + body.length)
+        check("请求已入库", NetLog.size() >= 1, "size=" + NetLog.size())
+
+        // 站点事件行：面板要能看出「哪个站点、做了什么」
+        NetLog.withSite("selftest", "自检源") {
+            NetLog.event(NetLog.TAG_SOURCE, "自检事件", NetLog.LEVEL_INFO)
+        }
+
+        val after = runCatching { readText(base + "/netlog/json?since=0") }.getOrNull().orEmpty()
+        check("JSON 含新条目", after.contains("/netlog/json"), after.take(120))
+        check("JSON 含站点归属", after.contains("\"site\":\"selftest\"") && after.contains("自检源"))
+        check("JSON 含事件行", after.contains("\"kind\":\"event\"") && after.contains("自检事件"))
+        check("JSON 含分类字段", after.contains("\"tag\":\"source\"") && after.contains("\"level\":"))
+        check("JSON 含响应类型", after.contains("\"mime\":"))
+        check("JSON 含请求头", after.contains("\"reqHeaders\":\"X-Selftest"))
+        check("JSON 含响应预览", after.contains("\"preview\":\"{"))
+
+        // 开关：关闭后新请求不再入库，页面 JSON 同步反映状态
+        runCatching { readText(base + "/netlog/disable") }
+        val sizeBefore = NetLog.size()
+        runCatching { shared?.newCall(Request.Builder().url(base + "/netlog/json?since=0").build())?.execute()?.close() }
+        check("关闭后不采集", NetLog.size() == sizeBefore, "size=" + NetLog.size() + " before=" + sizeBefore)
+        check("JSON 反映已关闭", runCatching { readText(base + "/netlog/json?since=0") }.getOrNull()
+            .orEmpty().contains("\"enabled\":false"))
+        runCatching { readText(base + "/netlog/enable") }
+        check("开关可恢复", NetLog.enabled)
+
+        // 总开关（日志记录）关闭时，整块 /netlog 路由都不该还能访问
+        com.github.avbox.osc.util.AppLog.setLogEnabled(false)
+        val blocked = runCatching { httpStatus(base + "/netlog") }.getOrDefault(-1)
+        check("总开关关闭后路由 404", blocked == 404, "code=" + blocked)
+        com.github.avbox.osc.util.AppLog.setLogEnabled(true)
+        val reopened = runCatching { httpStatus(base + "/netlog") }.getOrDefault(-1)
+        check("总开关恢复后可访问", reopened == 200, "code=" + reopened)
+
+        val masked = NetLog.sanitize("https://example.com/api/list?token=secret123&id=42")
+        check("敏感参数打码", !masked.contains("secret123") && masked.contains("id=42"), masked)
+
+        DesktopNetLogServer.stop()
+        check("面板已关闭", !DesktopNetLogServer.running())
+        println("[selftest-netlog] failures=" + failures)
+        return if (failures == 0) 0 else 1
+    }
+
+    private fun httpStatus(url: String): Int {
+        val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 5_000
+        conn.readTimeout = 5_000
+        return try {
+            conn.responseCode
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private fun readText(url: String): String {
+        val conn = java.net.URI(url).toURL().openConnection() as java.net.HttpURLConnection
+        conn.connectTimeout = 5_000
+        conn.readTimeout = 5_000
+        return try {
+            conn.inputStream.use { it.readBytes() }.toString(Charsets.UTF_8)
+        } finally {
+            conn.disconnect()
         }
     }
 

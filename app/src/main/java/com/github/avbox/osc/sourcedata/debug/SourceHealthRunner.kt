@@ -254,6 +254,7 @@ class SourceHealthRunner {
             null
         }
         val request: HttpRequest.() -> Unit = {
+            site(bean.key, bean.name)
             for ((headerKey, headerValue) in bean.header.orEmpty()) headers(headerKey, headerValue)
             params("wd", keyword)
             if (bean.type == TYPE_JSON_API || bean.type == TYPE_EXTENDED_API) params("ac", "detail")
@@ -314,6 +315,7 @@ class SourceHealthRunner {
             null
         }
         val request: HttpRequest.() -> Unit = {
+            site(bean.key, bean.name)
             for ((headerKey, headerValue) in bean.header.orEmpty()) headers(headerKey, headerValue)
             if (bean.type == TYPE_EXTENDED_API) {
                 params("filter", "true")
