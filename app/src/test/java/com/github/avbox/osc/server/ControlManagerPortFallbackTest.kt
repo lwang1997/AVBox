@@ -16,6 +16,7 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowToast
+import java.net.BindException
 import java.net.ServerSocket
 
 /**
@@ -118,7 +119,11 @@ class ControlManagerPortFallbackTest {
     }
 
     private fun occupy(port: Int) {
-        blockers.add(ServerSocket(port))
+        try {
+            blockers.add(ServerSocket(port))
+        } catch (ignored: BindException) {
+            // 该端口已被别的进程常驻（本机 ZeroTier 就占着 9993）：同样是「不可用」，够用了
+        }
     }
 
     private fun idleMainLooper() {
