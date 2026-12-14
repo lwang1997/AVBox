@@ -533,6 +533,7 @@
     <string name="config_switch_repo">换仓</string>
     <string name="config_add_subscribe">添加订阅</string>
     <string name="config_add_live_source">添加直播源</string>
+<string name="config_update_engine">更新订阅源</string>
     <string name="config_edit_subscribe">编辑订阅</string>
     <string name="config_edit_live_source">编辑直播源</string>
     <string name="config_empty_subscribe">暂无订阅</string>
@@ -584,7 +585,7 @@
     <string name="settings_history_limit_value">%1$d条</string>
     <string name="settings_clear_cache">清除缓存</string>
     <string name="settings_clear_cache_subtitle">清理应用的使用缓存</string>
-    <string name="settings_clear_cache_confirm_text">将清理图片与播放缓存，并连带清除 TMDB 海报缓存，下次浏览时重新获取。</string>
+    <string name="settings_clear_cache_confirm_text">将清理图片、播放与引擎缓存，并连带清除 TMDB 海报缓存；下次启动会重新下载引擎。</string>
     <string name="settings_doh_subtitle">安全DNS</string>
     <string name="settings_about">关于</string>
     <string name="settings_about_subtitle">查看详细信息</string>
@@ -664,6 +665,13 @@
     <string name="settings_group_play_behavior">播放行为</string>
     <string name="settings_group_privacy">隐私与交互</string>
     <string name="settings_group_play_search">播放与搜索</string>
+    <string name="settings_group_engine">订阅源</string>
+<string name="settings_jar_refresh">自动更新</string>
+<string name="settings_jar_refresh_desc">spider.jar 的重新下载频率</string>
+<string name="settings_jar_refresh_always">每次启动</string>
+<string name="settings_jar_refresh_6h">每 6 小时</string>
+<string name="settings_jar_refresh_12h">每 12 小时</string>
+<string name="settings_jar_refresh_never">不自动下载</string>
     <string name="settings_group_follow_reminder">追剧提醒</string>
     <string name="settings_follow_align_tmdb">按 TMDB 播出日期提醒</string>
     <string name="settings_follow_align_tmdb_desc">TMDB 有播出日期时，按实际更新日提醒；没有日期时仍按所选星期</string>

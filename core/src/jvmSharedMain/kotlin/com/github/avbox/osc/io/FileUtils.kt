@@ -334,6 +334,25 @@ object FileUtils {
                 }
             }
         }
+        // spider jar 快照在 filesDir/csp（不在 cacheDir），清缓存要连带删掉，
+        // 否则"清除缓存后下次启动重新下拉"不成立（jar 仍命中 3 天/策略窗口内的旧文件）。
+        try {
+            val cspDir = File(PlatformEnv.filesDir, "csp")
+            if (cspDir.isDirectory) {
+                val jars = cspDir.listFiles()
+                if (jars != null) {
+                    for (one in jars) {
+                        try {
+                            deleteFileTree(one)
+                        } catch (e: Exception) {
+                            AppLog.e("FileUtils", e)
+                        }
+                    }
+                }
+            }
+        } catch (e: Exception) {
+            AppLog.e("FileUtils", e)
+        }
         val externalCacheDir = PlatformEnv.externalCacheDir
         if (externalCacheDir == null) return
         val files = externalCacheDir.listFiles() ?: return

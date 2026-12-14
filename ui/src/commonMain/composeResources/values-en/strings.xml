@@ -531,6 +531,7 @@
     <string name="config_switch_repo">Switch Repo</string>
     <string name="config_add_subscribe">Add Subscription</string>
     <string name="config_add_live_source">Add Live Source</string>
+    <string name="config_update_engine">Update subscription</string>
     <string name="config_edit_subscribe">Edit Subscription</string>
     <string name="config_edit_live_source">Edit Live Source</string>
     <string name="config_empty_subscribe">No subscriptions</string>
@@ -582,7 +583,7 @@
     <string name="settings_history_limit_value">%1$d items</string>
     <string name="settings_clear_cache">Clear Cache</string>
     <string name="settings_clear_cache_subtitle">Clear the app usage cache</string>
-    <string name="settings_clear_cache_confirm_text">Clears image and playback caches, including the TMDB poster cache. Posters are re-fetched as you browse.</string>
+    <string name="settings_clear_cache_confirm_text">Clears image, playback and engine caches, including the TMDB poster cache. The engine is re-downloaded on next launch.</string>
     <string name="settings_doh_subtitle">Secure DNS</string>
     <string name="settings_about">About</string>
     <string name="settings_about_subtitle">View details</string>
@@ -662,6 +663,13 @@
     <string name="settings_group_play_behavior">Playback Behavior</string>
     <string name="settings_group_privacy">Privacy &amp; Interaction</string>
     <string name="settings_group_play_search">Playback &amp; Search</string>
+    <string name="settings_group_engine">Subscription</string>
+    <string name="settings_jar_refresh">Auto update</string>
+    <string name="settings_jar_refresh_desc">Re-download frequency for spider.jar</string>
+    <string name="settings_jar_refresh_always">Every launch</string>
+    <string name="settings_jar_refresh_6h">Every 6 hours</string>
+    <string name="settings_jar_refresh_12h">Every 12 hours</string>
+    <string name="settings_jar_refresh_never">Never auto-download</string>
     <string name="settings_group_follow_reminder">Follow reminders</string>
     <string name="settings_follow_align_tmdb">Follow TMDB air date</string>
     <string name="settings_follow_align_tmdb_desc">Remind on the actual air date when TMDB knows it; otherwise use the selected weekdays</string>

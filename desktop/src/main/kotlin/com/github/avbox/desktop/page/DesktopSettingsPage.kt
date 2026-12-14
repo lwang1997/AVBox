@@ -136,6 +136,7 @@ fun DesktopSettingsPage(
             PreferenceSettingsScreen(
                 onNavigateBack = back,
                 hideMobilePlaybackOptions = true,
+                hideEngineRefreshOption = true,
                 detailPlayUi = DetailPlayUi(
                     labels = listOf("新窗口播放", "直接在当前界面播放"),
                     selectedIndex = if (detailPlayInline) 1 else 0,

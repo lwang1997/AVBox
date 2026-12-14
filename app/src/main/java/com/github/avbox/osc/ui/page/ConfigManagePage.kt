@@ -108,6 +108,7 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
     val liveFollow by vm.liveFollow.collectAsState()
     val disabledUrls by vm.disabledUrls.collectAsState()
     val pendingSwitch by vm.pendingSwitch.collectAsState()
+    val jarUpdating by vm.jarUpdating.collectAsState()
     val selected by vm.selected.collectAsState()
     val manageMode by vm.manageMode.collectAsState()
     val editTarget by vm.editTarget.collectAsState()
@@ -222,6 +223,18 @@ fun ConfigManageScreen(onNavigateBack: () -> Unit) {
                                 },
                                 onClick = { addDialogOpen = true },
                             )
+                            if (isVod) {
+                                TopBarActionBox(
+                                    iconRes = Res.drawable.player_ic_menu_refresh,
+                                    contentDescription = stringResource(Res.string.config_update_engine),
+                                    tint = if (jarUpdating) {
+                                        MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f)
+                                    } else {
+                                        MaterialTheme.colorScheme.onSurface
+                                    },
+                                    onClick = { if (!jarUpdating) vm.updateSpiderJar() },
+                                )
+                            }
                         }
                     }
                 }

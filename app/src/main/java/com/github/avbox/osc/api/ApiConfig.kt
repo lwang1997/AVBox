@@ -143,6 +143,11 @@ class ApiConfig private constructor() {
         return spiderLoader.loadJar(useCache, requireNotNull(spider) { "spider url missing" })
     }
 
+    /** 手动强制更新顶层 spider jar（配置管理页按钮）；null=成功。见 [SpiderLoader.forceRefreshJar]。 */
+    suspend fun forceRefreshSpiderJar(): String? {
+        return spiderLoader.forceRefreshJar()
+    }
+
     fun clearLiveConfigResult() {
         liveChannelGroupList = ArrayList()
         spiderLoader.liveSpider = ""

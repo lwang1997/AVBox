@@ -200,4 +200,7 @@ object KVKeys {
     const val UPDATE_PROMPTED_VERSION = "update_prompted_version"
     /** 用户在弹窗里勾了「不再自动提醒此版本更新」的版本号；只挡自动弹窗，不挡手动检查 */
     const val UPDATE_MUTED_VERSION = "update_muted_version"
+
+    /** spider jar 自动重新下载策略（JarRefreshPolicy）：always / 6h / 12h / never */
+    const val JAR_REFRESH_POLICY = "jar_refresh_policy"
 }

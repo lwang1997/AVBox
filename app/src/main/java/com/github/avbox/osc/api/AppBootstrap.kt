@@ -194,6 +194,31 @@ object AppBootstrap {
 
     private const val CONFIG_REFRESH_DELAY_MS = 4_000L
 
+    /** 手动强制更新 spider jar 的结果（配置管理页「更新引擎」按钮）。 */
+    enum class JarRefreshResult { Updated, Deferred, NoSpider, Failed }
+
+    /**
+     * 手动强制更新顶层 spider jar：绕过本地缓存与刷新策略重新下载并热重载。
+     * 持 [initMutex]，与启动 / 配置热更新互斥；播放中（有页面附着播放服务）推迟。
+     * 成功后重预热搜索源并重发 [Boot.Ready]，让各消费方用新引擎重新拉取内容。
+     */
+    suspend fun refreshSpiderJar(): JarRefreshResult = initMutex.withLock {
+        if (PlaybackPorts.ports?.hasAttachedPage() == true) {
+            AppLog.debugI("echo-jar-refresh: deferred, page attached")
+            return@withLock JarRefreshResult.Deferred
+        }
+        val err = ApiConfig.get().forceRefreshSpiderJar()
+        if (err != null) {
+            AppLog.debugI("echo-jar-refresh: failed " + err)
+            return@withLock if (err == "no-spider") JarRefreshResult.NoSpider else JarRefreshResult.Failed
+        }
+        ApiConfig.get().warmSearchSpiders()
+        SearchSourcesState.refresh()
+        _state.value = Boot.Ready(bootGeneration.next())
+        AppLog.debugI("echo-jar-refresh: updated")
+        JarRefreshResult.Updated
+    }
+
     private fun scheduleConfigRefresh(generation: Long) {
         scope.launch {
             delay(CONFIG_REFRESH_DELAY_MS)

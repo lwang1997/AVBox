@@ -42,6 +42,7 @@ import com.github.avbox.osc.util.AppLanguage
 import com.github.avbox.osc.util.DanmuSettingsState
 import com.github.avbox.osc.util.FollowReminderSettingsState
 import com.github.avbox.osc.util.HomeSettings
+import com.github.avbox.osc.util.JarRefreshPolicy
 import com.github.avbox.osc.util.LanguageState
 import com.github.avbox.osc.util.SearchSettingsState
 import com.github.avbox.ui.resources.*
@@ -63,6 +64,8 @@ fun PreferenceSettingsScreen(
     detailPlayUi: DetailPlayUi? = null,
     /** 桌面端隐藏手机专属项（自动画中画、长按倍速滑块）；自动切线路、m3u8 净化、缓冲倍数在桌面已实现，照常显示。 */
     hideMobilePlaybackOptions: Boolean = false,
+    /** 桌面端隐藏 spider 引擎更新策略（桌面 jar 加载不走 JarRefreshPolicy）。 */
+    hideEngineRefreshOption: Boolean = false,
     /** 平台专属的补充设置（桌面端如托盘行为）；手机端不传。 */
     extraContent: (@Composable () -> Unit)? = null,
 ) {
@@ -344,6 +347,15 @@ fun PreferenceSettingsScreen(
 
             extraContent?.invoke()
 
+            if (!hideEngineRefreshOption) {
+                Spacer(Modifier.height(28.dp))
+                SettingsGroup(title = stringResource(Res.string.settings_group_engine)) {
+                    SettingsCard(SettingsCardPosition.SINGLE) {
+                        JarRefreshRow()
+                    }
+                }
+            }
+
             Spacer(Modifier.height(64.dp))
         }
     }
@@ -442,4 +454,33 @@ private fun languageLabelRes(lang: AppLanguage): StringResource = when (lang) {
     AppLanguage.English -> Res.string.settings_language_en
     AppLanguage.TraditionalTW -> Res.string.settings_language_zh_hant_tw
     AppLanguage.TraditionalHK -> Res.string.settings_language_zh_hant_hk
+}
+
+/**
+ * spider 引擎（spider.jar）自动重新下载策略。
+ * 顺序必须与 [JarRefreshPolicy.ALL] 一致：每次启动 / 6h / 12h / 不自动下载。
+ * 选择立即写 KV，下次 [com.github.avbox.osc.api.SpiderLoader] 加载 jar 时生效；
+ * 「配置管理 → 更新引擎」手动按钮与「清除缓存」不受此策略限制。
+ */
+@Composable
+private fun JarRefreshRow() {
+    val options = listOf(
+        stringResource(Res.string.settings_jar_refresh_always),
+        stringResource(Res.string.settings_jar_refresh_6h),
+        stringResource(Res.string.settings_jar_refresh_12h),
+        stringResource(Res.string.settings_jar_refresh_never),
+    )
+    var selected by remember { mutableStateOf(JarRefreshPolicy.indexOf(JarRefreshPolicy.current())) }
+    SettingsOptionMenuRow(
+        title = stringResource(Res.string.settings_jar_refresh),
+        subtitle = stringResource(Res.string.settings_jar_refresh_desc),
+        leadingIconRes = Res.drawable.ic_settings_sync,
+        valueText = options[selected],
+        options = options,
+        selectedIndex = selected,
+        onSelect = { index ->
+            selected = index
+            JarRefreshPolicy.set(JarRefreshPolicy.ALL[index])
+        },
+    )
 }

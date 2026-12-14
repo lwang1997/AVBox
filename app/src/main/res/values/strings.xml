@@ -370,6 +370,11 @@
     <string name="toast_no_app_for_link">未找到可打开链接的应用</string>
     <string name="toast_live_follow_vod">直播已跟随点播源</string>
     <string name="toast_source_in_use">正在使用的源不能删除</string>
+    <string name="toast_jar_updating">正在更新订阅源…</string>
+    <string name="toast_jar_updated">订阅源已更新</string>
+    <string name="toast_jar_failed">订阅源更新失败，请检查网络后重试</string>
+    <string name="toast_jar_deferred">正在播放，暂停后才能更新订阅源</string>
+    <string name="toast_jar_no_spider">当前配置没有 spider 字段</string>
 
     <string name="player_exo">Media3</string>
     <string name="player_mpv">libmpv</string>

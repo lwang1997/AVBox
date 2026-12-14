@@ -370,6 +370,11 @@
     <string name="toast_no_app_for_link">No app can open this link</string>
     <string name="toast_live_follow_vod">Live source now follows the VOD source</string>
     <string name="toast_source_in_use">The source in use cannot be deleted</string>
+    <string name="toast_jar_updating">Updating subscription…</string>
+    <string name="toast_jar_updated">Subscription updated</string>
+    <string name="toast_jar_failed">Subscription update failed; check your network and retry</string>
+    <string name="toast_jar_deferred">Playing; pause playback to update the subscription</string>
+    <string name="toast_jar_no_spider">Current config has no spider field</string>
 
     <string name="player_exo">Media3</string>
     <string name="player_mpv">libmpv</string>

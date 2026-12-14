@@ -17,6 +17,7 @@ import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.boot.BootGuard
 import com.github.avbox.osc.util.DefaultConfig
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.JarRefreshPolicy
 import com.github.avbox.osc.util.LanguageManager
 import com.github.avbox.osc.util.MD5
 import com.github.avbox.osc.util.RegexUtils
@@ -76,6 +77,29 @@ class SpiderLoader {
                 cont.resume(msg)
             }
         }, 0, jarLoadEpoch.current())
+    }
+
+    /**
+     * 手动强制更新顶层 spider jar：绕过本地缓存与 [JarRefreshPolicy] 直接重新下载。
+     * 新文件落盘后先清掉旧 DexClassLoader 再装载 —— 否则 [JarLoader.load] 见 loaders 含 key
+     * 会直接返回 true，新 jar 根本不会被加载。下载失败时保留旧 jar 继续可用。
+     * 回调在主线程；返回 null=成功，否则为错误描述（"no-spider" = 配置没有 spider 字段）。
+     */
+    suspend fun forceRefreshJar(): String? = suspendCancellableCoroutine { cont ->
+        val spiderUrl = spider
+        if (spiderUrl.isNullOrEmpty()) {
+            cont.resume("no-spider")
+            return@suspendCancellableCoroutine
+        }
+        loadJar(false, spiderUrl, object : ApiConfig.LoadConfigCallback {
+            override fun success() {
+                cont.resume(null)
+            }
+
+            override fun error(msg: String?) {
+                cont.resume(msg ?: "failed")
+            }
+        }, 0, jarLoadEpoch.current(), force = true)
     }
 
     fun invalidateJarLoads() {
@@ -230,7 +254,7 @@ class SpiderLoader {
         return "".toByteArray(Charset.defaultCharset())
     }
 
-    private fun loadJar(useCache: Boolean, spider: String, callback: ApiConfig.LoadConfigCallback, retryCount: Int, epoch: Long) {
+    private fun loadJar(useCache: Boolean, spider: String, callback: ApiConfig.LoadConfigCallback, retryCount: Int, epoch: Long, force: Boolean = false) {
         if (isJarLoadStale(epoch)) {
             AppLog.debugI("echo-switch: abort stale jar load")
             callback.error(str(R.string.toast_jar_load_failed))
@@ -247,7 +271,7 @@ class SpiderLoader {
             return
         }
 
-        if (!md5.isEmpty() || useCache) {
+        if (!force && (!md5.isEmpty() || useCache)) {
             if (cache.exists() && (useCache || MD5.fileMd5(cache).equals(md5, ignoreCase = true))) {
                 if (cache.exists()) {
                     loadJarAsync(cache, object : JarLoadCallback {
@@ -268,9 +292,11 @@ class SpiderLoader {
                 }
                 return
             }
-        } else {
-            if (jarCache.toBoolean() && cache.exists() && !FileUtils.isWeekAgo(cache)) {
-                AppLog.i("echo-load jar jarCache:" + jarUrl)
+        } else if (!force) {
+            // 无 md5 钉扎：由用户策略（always/6h/12h/never）决定缓存是否仍新鲜；
+            // 订阅的 jarCache=false（作者要求不缓存）仍然优先，保持旧行为。
+            if (jarCache.toBoolean() && JarRefreshPolicy.isFresh(cache)) {
+                AppLog.i("echo-load jar jarCache:" + jarUrl + " policy=" + JarRefreshPolicy.current())
                 if (cache.exists()) {
                     loadJarAsync(cache, object : JarLoadCallback {
                         override fun complete(success: Boolean) {
@@ -305,12 +331,19 @@ class SpiderLoader {
                     AppLog.i("echo---delete bad jar cache failed:" + cache.absolutePath)
                 }
                 AppLog.i("echo---retry load jar reason:" + reason + " url:" + requestUrl + " retry:" + (retryCount + 1))
-                loadJar(false, spider, callback, retryCount + 1, epoch)
+                loadJar(false, spider, callback, retryCount + 1, epoch, force)
                 return true
             }
 
             override fun complete(file: File?, error: String?) {
                 if (file == cache) {
+                    if (force) {
+                        // 新 jar 已落盘：先清掉旧 DexClassLoader 与搜索预热记录，
+                        // 否则 JarLoader.load 见 loaders 含 key 直接返回 true，新 jar 不会被装载。
+                        clearJarLoader()
+                        synchronized(warmedSearchSpiderKeys) { warmedSearchSpiderKeys.clear() }
+                        AppLog.i("echo-load jar force-reload, old loader cleared")
+                    }
                     loadJarAsync(file, object : JarLoadCallback {
                         override fun complete(success: Boolean) {
                             if (success) {
@@ -327,6 +360,12 @@ class SpiderLoader {
                 }
                 if (!TextUtils.isEmpty(error)) {
                     AppLog.i("echo---jar Request failed: " + error)
+                }
+                if (force) {
+                    // 手动强更下载失败：不回退报成功，旧 jar 内存态保持原样继续可用
+                    AppLog.i("echo-load jar force-refresh download failed: " + error)
+                    callback.error(str(R.string.toast_network_error))
+                    return
                 }
                 if (cache.exists()) {
                     loadJarAsync(cache, object : JarLoadCallback {

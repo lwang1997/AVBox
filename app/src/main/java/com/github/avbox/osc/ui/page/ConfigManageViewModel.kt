@@ -255,6 +255,36 @@ class ConfigManageViewModel(
         _toastEvent.value = null
     }
 
+    private val _jarUpdating = MutableStateFlow(false)
+    val jarUpdating = _jarUpdating.asStateFlow()
+
+    /**
+     * 手动强制更新 spider jar（配置管理页「更新引擎」按钮）：
+     * 绕过缓存与刷新策略重新下载并热重载，结果走 toast。
+     */
+    fun updateSpiderJar() {
+        if (_jarUpdating.value) return
+        viewModelScope.launch {
+            _jarUpdating.value = true
+            // 点击立即提示，避免下载耗时期间看起来没反应；完成后 toastEvent 会再发结果提示
+            _toastEvent.value = str(R.string.toast_jar_updating)
+            try {
+                val result = AppBootstrap.refreshSpiderJar()
+                _toastEvent.value = str(when (result) {
+                    AppBootstrap.JarRefreshResult.Updated -> R.string.toast_jar_updated
+                    AppBootstrap.JarRefreshResult.Deferred -> R.string.toast_jar_deferred
+                    AppBootstrap.JarRefreshResult.NoSpider -> R.string.toast_jar_no_spider
+                    AppBootstrap.JarRefreshResult.Failed -> R.string.toast_jar_failed
+                })
+            } catch (t: Throwable) {
+                AppLog.e("ConfigManageVM", t)
+                _toastEvent.value = str(R.string.toast_jar_failed)
+            } finally {
+                _jarUpdating.value = false
+            }
+        }
+    }
+
     fun cancelPendingSwitch() {
         _pendingSwitch.value = null
     }
