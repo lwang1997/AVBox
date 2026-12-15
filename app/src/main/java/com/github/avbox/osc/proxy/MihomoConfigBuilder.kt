@@ -97,6 +97,14 @@ internal object MihomoConfigBuilder {
         if (providerConfig.isNotEmpty()) root["proxy-providers"] = providerConfig
 
         val rules = ArrayList<Any?>()
+        // 强制走代理：用户点名要经过节点的域名/IP，必须排在直连与国内直连之前，
+        // 否则会被 RULE-SET 里的国内规则抢成 DIRECT。
+        for (domain in settings.proxyDomains.orEmpty()) {
+            normalizeDomain(domain)?.let { rules.add("DOMAIN-SUFFIX,$it,$TOP_GROUP") }
+        }
+        for (ip in settings.proxyIps.orEmpty()) {
+            normalizeIp(ip)?.let { rules.add("IP-CIDR,$it,$TOP_GROUP") }
+        }
         for (domain in settings.directDomains.orEmpty()) {
             normalizeDomain(domain)?.let { rules.add("DOMAIN-SUFFIX,$it,DIRECT") }
         }

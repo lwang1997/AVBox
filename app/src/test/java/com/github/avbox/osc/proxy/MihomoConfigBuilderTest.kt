@@ -83,7 +83,10 @@ class MihomoConfigBuilderTest {
         File(rulesDir, "cn-domain.mrs").writeBytes(byteArrayOf(1))
         File(rulesDir, "cn-ip.mrs").writeBytes(byteArrayOf(1))
         val built = build(
-            ProxySettings(domesticDirect = true, directDomains = listOf("xiguazy.tv", "https://img.xiguazypic.com/a")),
+            ProxySettings(
+                domesticDirect = true,
+                directDomains = listOf("xiguazy.tv", "https://img.xiguazypic.com/a"),
+            ),
             rulesDir,
         )
         val root = load(built.yaml)
@@ -185,11 +188,50 @@ class MihomoConfigBuilderTest {
     fun directIps_invalidSkippedSilently() {
         val rulesDir = Files.createTempDirectory("rules").toFile()
         val built = build(
-            ProxySettings(domesticDirect = false, directIps = listOf("not-an-ip", "8.8.8.8")),
+            ProxySettings(
+                domesticDirect = false,
+                directIps = listOf("not-an-ip", "8.8.8.8"),
+            ),
             rulesDir,
         )
         val rules = (load(built.yaml)["rules"] as List<*>).map { it.toString() }
         assertEquals(listOf("IP-CIDR,8.8.8.8/32,DIRECT", "MATCH,AVBOX"), rules)
+    }
+
+    @Test
+    fun forceProxyRules_comeBeforeDirectAndCnRules() {
+        val rulesDir = Files.createTempDirectory("rules").toFile()
+        File(rulesDir, "cn-domain.mrs").writeBytes(byteArrayOf(1))
+        val built = build(
+            ProxySettings(
+                domesticDirect = true,
+                proxyDomains = listOf("example.com"),
+                proxyIps = listOf("1.2.3.4"),
+                directDomains = listOf("xiguazy.tv"),
+            ),
+            rulesDir,
+        )
+        val rules = (load(built.yaml)["rules"] as List<*>).map { it.toString() }
+        // 强制代理先于直连与国内直连，否则会被 DIRECT 抢走。
+        assertEquals("DOMAIN-SUFFIX,example.com,AVBOX", rules[0])
+        assertEquals("IP-CIDR,1.2.3.4/32,AVBOX", rules[1])
+        assertEquals("DOMAIN-SUFFIX,xiguazy.tv,DIRECT", rules[2])
+        assertTrue(rules[3].startsWith("RULE-SET,avbox-cn-domain"))
+    }
+
+    @Test
+    fun forceProxyRules_invalidEntriesSkipped() {
+        val rulesDir = Files.createTempDirectory("rules").toFile()
+        val built = build(
+            ProxySettings(
+                domesticDirect = false,
+                proxyDomains = listOf("not a domain"),
+                proxyIps = listOf("not-an-ip", "8.8.8.8"),
+            ),
+            rulesDir,
+        )
+        val rules = (load(built.yaml)["rules"] as List<*>).map { it.toString() }
+        assertEquals(listOf("IP-CIDR,8.8.8.8/32,AVBOX", "MATCH,AVBOX"), rules)
     }
 
     @Test

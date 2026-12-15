@@ -52,6 +52,12 @@ data class ProxySettings(
     val directDomains: List<String> = emptyList(),
     /** 直连 IP/CIDR：命中这些地址的流量不经过节点。Gson 反序列化旧 state.json 时可能为 null，读取处 orEmpty。 */
     val directIps: List<String> = emptyList(),
+    /** 强制走代理的域名：优先于直连与国内直连，命中即交给顶层选择器。旧配置可能为 null，读取处 orEmpty。 */
+    val proxyDomains: List<String> = emptyList(),
+    /** 强制走代理的 IP/CIDR，口径同上。 */
+    val proxyIps: List<String> = emptyList(),
+    /** 订阅自动更新间隔（小时），0 = 关闭。 */
+    val autoUpdateHours: Int = 0,
 )
 
 sealed interface ProxyState {

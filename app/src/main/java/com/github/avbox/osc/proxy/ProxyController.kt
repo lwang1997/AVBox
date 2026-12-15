@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
@@ -49,6 +50,12 @@ object ProxyController {
     /** 全量测速单节点单探测点超时；两个探测点回退，最坏 2× 这个值。 */
     private const val BATCH_DELAY_TIMEOUT_MS = 3_000
 
+    /** 订阅自动更新的检查周期：够勤快又不至于频繁拉网络。 */
+    private const val AUTO_UPDATE_TICK_MS = 10 * 60_000L
+
+    /** 自动更新间隔上限（一周），越界值一律夹住。 */
+    private const val MAX_AUTO_UPDATE_HOURS = 24 * 7
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listeners = CopyOnWriteArrayList<() -> Unit>()
 
@@ -68,6 +75,9 @@ object ProxyController {
     private var restartAttempts = 0
 
     private var startJob: Job? = null
+
+    /** 订阅定时更新的常驻循环；间隔改成 0 时取消。 */
+    private var autoUpdateJob: Job? = null
 
     private var api: EngineApi? = null
 
@@ -113,6 +123,8 @@ object ProxyController {
         _settings.value = loaded.settings.copy(
             directDomains = loaded.settings.directDomains.orEmpty(),
             directIps = loaded.settings.directIps.orEmpty(),
+            proxyDomains = loaded.settings.proxyDomains.orEmpty(),
+            proxyIps = loaded.settings.proxyIps.orEmpty(),
         )
         engine = ProxyEngine(appContext, created, scope) { onEngineExit() }
         initialized = true
@@ -126,6 +138,7 @@ object ProxyController {
             persist()
             _state.value = ProxyState.Disabled
         }
+        startAutoUpdateLoop()
     }
 
     fun addStateListener(listener: () -> Unit) {
@@ -186,6 +199,87 @@ object ProxyController {
         _settings.value = _settings.value.copy(directIps = next)
         persist()
         applyConfigChange()
+    }
+
+    fun addProxyDomain(input: String): Boolean {
+        val domain = MihomoConfigBuilder.normalizeDomain(input) ?: return false
+        if (_settings.value.proxyDomains.orEmpty().any { it.equals(domain, true) }) return true
+        _settings.value = _settings.value.copy(
+            proxyDomains = _settings.value.proxyDomains.orEmpty() + domain,
+        )
+        persist()
+        applyConfigChange()
+        return true
+    }
+
+    fun removeProxyDomain(domain: String) {
+        val next = _settings.value.proxyDomains.orEmpty().filterNot { it.equals(domain, true) }
+        if (next.size == _settings.value.proxyDomains.orEmpty().size) return
+        _settings.value = _settings.value.copy(proxyDomains = next)
+        persist()
+        applyConfigChange()
+    }
+
+    fun addProxyIp(input: String): Boolean {
+        val ip = MihomoConfigBuilder.normalizeIp(input) ?: return false
+        if (_settings.value.proxyIps.orEmpty().any { it.equals(ip, true) }) return true
+        _settings.value = _settings.value.copy(
+            proxyIps = _settings.value.proxyIps.orEmpty() + ip,
+        )
+        persist()
+        applyConfigChange()
+        return true
+    }
+
+    fun removeProxyIp(ip: String) {
+        val next = _settings.value.proxyIps.orEmpty().filterNot { it.equals(ip, true) }
+        if (next.size == _settings.value.proxyIps.orEmpty().size) return
+        _settings.value = _settings.value.copy(proxyIps = next)
+        persist()
+        applyConfigChange()
+    }
+
+    fun setAutoUpdateHours(hours: Int) {
+        val value = hours.coerceIn(0, MAX_AUTO_UPDATE_HOURS)
+        if (_settings.value.autoUpdateHours == value) return
+        _settings.value = _settings.value.copy(autoUpdateHours = value)
+        persist()
+        startAutoUpdateLoop()
+    }
+
+    /**
+     * 订阅定时更新：进程内循环，每 [AUTO_UPDATE_TICK_MS] 检查一次是否有 URL 订阅到期。
+     * 到期判断看 [ProxyProfile.updatedAt]，所以杀进程/重启后不会重新等满一个间隔。
+     */
+    private fun startAutoUpdateLoop() {
+        autoUpdateJob?.cancel()
+        autoUpdateJob = null
+        if (!initialized || _settings.value.autoUpdateHours <= 0) return
+        autoUpdateJob = scope.launch {
+            while (isActive) {
+                runAutoUpdateOnce()
+                delay(AUTO_UPDATE_TICK_MS)
+            }
+        }
+    }
+
+    private suspend fun runAutoUpdateOnce() {
+        val hours = _settings.value.autoUpdateHours
+        if (hours <= 0) return
+        val intervalMs = hours.toLong() * 60L * 60_000L
+        val now = System.currentTimeMillis()
+        val due = _profiles.value.filter {
+            !it.sourceUrl.isNullOrBlank() && now - it.updatedAt >= intervalMs
+        }
+        for (profile in due) {
+            try {
+                refreshProfile(profile.id)
+            } catch (th: CancellationException) {
+                throw th
+            } catch (th: Throwable) {
+                AppLog.d("ProxyController", "auto update ${profile.id} failed: ${th.message}")
+            }
+        }
     }
 
     fun setDomesticDirect(enabled: Boolean) {

@@ -52,6 +52,9 @@ class ProxySettingsViewModel : ViewModel() {
                     selectedNode = settings.node ?: current?.now,
                     directDomains = settings.directDomains.orEmpty(),
                     directIps = settings.directIps.orEmpty(),
+                    proxyDomains = settings.proxyDomains.orEmpty(),
+                    proxyIps = settings.proxyIps.orEmpty(),
+                    autoUpdateHours = settings.autoUpdateHours,
                     busy = busy,
                     webViewSupported = ProxyController.webViewProxySupported(),
                     coreAvailable = ProxyController.coreAvailable(),
@@ -91,6 +94,16 @@ class ProxySettingsViewModel : ViewModel() {
     fun addDirectIp(input: String): Boolean = ProxyController.addDirectIp(input)
 
     fun removeDirectIp(ip: String) = ProxyController.removeDirectIp(ip)
+
+    fun addProxyDomain(input: String): Boolean = ProxyController.addProxyDomain(input)
+
+    fun removeProxyDomain(domain: String) = ProxyController.removeProxyDomain(domain)
+
+    fun addProxyIp(input: String): Boolean = ProxyController.addProxyIp(input)
+
+    fun removeProxyIp(ip: String) = ProxyController.removeProxyIp(ip)
+
+    fun setAutoUpdateHours(hours: Int) = ProxyController.setAutoUpdateHours(hours)
 
     fun setActiveProfile(id: String) {
         _delayState.value = ProxyDelayState()

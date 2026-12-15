@@ -92,6 +92,9 @@ fun ProxySettingsScreen(
     var showLog by remember { mutableStateOf(false) }
     var showDomainManage by remember { mutableStateOf(false) }
     var showIpManage by remember { mutableStateOf(false) }
+    var showForceDomainManage by remember { mutableStateOf(false) }
+    var showForceIpManage by remember { mutableStateOf(false) }
+    var showAutoUpdate by remember { mutableStateOf(false) }
     var addInput by remember { mutableStateOf("") }
     var addName by remember { mutableStateOf("") }
 
@@ -130,6 +133,16 @@ fun ProxySettingsScreen(
         fastestMs != null -> SuccessGreen
         else -> MaterialTheme.colorScheme.error
     }
+
+    // 订阅定时更新：0 = 关闭，其余是可选的间隔小时数。
+    val autoUpdateHoursOptions = remember { listOf(0, 6, 12, 24, 72) }
+    val autoUpdateLabels = listOf(
+        autoUpdateLabel(0),
+        autoUpdateLabel(6),
+        autoUpdateLabel(12),
+        autoUpdateLabel(24),
+        autoUpdateLabel(72),
+    )
 
     AppTopBarScaffold(
         titleContent = {
@@ -179,7 +192,7 @@ fun ProxySettingsScreen(
 
             SettingsGroup(title = stringResource(Res.string.proxy_subscription_title)) {
                 if (ui.profiles.isEmpty()) {
-                    SettingsCard(SettingsCardPosition.SINGLE) {
+                    SettingsCard(cardPosition(0, 2)) {
                         EmptyProfilesCard(
                             onAdd = {
                                 addInput = ""
@@ -188,8 +201,12 @@ fun ProxySettingsScreen(
                             },
                         )
                     }
+                    // 没订阅时也显示设置项：等导入订阅才出现容易被当成没实现。
+                    SettingsCard(cardPosition(1, 2)) {
+                        AutoUpdateRow(hours = ui.autoUpdateHours, onClick = { showAutoUpdate = true })
+                    }
                 } else {
-                    val total = ui.profiles.size + 1
+                    val total = ui.profiles.size + 2
                     ui.profiles.forEachIndexed { index, profile ->
                         SettingsCard(cardPosition(index, total)) {
                             SettingsRow(
@@ -213,6 +230,9 @@ fun ProxySettingsScreen(
                                 showAdd = true
                             },
                         )
+                    }
+                    SettingsCard(cardPosition(ui.profiles.size + 1, total)) {
+                        AutoUpdateRow(hours = ui.autoUpdateHours, onClick = { showAutoUpdate = true })
                     }
                 }
             }
@@ -292,6 +312,45 @@ fun ProxySettingsScreen(
                         },
                         iconRes = Res.drawable.ic_settings_doh,
                         onClick = { showIpManage = true },
+                    )
+                }
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            SettingsGroup(title = stringResource(Res.string.proxy_force_title)) {
+                SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.proxy_force_domain_title),
+                        subtitle = if (ui.proxyDomains.isEmpty()) {
+                            stringResource(Res.string.proxy_force_domain_empty)
+                        } else {
+                            null
+                        },
+                        valueText = if (ui.proxyDomains.isNotEmpty()) {
+                            stringResource(Res.string.proxy_item_count, ui.proxyDomains.size)
+                        } else {
+                            null
+                        },
+                        iconRes = Res.drawable.ic_settings_proxy,
+                        onClick = { showForceDomainManage = true },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.proxy_force_ip_title),
+                        subtitle = if (ui.proxyIps.isEmpty()) {
+                            stringResource(Res.string.proxy_force_ip_empty)
+                        } else {
+                            null
+                        },
+                        valueText = if (ui.proxyIps.isNotEmpty()) {
+                            stringResource(Res.string.proxy_item_count, ui.proxyIps.size)
+                        } else {
+                            null
+                        },
+                        iconRes = Res.drawable.ic_settings_proxy,
+                        onClick = { showForceIpManage = true },
                     )
                 }
             }
@@ -454,6 +513,51 @@ fun ProxySettingsScreen(
             onAdd = { actions.onAddDirectIp(it) },
             onRemove = { actions.onRemoveDirectIp(it) },
             onDismiss = { showIpManage = false },
+        )
+    }
+
+    if (showForceDomainManage) {
+        DirectManageSheet(
+            title = stringResource(Res.string.proxy_force_domain_title),
+            items = ui.proxyDomains,
+            emptyText = stringResource(Res.string.proxy_force_domain_empty),
+            inputLabel = stringResource(Res.string.proxy_force_domain_input),
+            hintText = stringResource(Res.string.proxy_force_domain_hint),
+            invalidText = stringResource(Res.string.proxy_direct_invalid),
+            deleteDesc = stringResource(Res.string.proxy_force_domain_delete),
+            onAdd = { actions.onAddProxyDomain(it) },
+            onRemove = { actions.onRemoveProxyDomain(it) },
+            onDismiss = { showForceDomainManage = false },
+        )
+    }
+
+    if (showForceIpManage) {
+        DirectManageSheet(
+            title = stringResource(Res.string.proxy_force_ip_title),
+            items = ui.proxyIps,
+            emptyText = stringResource(Res.string.proxy_force_ip_empty),
+            inputLabel = stringResource(Res.string.proxy_force_ip_input),
+            hintText = stringResource(Res.string.proxy_force_ip_hint),
+            invalidText = stringResource(Res.string.proxy_ip_invalid),
+            deleteDesc = stringResource(Res.string.proxy_force_ip_delete),
+            onAdd = { actions.onAddProxyIp(it) },
+            onRemove = { actions.onRemoveProxyIp(it) },
+            onDismiss = { showForceIpManage = false },
+        )
+    }
+
+    if (showAutoUpdate) {
+        ProxyPickerSheet(
+            title = stringResource(Res.string.proxy_auto_update_title),
+            options = autoUpdateLabels,
+            selected = autoUpdateLabels.getOrNull(autoUpdateHoursOptions.indexOf(ui.autoUpdateHours)),
+            emptyText = "",
+            searchable = false,
+            onDismiss = { showAutoUpdate = false },
+            onSelect = { label ->
+                val index = autoUpdateLabels.indexOf(label)
+                if (index >= 0) actions.onSetAutoUpdateHours(autoUpdateHoursOptions[index])
+            },
         )
     }
 
@@ -1230,6 +1334,25 @@ private fun DirectManageSheet(
         }
     }
 }
+
+@Composable
+private fun AutoUpdateRow(hours: Int, onClick: () -> Unit) {
+    SettingsRow(
+        title = stringResource(Res.string.proxy_auto_update_title),
+        valueText = autoUpdateLabel(hours),
+        iconRes = Res.drawable.ic_settings_sync,
+        onClick = onClick,
+    )
+}
+
+@Composable
+private fun autoUpdateLabel(hours: Int): String =
+    if (hours <= 0) {
+        stringResource(Res.string.proxy_auto_update_off)
+    } else {
+        stringResource(Res.string.proxy_auto_update_value, hours)
+    }
+
 @Composable
 private fun ProxyLogSheet(log: String, onDismiss: () -> Unit) {
     val empty = log.isBlank()
