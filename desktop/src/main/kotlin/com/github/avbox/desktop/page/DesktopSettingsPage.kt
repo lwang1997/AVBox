@@ -665,7 +665,6 @@ internal fun DesktopTmdbPane() {
     var state by remember { mutableStateOf(loadTmdbState()) }
     var testing by remember { mutableStateOf(TmdbTest.None) }
 
-    val keyRequired = stringResource(Res.string.tmdb_key_required)
     val apiOk = stringResource(Res.string.tmdb_test_api_ok)
     val apiFail = stringResource(Res.string.tmdb_test_api_fail)
     val imageOk = stringResource(Res.string.tmdb_test_image_ok)
@@ -691,11 +690,8 @@ internal fun DesktopTmdbPane() {
 
     fun test(isApi: Boolean) {
         if (testing != TmdbTest.None) return
-        val apiKey = state.apiKey.trim()
-        if (apiKey.isEmpty()) {
-            PlatformToast.show(keyRequired)
-            return
-        }
+        // 没填 Key 时用内置的
+        val apiKey = TmdbApi.apiKeyOrDefault(state.apiKey)
         val target = if (isApi) TmdbTest.Api else TmdbTest.Image
         testing = target
         val base = if (isApi) state.apiBase else state.imageBase

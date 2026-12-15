@@ -552,6 +552,7 @@
     <string name="tmdb_image_quality_data_saver">Data saver</string>
     <string name="tmdb_image_quality_high">High (original)</string>
     <string name="tmdb_api_key">API Key</string>
+<string name="tmdb_api_key_hint">Leave empty to use the built-in key</string>
     <string name="tmdb_api_base">API proxy URL</string>
     <string name="tmdb_image_base">Image proxy URL</string>
     <string name="tmdb_field_optional">Optional, defaults are used when empty</string>

@@ -103,6 +103,7 @@ fun ConfigTmdbScreen(
                     label = stringResource(Res.string.tmdb_api_key),
                     value = state.apiKey,
                     onValueChange = actions.setApiKey,
+                    placeholder = stringResource(Res.string.tmdb_api_key_hint),
                     masked = true,
                     clearable = true,
                 )

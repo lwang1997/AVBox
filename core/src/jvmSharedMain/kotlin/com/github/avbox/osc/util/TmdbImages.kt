@@ -34,7 +34,8 @@ object TmdbImages {
     }
 
     fun isActive(): Boolean = try {
-        KV.get(KVKeys.TMDB_ENABLE, false) && KV.get(KVKeys.TMDB_API_KEY, "").isNotBlank()
+        // 默认关闭；Key 有内置默认值，打开开关即开箱可用
+        KV.get(KVKeys.TMDB_ENABLE, false)
     } catch (e: Exception) {
         AppLog.e("TmdbImages", e)
         false

@@ -162,6 +162,10 @@ object TmdbApi {
     fun apiBaseUrl(configured: String): String =
         normalizeBaseUrl(configured).ifEmpty { KVKeys.TMDB_API_BASE_DEFAULT }
 
+    /** 用户填了就用填的，留空则回落到内置 Key。 */
+    fun apiKeyOrDefault(configured: String): String =
+        configured.trim().ifEmpty { KVKeys.TMDB_API_KEY_DEFAULT }
+
     fun isBearerKey(apiKey: String): Boolean = apiKey.startsWith(BEARER_KEY_PREFIX)
 
     fun cleanTitle(raw: String?): String {

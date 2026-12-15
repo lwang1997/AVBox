@@ -815,10 +815,10 @@ object TmdbPoster {
     private fun onBackoff(): Boolean = System.currentTimeMillis() < backoffUntil
 
     private fun readApiKey(): String = try {
-        KV.get(KVKeys.TMDB_API_KEY, "").trim()
+        TmdbApi.apiKeyOrDefault(KV.get(KVKeys.TMDB_API_KEY, ""))
     } catch (e: Exception) {
         AppLog.e("TmdbPoster", e)
-        ""
+        KVKeys.TMDB_API_KEY_DEFAULT
     }
 
     private fun readApiBase(): String = try {

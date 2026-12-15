@@ -189,12 +189,8 @@ class ConfigManageViewModel(
     private fun testTmdbApi() {
         if (!beginTmdbTest(TmdbTest.Api)) return
         tmdbState.value = tmdbState.value.copy(apiBaseError = false)
-        val apiKey = tmdbState.value.apiKey.trim()
-        if (apiKey.isEmpty()) {
-            _toastEvent.value = str(R.string.tmdb_key_required)
-            endTmdbTest(TmdbTest.Api)
-            return
-        }
+        // 没填 Key 时用内置的，不再拦「请先填 Key」
+        val apiKey = TmdbApi.apiKeyOrDefault(tmdbState.value.apiKey)
         viewModelScope.launch {
             val result = try {
                 tmdbClientFactory().testApi(apiKey, tmdbState.value.apiBase)
@@ -214,12 +210,6 @@ class ConfigManageViewModel(
     private fun testTmdbImage() {
         if (!beginTmdbTest(TmdbTest.Image)) return
         tmdbState.value = tmdbState.value.copy(imageBaseError = false)
-        val apiKey = tmdbState.value.apiKey.trim()
-        if (apiKey.isEmpty()) {
-            _toastEvent.value = str(R.string.tmdb_key_required)
-            endTmdbTest(TmdbTest.Image)
-            return
-        }
         viewModelScope.launch {
             val result = try {
                 tmdbClientFactory().testImage(tmdbState.value.imageBase)

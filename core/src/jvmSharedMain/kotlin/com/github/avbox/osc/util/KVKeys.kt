@@ -166,6 +166,8 @@ object KVKeys {
     const val TMDB_IMAGE_BASE = "tmdb_image_base"
     const val TMDB_API_BASE_DEFAULT = "https://api.tmdb.org"
     const val TMDB_IMAGE_BASE_DEFAULT = "https://images.tmdb.org/t/p"
+    /** 内置 TMDB v3 Key：用户没填时用它，保证开箱可用。 */
+    const val TMDB_API_KEY_DEFAULT = "304ca56b1b7b57ca7a47d9b59946be94"
 
     // 多端同步配置
     const val SYNC_WEBDAV_URL = "sync_webdav_url"

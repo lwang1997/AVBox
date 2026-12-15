@@ -554,6 +554,7 @@
     <string name="tmdb_image_quality_data_saver">省流量</string>
     <string name="tmdb_image_quality_high">高清原图</string>
     <string name="tmdb_api_key">API Key</string>
+<string name="tmdb_api_key_hint">留空使用内置 Key</string>
     <string name="tmdb_api_base">API 代理地址</string>
     <string name="tmdb_image_base">图片代理地址</string>
     <string name="tmdb_field_optional">选填，未填则使用默认</string>
