@@ -38,6 +38,7 @@ fun HomePage(
     val continueEpisodeTotals by vm.episodeTotals.collectAsStateWithLifecycle()
     val sources by vm.sources.collectAsStateWithLifecycle()
     val rec by vm.rec.collectAsStateWithLifecycle()
+    val heroTmdbPaths by vm.heroTmdbPaths.collectAsStateWithLifecycle()
     val partitions by vm.partitions.collectAsStateWithLifecycle()
     val sorts by vm.sorts.collectAsStateWithLifecycle()
     val activeSortId by vm.activeSortId.collectAsStateWithLifecycle()
@@ -74,6 +75,7 @@ fun HomePage(
             activeSubscribeIndex = activeSubscribeIndex,
             recState = rec.state,
             recVideos = rec.videos,
+            heroTmdbPaths = heroTmdbPaths,
             partitions = partitions,
             sorts = sorts,
             activeSortId = activeSortId,

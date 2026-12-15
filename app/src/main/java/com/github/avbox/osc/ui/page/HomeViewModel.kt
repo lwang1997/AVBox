@@ -25,6 +25,7 @@ import com.github.avbox.osc.util.AppContextHolder
 import com.github.avbox.osc.util.KVKeys
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.HomeSettings
+import com.github.avbox.osc.util.TmdbImages
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.LanguageManager
@@ -93,6 +94,10 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     val sorts = _sorts.asStateFlow()
     private val _rec = MutableStateFlow(Rec(PartitionState.Loading, emptyList()))
     val rec = _rec.asStateFlow()
+    /** hero 轮播那几张大海报的 TMDB path（与 recVideos 下标对齐）：源站多半是缩略图，太糊就换成高清的。 */
+    private val _heroTmdbPaths = MutableStateFlow<List<String>>(emptyList())
+    val heroTmdbPaths = _heroTmdbPaths.asStateFlow()
+    private var heroTmdbJob: Job? = null
     private val _partitions = MutableStateFlow<List<Partition>>(emptyList())
     val partitions = _partitions.asStateFlow()
 
@@ -513,6 +518,27 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     private fun loadRec(absXml: AbsSortXml?) {
         val videos = absXml?.videoList ?: emptyList()
         _rec.value = if (videos.isEmpty()) Rec(PartitionState.Empty, videos) else Rec(PartitionState.Ready, videos)
+        resolveHeroTmdbPosters(videos)
+    }
+
+    /**
+     * 首页 hero 轮播的大海报：源站图经常只有一张缩略图，放到整屏会糊。
+     * 命中 TMDB 就换成它的高清海报（w780/original，按图片清晰度设置），
+     * 命中不到或图片加载失败时 VodPoster 会自动回退到源站图。
+     */
+    private fun resolveHeroTmdbPosters(videos: List<Movie.Video>) {
+        heroTmdbJob?.cancel()
+        _heroTmdbPaths.value = emptyList()
+        if (videos.isEmpty() || !TmdbImages.isActive()) return
+        val heroes = videos.take(HOME_HERO_VIDEO_COUNT)
+        heroTmdbJob = scope.launch {
+            // 逐个解析并增量下发，先命中的先换图，不用等全部查完
+            val paths = MutableList(heroes.size) { "" }
+            heroes.forEachIndexed { index, video ->
+                paths[index] = TmdbPoster.resolvePoster(video.name, video.year, video.en).orEmpty()
+                if (paths[index].isNotEmpty()) _heroTmdbPaths.value = paths.toList()
+            }
+        }
     }
 
     private fun onRecResult(absXml: AbsSortXml?) {

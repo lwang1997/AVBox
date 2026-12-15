@@ -160,6 +160,8 @@ data class HomeScreenState(
     val activeSubscribeIndex: Int = -1,
     val recState: PartitionState = PartitionState.Idle,
     val recVideos: List<Movie.Video> = emptyList(),
+    /** 与 [recVideos] 下标对齐的 hero 轮播 TMDB 海报 path，空串表示未命中。 */
+    val heroTmdbPaths: List<String> = emptyList(),
     val partitions: List<Partition> = emptyList(),
     val sorts: List<MovieSort.SortData> = emptyList(),
     val activeSortId: String? = null,
@@ -457,6 +459,7 @@ fun HomeScreen(
                                         onPosterPic = { pic -> backdropPic = pic },
                                         onCardClick = actions.onCardClick,
                                         fadeToBackdrop = heroBackdropEnabled,
+                                        tmdbPaths = state.heroTmdbPaths,
                                     )
                                 }
                             }

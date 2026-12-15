@@ -80,6 +80,8 @@ fun HeroSpotlight(
     onCardClick: (Movie.Video) -> Unit,
     modifier: Modifier = Modifier,
     fadeToBackdrop: Boolean = false,
+    /** 与 [videos] 下标对齐的 TMDB 海报 path：源站缩略图太糊时换成高清图，空串表示没命中。 */
+    tmdbPaths: List<String> = emptyList(),
 ) {
     if (videos.isEmpty()) return
     val count = videos.size
@@ -103,7 +105,8 @@ fun HeroSpotlight(
     val settledTmdbPath = if (settledVideo.sourceKey == TMDB_SOURCE_KEY) {
         null
     } else {
-        LocalTmdbPosterLookup.current(settledVideo.name, settledVideo.year, settledVideo.en)
+        tmdbPaths.getOrNull(settledPage % count)?.takeIf { it.isNotEmpty() }
+            ?: LocalTmdbPosterLookup.current(settledVideo.name, settledVideo.year, settledVideo.en)
     }
     val settledUrl = settledTmdbPath
         ?.takeIf { it.isNotEmpty() }
@@ -169,6 +172,7 @@ fun HeroSpotlight(
                     sourceKey = video.sourceKey,
                     tmdbCacheOnly = true,
                     altName = video.en,
+                    tmdbPath = tmdbPaths.getOrNull(page % count)?.takeIf { it.isNotEmpty() },
                     onImage = { image ->
                         val pic = video.pic
                         if (!HomeBackdrop.has(pic)) {
