@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -41,6 +42,10 @@ import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.TMDB_SOURCE_KEY
 import com.github.avbox.osc.util.AppLog
+import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
+import coil3.compose.LocalPlatformContext
+import coil3.request.ImageRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -92,8 +97,9 @@ fun HeroSpotlight(
     val heroHeight = heroSpotlightHeight(screenHeightDp())
     val current = videos[pagerState.currentPage % count]
     val scope = rememberCoroutineScope()
-    var pendingPic by remember { mutableStateOf<String?>(null) }
     var settledPage by remember { mutableStateOf(pagerState.settledPage) }
+    // 主色就绪的版本号：小图探针 / 大图解码算完主色后自增，驱动下面的 LaunchedEffect 重新判断
+    var seedVersion by remember { mutableIntStateOf(0) }
 
     LaunchedEffect(pagerState, videos) {
         snapshotFlow { pagerState.settledPage }.collect { settledPage = it }
@@ -113,15 +119,20 @@ fun HeroSpotlight(
         ?.let { tmdbUrlOf(it, heroSize) }
         ?: settledPic
 
-    LaunchedEffect(settledPage, settledUrl) {
-        val hit = HomeBackdrop.has(settledPic)
-        AppLog.i("echo-home-backdrop settle page=$settledPage hit=$hit pic=${settledPic.orEmpty().takeLast(24)}")
-        onPosterPic(settledUrl.orEmpty())
-        if (hit) {
-            onBackdropSeed(HomeBackdrop.seedOf(settledPic))
-        } else {
-            pendingPic = settledPic
+    // 背幕固定用源站图：它多半已经因为列表显示而过一次 Coil 缓存，40dp 模糊下与高清图没区别；
+    // 换成 TMDB 高清地址反而要重新下载，图没到的那一两秒背幕会先退回纯色，看着像闪一下。
+    val backdropPicOf = settledPic?.takeIf { it.isNotEmpty() } ?: settledUrl.orEmpty()
+
+    LaunchedEffect(settledPage, settledUrl, seedVersion) {
+        val known = HomeBackdrop.has(settledPic)
+        AppLog.i("echo-home-backdrop settle page=$settledPage known=$known hero=$heroSize pic=${settledPic.orEmpty().takeLast(24)}")
+        if (!known) {
+            // 主色由 HeroSeedProbe 用站点封面提前算好，没到就先不动背景
+            return@LaunchedEffect
         }
+        AppLog.i("echo-home-backdrop apply pic=${backdropPicOf.takeLast(24)} seed=${HomeBackdrop.seedOf(settledPic) ?: -1}")
+        onPosterPic(backdropPicOf)
+        onBackdropSeed(HomeBackdrop.seedOf(settledPic))
     }
 
     Box(
@@ -134,9 +145,20 @@ fun HeroSpotlight(
             modifier = Modifier
                 .fillMaxSize()
                 .horizontalDragPager(pagerState),
+            // 只预载相邻一页：hero 用的是原图，一次拉 5 张会互相抢带宽，反而让当前这张更慢；
+            // 主色改由 w342 小图提前算（见 HeroSeedProbe），不靠大图预载
             beyondViewportPageCount = 1,
         ) { page ->
             val video = videos[page % count]
+            val pagePath = if (video.sourceKey == TMDB_SOURCE_KEY) {
+                null
+            } else {
+                tmdbPaths.getOrNull(page % count)?.takeIf { it.isNotEmpty() }
+                    ?: LocalTmdbPosterLookup.current(video.name, video.year, video.en)
+                        ?.takeIf { it.isNotEmpty() }
+            }
+            // 用 w342 小图提前算主色：几十 KB，比等 hero 那张原图快一个量级
+            HeroSeedProbe(pic = video.pic) { seedVersion++ }
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -172,7 +194,7 @@ fun HeroSpotlight(
                     sourceKey = video.sourceKey,
                     tmdbCacheOnly = true,
                     altName = video.en,
-                    tmdbPath = tmdbPaths.getOrNull(page % count)?.takeIf { it.isNotEmpty() },
+                    tmdbPath = pagePath,
                     onImage = { image ->
                         val pic = video.pic
                         if (!HomeBackdrop.has(pic)) {
@@ -180,7 +202,7 @@ fun HeroSpotlight(
                                 val seed = withContext(Dispatchers.Default) { ImagePalette.seedOf(image) }
                                 HomeBackdrop.put(pic, seed)
                                 AppLog.i("echo-home-backdrop seed=${seed ?: -1} pic=${pic.orEmpty().takeLast(24)}")
-                                if (pic == pendingPic) onBackdropSeed(seed)
+                                seedVersion++
                             }
                         }
                     },
@@ -276,4 +298,33 @@ private fun HeroSpotlightDots(count: Int, selected: Int) {
             )
         }
     }
+}
+
+/**
+ * 直接用站点封面算主色：这张图本来就作为底图在显示（同一 URL，Coil 只会下载一次），
+ * 不用额外下载 TMDB 小图，主色也能和第一眼看到的图对上。
+ */
+@Composable
+private fun HeroSeedProbe(pic: String?, onSeed: () -> Unit) {
+    if (pic.isNullOrEmpty() || HomeBackdrop.has(pic)) return
+    var done by remember(pic) { mutableStateOf(false) }
+    if (done) return
+    val context = LocalPlatformContext.current
+    val request = remember(context, pic) {
+        ImageRequest.Builder(context)
+            .data(pic)
+            .build()
+    }
+    AsyncImage(
+        model = request,
+        contentDescription = null,
+        onState = { state ->
+            if (!done && state is AsyncImagePainter.State.Success) {
+                done = true
+                HomeBackdrop.put(pic, ImagePalette.seedOf(state.result.image))
+                onSeed()
+            }
+        },
+        modifier = Modifier.size(1.dp),
+    )
 }
