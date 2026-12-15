@@ -31,6 +31,7 @@ import com.github.avbox.osc.bean.TMDB_SOURCE_KEY
 import com.github.avbox.osc.bean.TmdbPosterCache
 import com.github.avbox.osc.util.VodPicUrls
 import com.github.avbox.osc.util.TmdbImages
+import com.github.avbox.osc.util.TmdbImageQuality
 import com.github.avbox.osc.ui.platform.platformCrossfade
 import com.github.avbox.osc.ui.platform.platformTextStyleNoFontPadding
 import com.github.avbox.osc.ui.platform.screenWidthDp
@@ -186,7 +187,13 @@ fun tmdbUrlOf(posterPath: String, size: PosterSize): String = when (size) {
     PosterSize.THUMB -> TmdbImages.imageUrl(posterPath, false)
     PosterSize.LARGE -> TmdbImages.imageUrl(posterPath, true)
     PosterSize.WIDE -> TmdbImages.backdropUrl(posterPath)
-    PosterSize.FULL -> TmdbImages.imageUrl(posterPath, large = true)
+    // FULL 只给 hero 那种整屏大海报用：w780 铺满 1080p 屏幕要放大约 1.4 倍，看着发糊，
+    // 所以除省流模式外直接取原图（原图一般 1000~2000px 宽，裁切后仍然清晰）
+    PosterSize.FULL -> if (TmdbImages.imageQuality() == TmdbImageQuality.DataSaver) {
+        TmdbImages.imageUrl(posterPath, large = true)
+    } else {
+        TmdbImages.fullPosterUrl(posterPath)
+    }
 }
 
 @Composable

@@ -529,13 +529,17 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
     private fun resolveHeroTmdbPosters(videos: List<Movie.Video>) {
         heroTmdbJob?.cancel()
         _heroTmdbPaths.value = emptyList()
-        if (videos.isEmpty() || !TmdbImages.isActive()) return
+        if (videos.isEmpty() || !TmdbImages.isActive()) {
+            AppLog.i("echo-home-hero tmdb active=${TmdbImages.isActive()} n=${videos.size}")
+            return
+        }
         val heroes = videos.take(HOME_HERO_VIDEO_COUNT)
         heroTmdbJob = scope.launch {
             // 逐个解析并增量下发，先命中的先换图，不用等全部查完
             val paths = MutableList(heroes.size) { "" }
             heroes.forEachIndexed { index, video ->
                 paths[index] = TmdbPoster.resolvePoster(video.name, video.year, video.en).orEmpty()
+                AppLog.i("echo-home-hero path[$index]='${paths[index]}' name=${video.name}")
                 if (paths[index].isNotEmpty()) _heroTmdbPaths.value = paths.toList()
             }
         }
@@ -615,7 +619,10 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
         val first = _partitions.value.firstOrNull {
             it.state == PartitionState.Ready && it.videos.isNotEmpty()
         } ?: return
-        _rec.value = Rec(PartitionState.Ready, first.videos.take(HERO_VIDEO_COUNT))
+        val videos = first.videos.take(HERO_VIDEO_COUNT)
+        _rec.value = Rec(PartitionState.Ready, videos)
+        // 推荐位拿不到数据时 hero 走这条兜底路径，同样要解析 TMDB 海报，否则这几种情况首页依旧糊
+        resolveHeroTmdbPosters(videos)
     }
 
     fun loadMorePartition(partition: Partition) {
