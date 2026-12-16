@@ -723,7 +723,7 @@ fun SettingsPage(
                         title = stringResource(Res.string.settings_github),
                         subtitle = stringResource(Res.string.settings_github_subtitle),
                         iconRes = Res.drawable.ic_settings_github,
-                        onClick = { openExternalUrl(context, GITHUB_REPO_URL) },
+                        onClick = { openInBrowserUrl(context, GITHUB_REPO_URL) },
                     )
                 }
             }
@@ -764,6 +764,11 @@ fun SettingsPage(
             muted = UpdateManager.isMuted(availableUpdate.versionName),
             onUpdate = { UpdateManager.startDownload(context.applicationContext, availableUpdate) },
             onCancelDownload = { UpdateManager.cancelDownload() },
+            onOpenBrowser = {
+                if (!UpdateManager.openInBrowser(context.applicationContext, availableUpdate)) {
+                    Toast.makeText(context, R.string.update_open_failed, Toast.LENGTH_SHORT).show()
+                }
+            },
             onInstall = { file ->
                 when (UpdateManager.install(context.applicationContext, file)) {
                     InstallResult.NeedPermission -> Toast.makeText(
@@ -879,7 +884,7 @@ private const val AboutSheetHeightFraction = 0.6f
 
 private val GITHUB_REPO_URL = "https://github.com/${UpdateChecker.REPO}"
 
-private fun openExternalUrl(context: Context, url: String) {
+private fun openInBrowserUrl(context: Context, url: String) {
     try {
         SpiderStorageNotice.suppress()
         context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))

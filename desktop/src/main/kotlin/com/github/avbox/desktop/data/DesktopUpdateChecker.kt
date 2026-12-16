@@ -53,11 +53,12 @@ object DesktopUpdateChecker {
     private const val API_PATH = "repos/$REPO/releases/latest"
     private const val RELEASES_PAGE = "https://github.com/$REPO/releases"
 
+    /** 镜像清单与手机端 UpdateChecker 同步（2026-12-16 实测筛选，死镜像已移除）。 */
     private val apiUrls = listOf(
         "https://api.github.com/$API_PATH",
-        "https://ghfast.top/https://api.github.com/$API_PATH",
+        "https://cdn.gh-proxy.com/https://api.github.com/$API_PATH",
+        "https://gh.nxnow.top/https://api.github.com/$API_PATH",
         "https://gh-proxy.com/https://api.github.com/$API_PATH",
-        "https://ghproxy.net/https://api.github.com/$API_PATH",
     )
 
     private val versionCodeRegex = Regex("<!--\\s*avbox-version-code\\s*:\\s*(\\d+)\\s*-->")
@@ -153,9 +154,9 @@ object DesktopUpdateChecker {
         val target = File(dir, safeName)
         val mirrors = listOf(
             asset.url,
-            "https://ghfast.top/" + asset.url,
+            "https://cdn.gh-proxy.com/" + asset.url,
+            "https://gh.nxnow.top/" + asset.url,
             "https://gh-proxy.com/" + asset.url,
-            "https://ghproxy.net/" + asset.url,
         )
         for (url in mirrors) {
             val ok = runCatching {

@@ -238,6 +238,8 @@
     <string name="update_check_failed">檢查更新失敗：%1$s</string>
     <string name="update_permission_needed">請允許安裝未知來源應用程式後重試</string>
     <string name="update_install_failed">無法啟動安裝程式</string>
+    <string name="update_open_browser">用瀏覽器開啟</string>
+    <string name="update_open_failed">無法用瀏覽器開啟</string>
     <string name="debug_section_source">選擇來源</string>
     <string name="debug_source">來源</string>
     <string name="debug_reload_sources">重新載入訂閱</string>

@@ -610,6 +610,8 @@
     <string name="update_check_failed">Update check failed: %1$s</string>
     <string name="update_permission_needed">Allow installing apps from unknown sources and try again</string>
     <string name="update_install_failed">Unable to launch the installer</string>
+    <string name="update_open_browser">Open in browser</string>
+    <string name="update_open_failed">Unable to open in browser</string>
 
     <string name="settings_preference_title">Preferences</string>
     <string name="settings_history_merge">Merge History</string>

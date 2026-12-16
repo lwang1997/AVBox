@@ -31,6 +31,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 
 import java.io.File
+import java.io.FileOutputStream
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
@@ -237,44 +238,103 @@ object UpdateManager {
         }
     }
 
+    /**
+     * 用浏览器打开 APK 直链（走系统默认 https 处理器）。
+     * 无可用处理器 / 启动失败返回 false，由调用方提示。
+     */
+    fun openInBrowser(context: Context, info: UpdateInfo): Boolean {
+        val url = info.apkUrl.ifBlank { info.pageUrl }
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.applicationContext.startActivity(intent)
+            true
+        }.getOrElse {
+            AppLog.e("UpdateManager", "open in browser failed", it)
+            false
+        }
+    }
+
     private suspend fun downloadOne(context: Context, info: UpdateInfo, url: String): File =
         withContext(Dispatchers.IO) {
             val dir = updateDir(context).apply { mkdirs() }
             val part = File(dir, info.apkName + ".part")
             val target = File(dir, info.apkName)
             currentPart = part
-            part.delete()
 
-            val request = Request.Builder()
-                .url(url)
-                .header("Accept-Encoding", "identity")
-                .build()
-            client().newCall(request).execute().use { response ->
-                if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-                val body = response.body
-                val total = if (body.contentLength() > 0) body.contentLength() else info.sizeBytes
+            // 断点续传：残段留在 .part，换镜像 / 重试都从上次位置继续，不从 0 重下
+            var offset = if (part.isFile) part.length() else 0L
+            var retriedFromZero = false
+            while (true) {
+                val request = Request.Builder()
+                    .url(url)
+                    .header("Accept-Encoding", "identity")
+                    .apply { if (offset > 0) header("Range", "bytes=$offset-") }
+                    .build()
+
+                var restart = false
                 var downloaded = 0L
-                var lastEmit = 0L
-                body.byteStream().use { input ->
-                    part.outputStream().buffered().use { output ->
-                        val buffer = ByteArray(64 * 1024)
-                        while (true) {
-                            ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            downloaded += read
-                            val now = System.currentTimeMillis()
-                            if (now - lastEmit >= PROGRESS_INTERVAL_MS) {
-                                lastEmit = now
-                                _state.update {
-                                    it.copy(download = DownloadState.Downloading(downloaded, total))
+                var total = info.sizeBytes
+                client().newCall(request).execute().use { response ->
+                    when {
+                        // 残段比安装包还长（脏数据）：清掉，本轮从 0 重来一次
+                        response.code == 416 && !retriedFromZero -> {
+                            part.delete()
+                            offset = 0L
+                            retriedFromZero = true
+                            restart = true
+                        }
+
+                        !response.isSuccessful -> throw IOException("HTTP ${response.code}")
+
+                        else -> {
+                            // 镜像回 200 = 不支持 Range：截断残段从 0 重写
+                            val append = response.code == 206 && offset > 0
+                            if (!append) offset = 0L
+                            val body = response.body
+                            val contentLength = body.contentLength()
+                            total = if (append) {
+                                contentRangeTotal(response.header("Content-Range"))
+                                    ?: (if (contentLength > 0) contentLength + offset else info.sizeBytes)
+                            } else if (contentLength > 0) {
+                                contentLength
+                            } else {
+                                info.sizeBytes
+                            }
+
+                            downloaded = offset
+                            var lastEmit = 0L
+                            FileOutputStream(part, append).buffered().use { output ->
+                                body.byteStream().use { input ->
+                                    val buffer = ByteArray(64 * 1024)
+                                    while (true) {
+                                        ensureActive()
+                                        val read = input.read(buffer)
+                                        if (read < 0) break
+                                        output.write(buffer, 0, read)
+                                        downloaded += read
+                                        val now = System.currentTimeMillis()
+                                        if (now - lastEmit >= PROGRESS_INTERVAL_MS) {
+                                            lastEmit = now
+                                            _state.update {
+                                                it.copy(download = DownloadState.Downloading(downloaded, total))
+                                            }
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                if (restart) continue
                 if (downloaded <= 0) throw IOException("empty body")
+                break
+            }
+
+            // 与 Release 声明的大小对不上视为没下全：留给下一个镜像续传
+            if (info.sizeBytes > 0 && part.length() != info.sizeBytes) {
+                throw IOException("size mismatch: ${part.length()} != ${info.sizeBytes}")
             }
 
             if (target.exists()) target.delete()
@@ -282,6 +342,10 @@ object UpdateManager {
             currentPart = null
             target
         }
+
+    /** `Content-Range: bytes 100-999/1000` → 1000；缺失或格式不符返回 null。 */
+    private fun contentRangeTotal(header: String?): Long? =
+        header?.substringAfterLast('/', "")?.trim()?.toLongOrNull()?.takeIf { it > 0 }
 
     @Suppress("DEPRECATION")
     private fun verifyPackage(context: Context, file: File, info: UpdateInfo): Boolean {

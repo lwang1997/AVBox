@@ -612,6 +612,8 @@
     <string name="update_check_failed">檢查更新失敗：%1$s</string>
     <string name="update_permission_needed">請允許安裝未知來源應用程式後重試</string>
     <string name="update_install_failed">無法啟動安裝程式</string>
+    <string name="update_open_browser">用瀏覽器開啟</string>
+    <string name="update_open_failed">無法用瀏覽器開啟</string>
 
     <string name="settings_preference_title">偏好設定</string>
     <string name="settings_history_merge">歷史合併</string>

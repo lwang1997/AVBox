@@ -1,6 +1,7 @@
 package com.github.avbox.osc.ui.components
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -55,7 +56,8 @@ private val UpdateStatusSlotHeight = UpdateBarSlotHeight + 4.dp + UpdateStatusLi
  * - **弹窗高度全程不变**：进度条位 + 状态文案行 + 勾选框都固定占位，
  *   检查中 / 准备中 / 下载中 / 失败 / 完成之间切换只换文案，不再上下跳动；
  * - 「不再自动提醒此版本更新」勾选后，启动与后台检查都不再弹本版本，
- *   设置页手动检查仍可用。
+ *   设置页手动检查仍可用；
+ * - 「用浏览器打开」恒定占位（下载中 / 已就绪时禁用），点击交给系统默认浏览器下载。
  */
 @Composable
 fun UpdateAvailableDialog(
@@ -66,6 +68,7 @@ fun UpdateAvailableDialog(
     onUpdate: () -> Unit,
     onCancelDownload: () -> Unit,
     onInstall: (File) -> Unit,
+    onOpenBrowser: () -> Unit,
     onDismiss: () -> Unit,
     onMuteChange: (Boolean) -> Unit,
 ) {
@@ -91,6 +94,7 @@ fun UpdateAvailableDialog(
                 checking = checking,
                 muted = muted,
                 onMuteChange = onMuteChange,
+                onOpenBrowser = onOpenBrowser,
             )
         },
         dismissButton = dismissButton,
@@ -131,6 +135,7 @@ private fun UpdateDialogBody(
     checking: Boolean,
     muted: Boolean,
     onMuteChange: (Boolean) -> Unit,
+    onOpenBrowser: () -> Unit,
 ) {
     // 勾选状态只在本弹窗内维护：初值来自 [muted]，勾选立即回调落盘
     var muteChecked by remember(info.versionName) { mutableStateOf(muted) }
@@ -157,6 +162,34 @@ private fun UpdateDialogBody(
                 onMuteChange(it)
             },
         )
+        // 「用浏览器打开」入口恒定占位（下载中 / 已就绪时只是禁用），不改弹窗高度
+        UpdateBrowserRow(
+            enabled = download !is DownloadState.Preparing &&
+                download !is DownloadState.Downloading &&
+                download !is DownloadState.Ready,
+            onClick = onOpenBrowser,
+        )
+    }
+}
+
+/**
+ * 「用浏览器打开」：把 APK 直链交给系统默认浏览器下载，
+ * 内部下载失败时的兜底路径。
+ */
+@Composable
+private fun UpdateBrowserRow(enabled: Boolean, onClick: () -> Unit) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 4.dp),
+        horizontalArrangement = Arrangement.Start,
+    ) {
+        TextButton(onClick = onClick, enabled = enabled) {
+            Text(
+                text = stringResource(Res.string.update_open_browser),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
     }
 }
 

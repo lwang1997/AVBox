@@ -27,26 +27,30 @@ object UpdateChecker {
 
     private const val API_PATH = "repos/$REPO/releases/latest"
 
-    /** Release API 候选：直连 + 可用加速前缀，并发请求取最快成功的结果。 */
+    /**
+     * Release API 候选：直连 + 可用加速前缀，并发请求取最快成功的结果。
+     * 镜像按 2026-12-16 实测筛选：ghfast.top / hub.gitmirror.com 已无 DNS 解析，
+     * gh.llkk.cc 被解析到无关 IP，ghproxy.net 只剩 4KB/s 且常读超时，均已移除。
+     */
     private val apiUrls = listOf(
         "https://api.github.com/$API_PATH",
-        "https://ghfast.top/https://api.github.com/$API_PATH",
+        "https://cdn.gh-proxy.com/https://api.github.com/$API_PATH",
+        "https://gh.nxnow.top/https://api.github.com/$API_PATH",
         "https://gh-proxy.com/https://api.github.com/$API_PATH",
-        "https://ghproxy.net/https://api.github.com/$API_PATH",
     )
 
     /** APK 下载候选镜像；空前缀代表直连。 */
     private val mirrorPrefixes = listOf(
         "",
-        "https://ghfast.top/",
+        "https://cdn.gh-proxy.com/",
+        "https://gh.nxnow.top/",
         "https://gh-proxy.com/",
-        "https://ghproxy.net/",
-        "https://gh.llkk.cc/",
-        "https://hub.gitmirror.com/",
     )
 
     private const val PROBE_BYTES = 128 * 1024
-    private const val PROBE_TIMEOUT_SECONDS = 6L
+
+    /** 弱网下 6s 内读不满 128KB（≈21KB/s）会把可用镜像全判失败，放宽到 15s。 */
+    private const val PROBE_TIMEOUT_SECONDS = 15L
 
     private val versionCodeRegex = Regex("<!--\\s*avbox-version-code\\s*:\\s*(\\d+)\\s*-->")
 

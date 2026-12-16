@@ -78,6 +78,15 @@ fun MainScreen() {
                 muted = UpdateManager.isMuted(prompt.versionName),
                 onUpdate = { UpdateManager.startDownload(context.applicationContext, prompt) },
                 onCancelDownload = { UpdateManager.cancelDownload() },
+                onOpenBrowser = {
+                    if (!UpdateManager.openInBrowser(context.applicationContext, prompt)) {
+                        Toast.makeText(
+                            context,
+                            context.getString(R.string.update_open_failed),
+                            Toast.LENGTH_SHORT,
+                        ).show()
+                    }
+                },
                 onInstall = { file ->
                     when (UpdateManager.install(context.applicationContext, file)) {
                         InstallResult.NeedPermission -> Toast.makeText(
