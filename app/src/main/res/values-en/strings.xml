@@ -1037,7 +1037,11 @@
     <string name="health_section_intro">About</string>
     <string name="health_intro">Runs one first-page load per site: spiders fetch home content, API sources fetch categories. A site counts as usable only when categories parse.</string>
     <string name="health_sources_count">%1$d sites in the current subscription</string>
-    <string name="health_timeout_note">15s timeout per site; up to 4 API sources at once, spiders one by one (loads their engine)</string>
+    <string name="health_section_params">Check parameters</string>
+    <string name="health_threads">API threads</string>
+    <string name="health_spider_threads">Spiders</string>
+    <string name="health_timeout">Site timeout</string>
+    <string name="health_timeout_note">Thread counts and timeout apply on the next check; spiders load their engine temporarily</string>
     <string name="health_note_health">Results update line status; badges on Home and the source switcher refresh too</string>
     <string name="health_section_summary">Overview</string>
     <string name="health_summary_total">Total</string>

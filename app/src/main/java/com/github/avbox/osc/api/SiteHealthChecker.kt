@@ -137,6 +137,9 @@ object SiteHealthChecker {
     @Volatile
     private var online = true
 
+    /** 写结果的互斥：并发体检完成时刻接近，读-改-写会互相覆盖丢更新。 */
+    private val recordLock = Any()
+
     /**
      * 设备当前是否有可用网络。没网时所有失败都不该算到站点头上（否则一次断网会把整份订阅标红），
      * 所以记录失败前先看这里；取不到 Context（极早期启动）时按有网处理，不阻断原有逻辑。
@@ -658,12 +661,14 @@ object SiteHealthChecker {
     }
 
     private fun recordState(key: String, state: SiteHealth.State, latencyMs: Long, via: String) {
-        val now = System.currentTimeMillis()
-        val next = HashMap(_results.value)
-        next[key] = SiteHealth(key, state, latencyMs.coerceAtLeast(0L), now, via)
-        _results.value = next
-        KV.put(KVKeys.SITE_HEALTH_RESULTS, gson.toJson(next))
-        KV.put(KVKeys.SITE_HEALTH_CHECKED_AT, now)
+        synchronized(recordLock) {
+            val now = System.currentTimeMillis()
+            val next = HashMap(_results.value)
+            next[key] = SiteHealth(key, state, latencyMs.coerceAtLeast(0L), now, via)
+            _results.value = next
+            KV.put(KVKeys.SITE_HEALTH_RESULTS, gson.toJson(next))
+            KV.put(KVKeys.SITE_HEALTH_CHECKED_AT, now)
+        }
     }
 
     private fun isBlank(value: Any?): Boolean {

@@ -40,11 +40,11 @@ import okhttp3.dnsoverhttps.DnsOverHttps
 object HttpClients {
     const val DEFAULT_MILLISECONDS = 10000L
 
-    private const val PROBE_MAX_REQUESTS = 4
+    private const val PROBE_MAX_REQUESTS = 64
     private const val PROBE_MAX_REQUESTS_PER_HOST = 1
     private const val PROBE_POOL_IDLE = 2
     private const val PROBE_POOL_KEEP_SECONDS = 60L
-    private const val PROBE_TIMEOUT_MS = 15000L
+    private const val PROBE_TIMEOUT_MS = 60_000L
 
     private const val dnsConfigJson = ("["
             + "{\"name\": \"腾讯\", \"url\": \"https://doh.pub/dns-query\"}," // i18n: keep(DNS 配置数据)
@@ -403,9 +403,10 @@ object HttpClients {
     private var probeClientBase: OkHttpClient? = null
 
     /**
-     * 体检/闲时补查专用客户端：独立 Dispatcher 与连接池，最多 4 并发、每 host 1 个，
-     * 内容是 2s 级快速失败。与站点内容加载、播放在网络层上分道，避免抢连接。
-     * 4 并发与 `SourceHealthRunner.CONCURRENCY` 对齐——闲时补查是串行提交，实际只有主动体检会跑满。
+     * 体检/闲时补查专用客户端：独立 Dispatcher 与连接池，最多 64 并发、每 host 1 个。
+     * 并发与超时都取体检设置的滑杆上限——真实闸门在执行器（信号量 + withTimeout），
+     * 这里只兜底，避免设置调高后被客户端常量提前掐掉。与站点内容加载、播放在网络层上分道。
+     * 闲时补查是串行提交，实际只有主动体检会跑满。
      */
     @JvmStatic
     fun probeClient(): OkHttpClient? {

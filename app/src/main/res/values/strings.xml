@@ -1037,7 +1037,11 @@
     <string name="health_section_intro">说明</string>
     <string name="health_intro">逐站点跑一次首轮加载：spider 取首页、接口源取分类，能解析出分类才算可用。</string>
     <string name="health_sources_count">当前订阅共 %1$d 个站点</string>
-    <string name="health_timeout_note">单站超时 15 秒；接口源 4 并发，spider 源逐个检查（会临时加载引擎）</string>
+    <string name="health_section_params">体检参数</string>
+    <string name="health_threads">接口源线程</string>
+    <string name="health_spider_threads">spider 线程</string>
+    <string name="health_timeout">单站超时</string>
+    <string name="health_timeout_note">并发与超时在下次体检时生效；spider 源会临时加载引擎</string>
     <string name="health_note_health">体检结果会更新线路状态，首页与换源列表的标识同步刷新</string>
     <string name="health_section_summary">概览</string>
     <string name="health_summary_total">总数</string>

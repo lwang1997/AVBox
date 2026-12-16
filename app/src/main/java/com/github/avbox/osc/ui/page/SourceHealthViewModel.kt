@@ -18,7 +18,9 @@ import com.github.avbox.osc.sourcedata.debug.HealthProbeResult
 import com.github.avbox.osc.sourcedata.debug.SourceHealthCache
 import com.github.avbox.osc.sourcedata.debug.SourceHealthReport
 import com.github.avbox.osc.sourcedata.debug.SourceHealthRunner
+import com.github.avbox.osc.ui.SourceHealthService
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.SourceHealthSettingsState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +34,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** 状态与行模型来自 `:ui` 的共享体检契约（桌面端同款），这里只做探测与状态持有。 */
 class SourceHealthViewModel : ViewModel() {
 
+    companion object {
+        /**
+         * 进程级实例：源诊断页被系统回收或用户划掉时，正在跑的体检不随之取消；
+         * 重新进入页面拿到的还是同一个实例，进度与已出结果都还在。
+         */
+        val shared: SourceHealthViewModel by lazy { SourceHealthViewModel() }
+    }
+
     private val runner = SourceHealthRunner()
     private val _state = MutableStateFlow(SourceHealthUiState())
     val state: StateFlow<SourceHealthUiState> = _state.asStateFlow()
@@ -40,6 +50,10 @@ class SourceHealthViewModel : ViewModel() {
     private var job: Job? = null
     private var generation = 0
     private var startedAt = 0L
+
+    /** 体检期间的宿主 Context（服务启停用），只存 applicationContext。 */
+    @Volatile
+    private var appContext: Context? = null
 
     init {
         reloadSources()
@@ -95,12 +109,14 @@ class SourceHealthViewModel : ViewModel() {
     fun start(context: Context) {
         if (_state.value.running) return
         if (!ensureOnline(context)) return
+        appContext = context.applicationContext
         launch(checkableSources(), resetRows = true)
     }
 
     fun retestFailed(context: Context) {
         if (_state.value.running) return
         if (!ensureOnline(context)) return
+        appContext = context.applicationContext
         val failedKeys = rawRows.asSequence()
             .filter { it.outcome == HealthOutcome.FAIL }
             .map { it.key }
@@ -146,11 +162,13 @@ class SourceHealthViewModel : ViewModel() {
                 )
             }
         }
+        // 息屏/后台继续跑：前台服务保进程不被冻结，唤醒锁保 CPU 不挂起
+        appContext?.let(SourceHealthService::start)
         job = viewModelScope.launch {
             try {
                 runner.run(
                     beans = beans,
-                    timeoutMs = SourceHealthRunner.DEFAULT_TIMEOUT_MS,
+                    timeoutMs = SourceHealthSettingsState.timeoutSeconds * 1000L,
                     onProgress = { row, done, total ->
                         if (gen == generation) publish(row, done, total)
                     },
@@ -172,6 +190,7 @@ class SourceHealthViewModel : ViewModel() {
         job = null
         runner.cancel()
         _state.update { it.copy(running = false, currentName = "", paused = false) }
+        appContext?.let(SourceHealthService::stop)
         persistCache()
     }
 
@@ -241,6 +260,7 @@ class SourceHealthViewModel : ViewModel() {
                 summary = summarizeRows(it.rows, System.currentTimeMillis() - startedAt),
             )
         }
+        appContext?.let(SourceHealthService::stop)
         persistCache()
     }
 

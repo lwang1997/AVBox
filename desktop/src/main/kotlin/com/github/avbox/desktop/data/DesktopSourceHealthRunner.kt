@@ -6,6 +6,7 @@ import com.github.avbox.osc.sourcedata.debug.HealthOutcome
 import com.github.avbox.osc.sourcedata.debug.HealthProbeResult
 import com.github.avbox.osc.sourcedata.debug.SourceHealthReport
 import com.github.avbox.osc.sourcedata.debug.SourceRedactor
+import com.github.avbox.osc.util.SourceHealthSettingsState
 import com.github.avbox.osc.util.SourceSearchKeywords
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -36,13 +37,10 @@ import javax.net.ssl.SSLException
  * - 分类为空不等于站点坏了：用通用关键词试搜一次，出影片即判为「仅搜索源」（SKIP）；
  * - 结论以权威采样写回 [DesktopSiteHealth]，首页与换源列表的标识同步刷新。
  *
- * 与手机端的差异只有并发与超时口径：桌面端没有播放页概念，不做播放挂起；
- * 动态 jar 源逐个检查（会临时建引擎），接口源并发。
+ * 与手机端的差异：桌面端没有播放页概念，不做播放挂起。并发与超时读同一套体检设置
+ * （[SourceHealthSettingsState]），动态 jar 源少量并发（会临时建引擎），接口源并发。
  */
 class DesktopSourceHealthRunner(private val client: DesktopSourceClient) {
-
-    private val httpSlots = Semaphore(HTTP_CONCURRENCY)
-    private val spiderSlots = Semaphore(SPIDER_CONCURRENCY)
 
     @Volatile
     private var cancelled = false
@@ -55,10 +53,13 @@ class DesktopSourceHealthRunner(private val client: DesktopSourceClient) {
     /** 并发扫描，每完成一个回调一次；顺序不保证，由调用方排序。 */
     suspend fun run(
         beans: List<SourceBean>,
-        timeoutMs: Long = DEFAULT_TIMEOUT_MS,
+        timeoutMs: Long = SourceHealthSettingsState.timeoutSeconds * 1000L,
         onProgress: (HealthProbeResult, Int, Int) -> Unit,
     ): List<HealthProbeResult> {
         cancelled = false
+        // 并发取自体检设置（源诊断面板滑杆）：开跑时读一次，跑动中改值下次生效
+        val httpSlots = Semaphore(SourceHealthSettingsState.threads)
+        val spiderSlots = Semaphore(SourceHealthSettingsState.spiderThreads)
         // 体检期间让闲时补查让路：同一个站点不要被两条链路各探一次
         DesktopSiteHealth.beginBatch()
         return try {
@@ -267,10 +268,6 @@ class DesktopSourceHealthRunner(private val client: DesktopSourceClient) {
     private class HealthTimeout(timeoutMs: Long) : IllegalStateException("超时（${timeoutMs}ms）")
 
     companion object {
-        const val DEFAULT_TIMEOUT_MS = 15_000L
-
-        private const val HTTP_CONCURRENCY = 4
-        private const val SPIDER_CONCURRENCY = 1
         private const val TYPE_SPIDER = 3
         private val CHECKABLE_TYPES = setOf(0, 1, 3, 4)
     }

@@ -136,15 +136,17 @@ object DesktopSiteHealth {
     }
 
     private fun write(key: String, state: SiteHealth.State, latencyMs: Long, via: String) {
-        _results.value = _results.value + (
-            key to SiteHealth(
-                key = key,
-                state = state,
-                latencyMs = latencyMs.coerceAtLeast(0L),
-                checkedAt = System.currentTimeMillis(),
-                via = via,
-            )
-            )
+        synchronized(this) {
+            _results.value = _results.value + (
+                key to SiteHealth(
+                    key = key,
+                    state = state,
+                    latencyMs = latencyMs.coerceAtLeast(0L),
+                    checkedAt = System.currentTimeMillis(),
+                    via = via,
+                )
+                )
+        }
     }
 
     /**

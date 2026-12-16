@@ -80,6 +80,13 @@ object KVKeys {
     const val MUSIC_AUTO_OPEN_PAGE = "music_auto_open_page"
     const val SEARCH_THREADS = "search_threads"
     const val SEARCH_THREADS_DEFAULT = 32
+    // 源体检：并发与单站超时（源诊断面板滑杆）
+    const val HEALTH_THREADS = "health_threads"
+    const val HEALTH_THREADS_DEFAULT = 32
+    const val HEALTH_SPIDER_THREADS = "health_spider_threads"
+    const val HEALTH_SPIDER_THREADS_DEFAULT = 12
+    const val HEALTH_TIMEOUT_SECONDS = "health_timeout_seconds"
+    const val HEALTH_TIMEOUT_SECONDS_DEFAULT = 15
     const val LONG_PRESS_SPEED = "long_press_speed"
     const val LONG_PRESS_SPEED_DEFAULT = 3
     const val DOUBLE_TAP_SEEK = "double_tap_seek"

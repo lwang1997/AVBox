@@ -10,15 +10,18 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -26,17 +29,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
 import com.github.avbox.osc.ui.components.SettingsGroup
+import com.github.avbox.osc.ui.components.SettingsRow
 import com.github.avbox.osc.ui.theme.cardContainer
+import com.github.avbox.osc.util.SourceHealthSettingsState
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.health_cancel
 import com.github.avbox.ui.resources.health_classes
@@ -60,9 +67,11 @@ import com.github.avbox.ui.resources.health_retest_failed
 import com.github.avbox.ui.resources.health_running
 import com.github.avbox.ui.resources.health_section_action
 import com.github.avbox.ui.resources.health_section_intro
+import com.github.avbox.ui.resources.health_section_params
 import com.github.avbox.ui.resources.health_section_result
 import com.github.avbox.ui.resources.health_section_summary
 import com.github.avbox.ui.resources.health_sources_count
+import com.github.avbox.ui.resources.health_spider_threads
 import com.github.avbox.ui.resources.health_start
 import com.github.avbox.ui.resources.health_status_skip
 import com.github.avbox.ui.resources.health_summary_fail
@@ -70,17 +79,23 @@ import com.github.avbox.ui.resources.health_summary_ok
 import com.github.avbox.ui.resources.health_summary_skip
 import com.github.avbox.ui.resources.health_summary_slow
 import com.github.avbox.ui.resources.health_summary_total
+import com.github.avbox.ui.resources.health_threads
+import com.github.avbox.ui.resources.health_timeout
 import com.github.avbox.ui.resources.health_timeout_note
 import com.github.avbox.ui.resources.health_title
 import com.github.avbox.ui.resources.health_videos
+import com.github.avbox.ui.resources.ic_arrow_down
+import com.github.avbox.ui.resources.ic_arrow_up
 import com.github.avbox.ui.resources.site_health_bad
 import com.github.avbox.ui.resources.site_health_ok
 import com.github.avbox.ui.resources.site_health_warn
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 /**
  * 源体检面板（手机与桌面共用）：只渲染 [SourceHealthUiState]，动作全部经 [SourceHealthActions]
@@ -95,6 +110,11 @@ fun SourceHealthScreen(
 ) {
     var filter by remember { mutableStateOf<HealthStatus?>(null) }
     var expandedKey by remember { mutableStateOf<String?>(null) }
+    val healthSettings = SourceHealthSettingsState
+    var threads by remember { mutableStateOf(healthSettings.threads) }
+    var spiderThreads by remember { mutableStateOf(healthSettings.spiderThreads) }
+    var timeoutSeconds by remember { mutableStateOf(healthSettings.timeoutSeconds) }
+    var paramsExpanded by rememberSaveable { mutableStateOf(false) }
     val visible = remember(state.rows, filter) {
         if (filter == null) state.rows else state.rows.filter { it.status == filter }
     }
@@ -111,7 +131,7 @@ fun SourceHealthScreen(
     ) {
         item {
             SettingsGroup(title = stringResource(Res.string.health_section_intro)) {
-                SettingsCard(position = SettingsCardPosition.SINGLE) {
+                SettingsCard(position = SettingsCardPosition.FIRST) {
                     Column(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -120,6 +140,51 @@ fun SourceHealthScreen(
                         HealthHint(stringResource(Res.string.health_sources_count, state.available))
                         HealthHint(stringResource(Res.string.health_timeout_note))
                         HealthHint(stringResource(Res.string.health_note_health))
+                    }
+                }
+                // 体检参数：默认只留一行摘要，点开才展开滑杆，别把概览/操作挤到第二屏
+                SettingsCard(position = SettingsCardPosition.LAST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.health_section_params),
+                        valueText = "$threads · $spiderThreads · ${timeoutSeconds}s",
+                        onClick = { paramsExpanded = !paramsExpanded },
+                        showChevron = false,
+                        trailing = {
+                            Icon(
+                                painter = painterResource(
+                                    if (paramsExpanded) Res.drawable.ic_arrow_up else Res.drawable.ic_arrow_down,
+                                ),
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        },
+                    )
+                    if (paramsExpanded) {
+                        CompactSliderRow(
+                            title = stringResource(Res.string.health_threads),
+                            value = threads,
+                            valueRange = healthSettings.THREADS_MIN..healthSettings.THREADS_MAX,
+                            step = healthSettings.THREADS_STEP,
+                            onValueChange = { threads = it },
+                            onValueChangeFinished = { healthSettings.threads = threads },
+                        )
+                        CompactSliderRow(
+                            title = stringResource(Res.string.health_spider_threads),
+                            value = spiderThreads,
+                            valueRange = healthSettings.SPIDER_THREADS_MIN..healthSettings.SPIDER_THREADS_MAX,
+                            step = healthSettings.SPIDER_THREADS_STEP,
+                            onValueChange = { spiderThreads = it },
+                            onValueChangeFinished = { healthSettings.spiderThreads = spiderThreads },
+                        )
+                        CompactSliderRow(
+                            title = stringResource(Res.string.health_timeout),
+                            value = timeoutSeconds,
+                            valueSuffix = "s",
+                            valueRange = healthSettings.TIMEOUT_MIN_S..healthSettings.TIMEOUT_MAX_S,
+                            step = healthSettings.TIMEOUT_STEP_S,
+                            onValueChange = { timeoutSeconds = it },
+                            onValueChangeFinished = { healthSettings.timeoutSeconds = timeoutSeconds },
+                        )
                     }
                 }
             }
@@ -474,3 +539,52 @@ private val HealthRowCorner = 22.dp
 private val OK_FG = Color(0xFF1B5E20)
 private val SLOW_FG = Color(0xFF7A5B00)
 private val FAIL_FG = Color(0xFFB71C1C)
+
+/** 一行式整数滑杆（标签 | 滑杆 | 当前值）：比「标题行 + 滑杆」的整卡形态省一半以上纵向空间。 */
+@Composable
+private fun CompactSliderRow(
+    title: String,
+    value: Int,
+    valueSuffix: String = "",
+    valueRange: IntRange,
+    step: Int,
+    onValueChange: (Int) -> Unit,
+    onValueChangeFinished: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 16.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = title,
+            style = MaterialTheme.typography.bodyMedium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier
+                .widthIn(min = 96.dp)
+                .padding(end = 8.dp),
+        )
+        Slider(
+            value = value.toFloat(),
+            onValueChange = {
+                onValueChange(((it - valueRange.first) / step).roundToInt() * step + valueRange.first)
+            },
+            onValueChangeFinished = onValueChangeFinished,
+            valueRange = valueRange.first.toFloat()..valueRange.last.toFloat(),
+            steps = (valueRange.last - valueRange.first) / step - 1,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = "$value$valueSuffix",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            modifier = Modifier
+                .widthIn(min = 44.dp)
+                .padding(start = 4.dp),
+        )
+    }
+}

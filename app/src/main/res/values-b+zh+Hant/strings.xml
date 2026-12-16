@@ -1037,7 +1037,11 @@
     <string name="health_section_intro">說明</string>
     <string name="health_intro">逐站點執行一次首輪載入：spider 取首頁、介面源取分類，能解析出分類才算可用。</string>
     <string name="health_sources_count">目前訂閱共 %1$d 個站點</string>
-    <string name="health_timeout_note">單站逾時 15 秒；介面源 4 並發，spider 源逐個檢查（會暫載引擎）</string>
+    <string name="health_section_params">體檢參數</string>
+    <string name="health_threads">介面源線程</string>
+    <string name="health_spider_threads">spider 線程</string>
+    <string name="health_timeout">單站逾時</string>
+    <string name="health_timeout_note">並發與逾時在下次體檢時生效；spider 源會暫載引擎</string>
     <string name="health_note_health">健檢結果會更新線路狀態，首頁與換源列表的標識同步刷新</string>
     <string name="health_section_summary">概覽</string>
     <string name="health_summary_total">總數</string>

@@ -202,6 +202,10 @@
             android:name=".download.DownloadService"
             android:foregroundServiceType="dataSync"
             android:exported="false" />
+        <service
+            android:name=".ui.SourceHealthService"
+            android:foregroundServiceType="dataSync"
+            android:exported="false" />
     </application>
 
 </manifest>

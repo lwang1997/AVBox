@@ -11,6 +11,7 @@ import com.github.avbox.osc.sourcedata.SourceChannel
 import com.github.avbox.osc.sourcedata.SourceHelper
 import com.github.avbox.osc.sourcedata.SourceResultParser
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.SourceHealthSettingsState
 import com.github.avbox.osc.util.SourceSearchKeywords
 import com.github.avbox.osc.util.net.Http
 import com.github.avbox.osc.util.net.HttpRequest
@@ -58,8 +59,6 @@ class SourceHealthRunner {
         SourceChannel(),
         PushDetailResolver(gson, SourceChannel()),
     )
-    private val httpSlots = Semaphore(CONCURRENCY)
-    private val spiderSlots = Semaphore(SPIDER_CONCURRENCY)
     private val extendCache = ConcurrentHashMap<String, String>()
     private val active = ConcurrentHashMap.newKeySet<Call>()
 
@@ -76,13 +75,16 @@ class SourceHealthRunner {
         onProgress: (HealthProbeResult, Int, Int) -> Unit,
         onPaused: (Boolean) -> Unit = {},
     ): List<HealthProbeResult> {
+        // 并发取自体检设置（源诊断面板滑杆）：开跑时读一次，跑动中改值下次生效
+        val httpSlots = Semaphore(SourceHealthSettingsState.threads)
+        val spiderSlots = Semaphore(SourceHealthSettingsState.spiderThreads)
         // 体检期间让闲时补查/切源补查让路，同一个站点不要被两条链路各探一次
         SiteHealthChecker.beginBatch()
         return try {
             coroutineScope {
                 val total = beans.size
                 val done = AtomicInteger()
-                // 接口源先跑（快、不建引擎），spider 源排在后面逐个加载
+                // 接口源先跑（快、不建引擎），spider 源排在后面（会临时建引擎，少量并发）
                 beans.sortedBy { if (it.type == TYPE_SPIDER) 1 else 0 }.map { bean ->
                     async(Dispatchers.IO) {
                         val slot = if (bean.type == TYPE_SPIDER) spiderSlots else httpSlots
@@ -441,10 +443,6 @@ class SourceHealthRunner {
     }
 
     companion object {
-        const val DEFAULT_TIMEOUT_MS = 15_000L
-
-        private const val CONCURRENCY = 4
-        private const val SPIDER_CONCURRENCY = 1
         private const val SEARCH_VERIFY_TIMEOUT_MS = SourceSearchKeywords.TIMEOUT_MS
         private const val SEARCH_ATTEMPTS = SourceSearchKeywords.MAX_ATTEMPTS
         private val SEARCH_KEYWORDS = SourceSearchKeywords.CANDIDATES
