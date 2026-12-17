@@ -120,7 +120,11 @@ fun VodPoster(
     tmdbCacheOnly: Boolean = false,
     altName: String? = null,
     tmdbPath: String? = null,
+    /** 显式主图地址（如已拼好的 TMDB 图片 URL）：加载期间/失败时仍回退到站点封面 [pic]。 */
+    primaryUrl: String? = null,
     onImage: ((Image) -> Unit)? = null,
+    /** 当前请求地址真正加载成功时回调（用于轮播确认下一张可用）。 */
+    onUrlShown: ((String) -> Unit)? = null,
 ) {
     val preferLarge = size != PosterSize.THUMB
     val tmdbUrl = if (resolveTmdb && !name.isNullOrBlank() && sourceKey != TMDB_SOURCE_KEY) {
@@ -130,10 +134,11 @@ fun VodPoster(
         null
     }
     val siteUrl = if (preferLarge) VodPicUrls.largePosterUrl(pic) else pic
-    var showFallback by remember(pic) { mutableStateOf(false) }
-    var posterUrl by remember(pic, siteUrl, tmdbUrl) {
-        mutableStateOf(tmdbUrl ?: siteUrl)
+    var showFallback by remember(pic, tmdbUrl, primaryUrl) { mutableStateOf(false) }
+    var posterUrl by remember(pic, siteUrl, tmdbUrl, primaryUrl) {
+        mutableStateOf(primaryUrl ?: tmdbUrl ?: siteUrl)
     }
+    var imageLoaded by remember(posterUrl) { mutableStateOf(false) }
     val context = LocalPlatformContext.current
     val request = remember(context, posterUrl, preferLarge) {
         ImageRequest.Builder(context)
@@ -149,7 +154,8 @@ fun VodPoster(
             .platformCrossfade(false)
             .build()
     }
-    val baseUnderlay = preferLarge && !pic.isNullOrEmpty() && posterUrl != pic && !showFallback
+    val baseUnderlay = preferLarge && !pic.isNullOrEmpty() &&
+        posterUrl != pic && !showFallback && !imageLoaded
 
     Box(modifier = modifier) {
         if (showFallback) PosterFallback(name)
@@ -168,6 +174,7 @@ fun VodPoster(
             onState = { state ->
                 if (state is AsyncImagePainter.State.Error) {
                     val fallback = when {
+                        primaryUrl != null && posterUrl == primaryUrl -> siteUrl
                         tmdbUrl != null && posterUrl == tmdbUrl -> siteUrl
                         posterUrl != pic -> pic
                         else -> null
@@ -175,7 +182,11 @@ fun VodPoster(
                     if (fallback != null && fallback != posterUrl) posterUrl = fallback else showFallback = true
                 } else {
                     showFallback = false
-                    if (state is AsyncImagePainter.State.Success) onImage?.invoke(state.result.image)
+                    if (state is AsyncImagePainter.State.Success) {
+                        imageLoaded = true
+                        onUrlShown?.invoke(posterUrl.orEmpty())
+                        onImage?.invoke(state.result.image)
+                    }
                 }
             },
             modifier = Modifier.fillMaxSize(),

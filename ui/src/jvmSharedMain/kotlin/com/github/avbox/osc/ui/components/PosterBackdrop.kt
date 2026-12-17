@@ -5,6 +5,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.Brush
@@ -24,17 +28,37 @@ private val BackdropScrimAlphas = listOf(0.22f, 0.48f, 0.80f)
 @Composable
 fun PosterBackdrop(
     pic: String?,
+    /** 主图加载前的兜底图（如站点封面）：主图未就绪或失败时保持显示，加载成功后被覆盖。 */
+    fallbackPic: String? = null,
     modifier: Modifier = Modifier,
     onImage: ((Image) -> Unit)? = null,
 ) {
+    var primaryLoaded by remember(pic) { mutableStateOf(false) }
     Box(modifier = modifier.fillMaxSize()) {
+        if (!fallbackPic.isNullOrEmpty() && fallbackPic != pic && !primaryLoaded) {
+            AsyncImage(
+                model = fallbackPic,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = BackdropScale
+                        scaleY = BackdropScale
+                    }
+                    .blur(BackdropBlurRadius),
+            )
+        }
         if (!pic.isNullOrEmpty()) {
             AsyncImage(
                 model = pic,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 onState = { state ->
-                    if (state is AsyncImagePainter.State.Success) onImage?.invoke(state.result.image)
+                    if (state is AsyncImagePainter.State.Success) {
+                        primaryLoaded = true
+                        onImage?.invoke(state.result.image)
+                    }
                 },
                 modifier = Modifier
                     .fillMaxSize()

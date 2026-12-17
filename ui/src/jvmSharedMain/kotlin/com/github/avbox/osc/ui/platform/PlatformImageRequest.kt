@@ -14,5 +14,8 @@ expect fun ImageRequest.Builder.platformCrossfade(enabled: Boolean): ImageReques
 
 expect fun platformTextStyleNoFontPadding(): PlatformTextStyle?
 
-/** 后台预热下一张图（轮播用）。Android 走 Coil3 单例 ImageLoader，桌面可空实现。 */
-expect fun platformPreloadImage(url: String)
+/**
+ * 后台预热图片（轮播用），[onResult] 回传是否加载成功。
+ * Android / 桌面都走 Coil3 单例 ImageLoader，保证和 AsyncImage 共用缓存。
+ */
+expect fun platformPreloadImage(url: String, onResult: ((Boolean) -> Unit)? = null)

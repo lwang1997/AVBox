@@ -190,7 +190,10 @@ object TmdbApi {
         val cleaned = cleanTitle(toHalfWidth(raw?.trim().orEmpty()))
         if (cleaned.isEmpty()) return ""
         // 站点“仙逆剧场弑仙之战” vs TMDB“仙逆剧场版：弑仙之战”：折叠“剧场版→剧场”对齐两侧
-        val folded = cleaned.replace("剧场版", "剧场")
+        // 站点“七龙珠超：比鲁斯” vs TMDB“龙珠超：比鲁斯”：折叠“七龙珠→龙珠”对齐两侧
+        val folded = cleaned
+            .replace("剧场版", "剧场")
+            .replace("七龙珠", "龙珠")
         return MATCH_PUNCTUATION.replace(folded.lowercase(Locale.ROOT), "")
     }
 

@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import coil3.Image
 import coil3.compose.AsyncImage
+import coil3.compose.AsyncImagePainter
 import com.github.avbox.osc.ui.player.PLAYER_PRESS_SCALE
 import com.github.avbox.osc.ui.player.playerPressEffect
 import com.github.avbox.osc.ui.components.HeroImageSizes
@@ -680,24 +681,45 @@ private fun DetailHeroTitle(vm: DetailTmdbHost, title: String, altTitle: String?
     } else if (logo.isEmpty()) {
         DetailHeroTitleText(title, color)
     } else {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth(widthFraction)
-                .height(HeroLogoHeight),
-            contentAlignment = Alignment.Center,
-        ) {
-            AsyncImage(
-                model = TmdbImages.logoUrl(logo),
-                contentDescription = title,
-                contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize(),
-            )
+        var logoLoaded by remember(logo) { mutableStateOf(false) }
+        var logoFailed by remember(logo) { mutableStateOf(false) }
+        if (logoFailed) {
+            DetailHeroTitleText(title, color)
+        } else {
+            // 外层高度固定为 Logo 高度，文字按底部对齐，和原来的文字标题位置一致；
+            // Logo 加载期间先显示文字，成功后原地替换，失败也保留文字。
+            Box(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .fillMaxWidth(widthFraction)
+                        .height(HeroLogoHeight),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    AsyncImage(
+                        model = TmdbImages.logoUrl(logo),
+                        contentDescription = title,
+                        contentScale = ContentScale.Fit,
+                        onState = { state ->
+                            when (state) {
+                                is AsyncImagePainter.State.Success -> logoLoaded = true
+                                is AsyncImagePainter.State.Error -> logoFailed = true
+                                else -> Unit
+                            }
+                        },
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                }
+                if (!logoLoaded) {
+                    DetailHeroTitleText(title, color, Modifier.align(Alignment.BottomCenter))
+                }
+            }
         }
     }
 }
 
 @Composable
-private fun DetailHeroTitleText(title: String, color: Color) {
+private fun DetailHeroTitleText(title: String, color: Color, modifier: Modifier = Modifier) {
     Text(
         text = title,
         style = MaterialTheme.typography.headlineSmall,
@@ -706,7 +728,7 @@ private fun DetailHeroTitleText(title: String, color: Color) {
         textAlign = TextAlign.Center,
         maxLines = 2,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.fillMaxWidth(),
+        modifier = modifier.fillMaxWidth(),
     )
 }
 
@@ -864,16 +886,36 @@ public fun DetailHeroPoster(
         if (style == TmdbPosterStyle.Random) Random.nextInt(urls.size) else 0
     }
     var index by remember(title, urls) { mutableIntStateOf(seedIndex) }
-    if (style == TmdbPosterStyle.Roll && urls.size > 1 && !paused) {
-        PlatformStartedEffect(key = urls) {
-            while (true) {
-                delay(HERO_ROLL_INTERVAL_MS)
-                index = (index + 1) % urls.size
+    // 记录已真正加载成功/失败的图：轮播只在下一张确认可显示后才切过去，
+    // 避免定时切到还没下载完的图，反复露出低清站点封面。
+    var loadedUrls by remember(title, urls) { mutableStateOf(emptySet<String>()) }
+    var failedUrls by remember(title, urls) { mutableStateOf(emptySet<String>()) }
+    var shownUrl by remember(title, urls) { mutableStateOf<String?>(null) }
+    val heroScope = rememberCoroutineScope()
+    val rolling = style == TmdbPosterStyle.Roll && urls.size > 1 && !paused
+    val nextIndex = if (rolling) nextAvailableIndex(index, urls, failedUrls) else null
+    LaunchedEffect(urls, nextIndex) {
+        val candidate = nextIndex ?: return@LaunchedEffect
+        val url = urls[candidate]
+        if (url in loadedUrls || url in failedUrls) return@LaunchedEffect
+        platformPreloadImage(url) { ok ->
+            heroScope.launch {
+                if (ok) {
+                    loadedUrls = loadedUrls + url
+                } else {
+                    failedUrls = failedUrls + url
+                }
             }
         }
     }
-    LaunchedEffect(index, urls) {
-        if (urls.size > 1) platformPreloadImage(urls[(index + 1) % urls.size])
+    if (rolling) {
+        PlatformStartedEffect(key = urls) {
+            while (true) {
+                delay(HERO_ROLL_INTERVAL_MS)
+                val next = nextAvailableIndex(index, urls, failedUrls) ?: continue
+                if (urls[next] in loadedUrls) index = next
+            }
+        }
     }
     LaunchedEffect(urls) { onBackdropPic(urls[seedIndex]) }
     var seedSent by remember(title, urls) { mutableStateOf(false) }
@@ -890,10 +932,14 @@ public fun DetailHeroPoster(
     ) { targetUrl ->
         VodPoster(
             name = title,
-            pic = targetUrl,
+            // 第一张 TMDB 图成功前用站点封面兜底；之后换成上一张已显示的 TMDB 图，
+            // 避免轮播切换时再次露出低清站点封面。
+            pic = if (shownUrl == null || shownUrl == targetUrl) picture else shownUrl,
+            primaryUrl = targetUrl,
             size = PosterSize.LARGE,
             resolveTmdb = false,
             modifier = Modifier.fillMaxSize(),
+            onUrlShown = { url -> if (url == targetUrl) shownUrl = targetUrl },
             onImage = { image ->
                 if (!seedSent) {
                     seedSent = true
@@ -928,3 +974,12 @@ private fun heroUrls(images: List<String>?, source: HeroImageSource, sizes: Hero
     images.orEmpty().map {
         tmdbUrlOf(it, if (source == HeroImageSource.BACKDROP) sizes.backdrop else sizes.poster)
     }
+
+/** 从当前下标往后找第一张未确认失败的图；全部失败/只有自己时返回 null。 */
+private fun nextAvailableIndex(current: Int, urls: List<String>, failed: Set<String>): Int? {
+    for (offset in 1 until urls.size) {
+        val candidate = (current + offset) % urls.size
+        if (urls[candidate] !in failed) return candidate
+    }
+    return null
+}

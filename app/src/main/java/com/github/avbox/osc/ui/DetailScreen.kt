@@ -319,6 +319,7 @@ fun DetailScreen(activity: DetailActivity, vm: DetailViewModel) {
                 Box(modifier = Modifier.fillMaxSize().then(pageBackdropModifier)) {
                     PosterBackdrop(
                         pic = backdropSource,
+                        fallbackPic = pendingPic,
                         onImage = { image ->
                             scope.launch {
                                 val seed = withContext(Dispatchers.Default) { ImagePalette.seedOf(image) }
