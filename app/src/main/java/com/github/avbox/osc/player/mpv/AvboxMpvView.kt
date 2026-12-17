@@ -332,10 +332,13 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
     /**
      * 重新上屏。除了置 VISIBLE，还要把 vo 恢复成 gpu：
      * [BaseMPVView.surfaceDestroyed] 会把 vo 置 null，若 surface 未被销毁重建就没有回调再拉回来。
+     *
+     * 只在 surface 已挂载时才恢复 vo：surface 未挂就恢复 vo 会逼 VO 在空指针上初始化，
+     * 报 `Missing surface pointer` 后当次有声无画（未挂载时由 [ensureSurfaceAttached] / surfaceCreated 负责恢复）。
      */
     fun showSurface() {
         visibility = android.view.View.VISIBLE
-        if (isInitialized) {
+        if (isInitialized && surfaceReady) {
             runCatching {
                 MPVLib.setOptionString("force-window", "yes")
                 MPVLib.setPropertyString("vo", MpvOptions.VO)
@@ -356,12 +359,18 @@ class AvboxMpvView(context: Context) : BaseMPVView(context, null) {
     /**
      * 确保当前 mpv 实例挂上了有效 surface；能立即挂上返回 true。
      * surface 真不存在时返回 false，交给 surfaceCreated → onSurfaceReady 再试。
+     *
+     * [force] 用于 VO 初始化失败后的自愈：忽略 surfaceReady 直接对当前 holder.surface 重挂一次，
+     * 覆盖「Java 侧认为已挂、native 侧 VO 却拿不到指针」的失配态。
      */
-    fun ensureSurfaceAttached(): Boolean {
+    fun ensureSurfaceAttached(force: Boolean = false): Boolean {
         if (!isInitialized) return false
-        if (surfaceReady) return true
+        if (surfaceReady && !force) return true
         val surface = holder.surface
-        if (surface == null || !surface.isValid) return false
+        if (surface == null || !surface.isValid) {
+            surfaceReady = false
+            return false
+        }
         surfaceReady = runCatching {
             MPVLib.attachSurface(surface)
             MPVLib.setOptionString("force-window", "yes")

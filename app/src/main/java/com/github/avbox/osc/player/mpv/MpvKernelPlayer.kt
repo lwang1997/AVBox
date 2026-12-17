@@ -332,13 +332,16 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
             loadRequested = false
             return
         }
-        target.showSurface()
         if (!target.ensureSurfaceAttached()) {
             // surface 还没挂上就 loadfile，mpv 的 android VO 会 "Missing surface pointer"
             // 直接 fatal 且不会自动重试。保留 loadRequested，等 surfaceCreated 回调再来。
+            // showSurface 必须放在这之后：它会把 vo 恢复成 gpu，surface 未挂就恢复等于
+            // 逼 VO 在空指针上初始化（14ms 抢跑窗口，真机踩过）。
             AppLog.i("echo-mpv-defer-surface:$path")
+            target.showSurface()
             return
         }
+        target.showSurface()
         applyHeaders(pendingHeaders)
         applyPlaybackTuning(target, path)
         val start = startPosition / 1000.0
@@ -961,7 +964,9 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
     // ==================== 缓存与特效 ====================
 
     override fun setUseDiskCache(enabled: Boolean) {
-        diskCacheEnabled = enabled
+        // 与 EXO 同口径：引擎的启用标志还要过「边下边存」(PLAY_CACHE) 这道用户开关，
+        // 否则引擎恒传 true 会让 mpv 的 cache-on-disk 无视设置页一直开着。
+        diskCacheEnabled = enabled && runCatching { KV.get(KVKeys.PLAY_CACHE, false) }.getOrDefault(false)
         val target = view ?: return
         if (!target.isInitialized) return
         applyDiskCache(target)
@@ -1070,6 +1075,8 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         while (recentErrorLogs.size > 12) recentErrorLogs.removeFirst()
         AppLog.w("echo-mpv", line)
 
+        maybeRecoverVo(line)
+
         Regex("""HTTP error (\d{3})""").find(line)?.let {
             errHttpStatus = it.groupValues[1].toIntOrNull() ?: 0
             if (errKind == KernelError.KIND_UNKNOWN) errKind = KernelError.KIND_NETWORK
@@ -1112,6 +1119,36 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         if (lower.contains("video") || line.startsWith("vd:") || line.startsWith("vf:")) {
             if (errKind == KernelError.KIND_DECODE) errTrackKind = KernelError.TRACK_VIDEO
         }
+    }
+
+    /** VO 初始化失败的自愈冷却：避免 mpv 连刷同一错误时反复重建 VO。 */
+    private var voRecoverAt = 0L
+
+    /**
+     * VO 在空 surface 上初始化失败（`Missing surface pointer` / `Error opening/initializing the VO window`）
+     * 后 mpv 不会自动重试，当次播放永久有声无画。这里重挂 surface 并把 vo 置 null→gpu 逼它重建 VO；
+     * surface 此刻已就绪，重建即出画，不重新 loadfile、不丢进度。
+     */
+    private fun maybeRecoverVo(line: String) {
+        val lower = line.lowercase(Locale.US)
+        if (!lower.contains("missing surface pointer") &&
+            !lower.contains("error opening/initializing the vo window")
+        ) return
+        val now = System.currentTimeMillis()
+        if (now - voRecoverAt < VO_RECOVER_COOLDOWN_MS) return
+        voRecoverAt = now
+        val target = view ?: return
+        if (!target.isInitialized) return
+        val attached = target.ensureSurfaceAttached(force = true)
+        AppLog.i("echo-mpv-vo-recover attached=$attached")
+        if (!attached) {
+            // surface 真不在：此时弹 vo 只会再空初始化一次；等 surfaceCreated 恢复即可。
+            target.markSurfaceDetached()
+            return
+        }
+        target.setProperty("vo", "null")
+        target.setProperty("vo", MpvOptions.VO)
+        target.syncSurfaceSize("vo-recover")
     }
 
     private fun onFileLoaded() {
@@ -1364,6 +1401,9 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
 
         /** 主动 stop 后等待其 END_FILE 回执的时间窗；超时则视为该 stop 没有产生 END_FILE。 */
         private const val STOP_ACK_WINDOW_MS = 3000L
+
+        /** VO 初始化失败自愈的冷却窗口：mpv 会对同一失败连刷多条日志，只重建一次。 */
+        private const val VO_RECOVER_COOLDOWN_MS = 3000L
 
         /** 字幕配色，取值与播放设置里的「字幕样式」一一对应（白 / 粉）。 */
         private const val SUBTITLE_COLOR_WHITE = "#FFFFFF"
