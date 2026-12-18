@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -41,6 +42,7 @@ import com.github.avbox.osc.bean.DoubanComment
 import com.github.avbox.osc.bean.DoubanSubjectInfo
 import com.github.avbox.osc.bean.TmdbRecommendation
 import com.github.avbox.osc.ui.platform.PlatformNavigator
+import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import com.github.avbox.osc.util.TmdbImages
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.detail_douban_comments
@@ -107,7 +109,11 @@ fun TmdbRecommendSection(
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+        val recommendState = rememberLazyListState()
         LazyRow(
+            state = recommendState,
+            // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+            modifier = Modifier.horizontalDragScroll(recommendState),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -128,7 +134,8 @@ private fun RecommendCard(item: TmdbRecommendation, onClick: () -> Unit) {
                 .fillMaxWidth()
                 .aspectRatio(2f / 3f)
                 .clip(RoundedCornerShape(10.dp))
-                .background(detailCardColor())
+                // 图片缺失/未加载时这里必须和普通卡片一样是毛玻璃，不能只剩半透明灰片
+                .detailGlassBackdrop(RoundedCornerShape(10.dp))
                 .detailGlassSheen(RoundedCornerShape(10.dp)),
         ) {
             AsyncImage(
@@ -202,7 +209,11 @@ fun DoubanCommentsSection(
             )
         }
         if (douban.comments.isNotEmpty()) {
+            val commentsState = rememberLazyListState()
             LazyRow(
+                state = commentsState,
+                // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+                modifier = Modifier.horizontalDragScroll(commentsState),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
             ) {

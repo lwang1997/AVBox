@@ -65,6 +65,7 @@ import com.github.avbox.osc.bean.TmdbEpisode
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.data.EpisodeMatcher
 import com.github.avbox.osc.util.EpisodeTitleCleaner
+import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import com.github.avbox.osc.ui.platform.navigationBarInsetsIgnoringVisibility
 import com.github.avbox.osc.ui.components.AVBoxBottomSheet
 import com.github.avbox.osc.ui.components.LocalSheetDismiss
@@ -245,6 +246,8 @@ private fun ThumbnailEpisodeRow(
     }
     LazyRow(
         state = listState,
+        // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+        modifier = Modifier.horizontalDragScroll(listState),
         contentPadding = PaddingValues(horizontal = 16.dp),
         horizontalArrangement = Arrangement.spacedBy(10.dp),
     ) {
@@ -637,7 +640,11 @@ fun EpisodeSheet(
         val dismissAnimated = LocalSheetDismiss.current
         Column(modifier = Modifier.fillMaxWidth()) {
             if (showQuality && qualityOptions.size > 1) {
+                val qualityState = rememberLazyListState()
                 LazyRow(
+                    state = qualityState,
+                    // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+                    modifier = Modifier.horizontalDragScroll(qualityState),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -654,7 +661,11 @@ fun EpisodeSheet(
                 Spacer(modifier = Modifier.height(12.dp))
             }
             if (groups.isNotEmpty()) {
+                val groupState = rememberLazyListState()
                 LazyRow(
+                    state = groupState,
+                    // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+                    modifier = Modifier.horizontalDragScroll(groupState),
                     contentPadding = PaddingValues(horizontal = 16.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {

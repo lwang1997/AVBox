@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +47,7 @@ import com.github.avbox.osc.ui.TmdbCastSection
 import com.github.avbox.osc.ui.TmdbGenreSection
 import com.github.avbox.osc.ui.components.FollowReminderSheet
 import com.github.avbox.osc.ui.components.MediaBadgeRow
+import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import com.github.avbox.osc.ui.removeHtmlTag
 import com.github.avbox.osc.util.MediaBadges
 import com.github.avbox.ui.resources.Res
@@ -210,7 +212,11 @@ fun DetailContentScreen(
                             Text(stringResource(Res.string.detail_line_manage))
                         }
                     }
+                    val lineRowState = rememberLazyListState()
                     LazyRow(
+                        state = lineRowState,
+                        // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+                        modifier = Modifier.horizontalDragScroll(lineRowState),
                         contentPadding = PaddingValues(horizontal = 16.dp),
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {

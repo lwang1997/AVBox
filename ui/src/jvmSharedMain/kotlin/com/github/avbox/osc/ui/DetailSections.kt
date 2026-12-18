@@ -94,20 +94,19 @@ private const val DetailGlassFrostAlpha = 0.05f
 private const val DetailGlassSheenTopAlpha = 0.12f
 
 /**
- * 详情页的玻璃雾面：形状、底色、圆角、光泽、描边全部保持原样，
- * 只是底色下面多采样一层模糊过的页面背幕，再压一层很薄的白雾。
+ * 图片卡的玻璃**底色**：模糊背幕 + 卡片底色 + 很薄的白雾，画在内容**下面**。
  *
- * 不做折射、不投影、不带按压高光 —— 详情页一屏会有二十来张卡片同时铺开，
- * 那些"液态"效果在小尺寸上既糊字又耗性能。
+ * 图片铺满时会被完全盖住；图片缺失/未加载时它就是那层毛玻璃 —— 没有它，
+ * 图片卡的空态会露出一张半透明灰片，和同页普通卡片的玻璃质感对不上。
  */
 @Composable
-fun Modifier.detailGlass(shape: Shape): Modifier {
+fun Modifier.detailGlassBackdrop(shape: Shape): Modifier {
     val backdrop = LocalTopBarGlassBackdrop.current
     val glassAvailable = backdrop != null &&
         LiquidGlassState.config.controlsEnabled &&
         isPlatformGlassSupported()
     val surfaceColor = detailCardColor()
-    val frosted = if (glassAvailable) {
+    return if (glassAvailable) {
         val blurPx = with(LocalDensity.current) { LiquidGlassState.config.blurDp.dp.toPx() }
         this
             .platformDrawBackdrop(
@@ -125,7 +124,18 @@ fun Modifier.detailGlass(shape: Shape): Modifier {
     } else {
         this.clip(shape).background(surfaceColor)
     }
-    return frosted
+}
+
+/**
+ * 详情页的玻璃雾面：形状、底色、圆角、光泽、描边全部保持原样，
+ * 只是底色下面多采样一层模糊过的页面背幕，再压一层很薄的白雾。
+ *
+ * 不做折射、不投影、不带按压高光 —— 详情页一屏会有二十来张卡片同时铺开，
+ * 那些"液态"效果在小尺寸上既糊字又耗性能。
+ */
+@Composable
+fun Modifier.detailGlass(shape: Shape): Modifier {
+    return detailGlassBackdrop(shape)
         .background(
             Brush.verticalGradient(
                 0f to Color.White.copy(alpha = DetailGlassGlossAlpha),

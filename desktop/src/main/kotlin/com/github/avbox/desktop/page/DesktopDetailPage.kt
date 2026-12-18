@@ -38,6 +38,8 @@ import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
 import com.github.avbox.osc.ui.DetailHeroPoster
 import com.github.avbox.osc.ui.EpisodeSheet
+import com.github.avbox.osc.ui.components.HomeBackdrop
+import com.github.avbox.osc.ui.components.ImagePalette
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LocalTopBarGlassBackdrop
 import com.github.avbox.osc.ui.components.LoadStateBox
@@ -62,9 +64,11 @@ import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.common_retry
 import com.github.avbox.ui.resources.ic_arrow_left
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.stringResource
 
 /**
@@ -99,9 +103,15 @@ private fun DetailContent(
     }
     // 原版：flat 详情强制深色配色，并用跟随主题种子的动态色，保证白字与按钮可读。
     val darkTheme = isSystemInDarkTheme() || flat
-    val scheme = if (flat) {
+    // 与手机端 `DetailScreen` 同口径：详情页配色优先取**封面主色**（首页 Hero 已算过的直接命中缓存），
+    // 海报加载完成后用真实像素再校准一次；两者都没有才退回主题种子色。
+    val seedScope = rememberCoroutineScope()
+    var backdropSeed by remember(info.pic) { mutableStateOf<Int?>(null) }
+    val cachedSeed = remember(info.pic) { HomeBackdrop.seedOf(info.pic) }
+    val schemeSeed = backdropSeed ?: cachedSeed ?: if (flat) AppThemeState.config.seedArgb else null
+    val scheme = if (schemeSeed != null) {
         AppThemeState.customScheme(
-            AppThemeState.config.seedArgb,
+            schemeSeed,
             darkTheme,
             AppThemeState.config.style,
         )
@@ -135,7 +145,17 @@ private fun DetailContent(
                             altTitle = info.en,
                             picture = info.pic,
                             year = info.year,
-                            onImage = {},
+                            onImage = { image ->
+                                seedScope.launch {
+                                    val seed = withContext(Dispatchers.Default) { ImagePalette.seedOf(image) }
+                                    if (seed != null && backdropSeed == null) {
+                                        backdropSeed = seed
+                                        com.github.avbox.osc.util.AppLog.i(
+                                            "desktop detail seed: " + Integer.toHexString(seed)
+                                        )
+                                    }
+                                }
+                            },
                             onBackdropPic = {},
                             modifier = Modifier.fillMaxSize(),
                         )
@@ -181,7 +201,7 @@ private fun DetailContent(
                         displaySourceName = displaySourceName,
                         listState = listState,
                         onPosterPic = {},
-                        onSeed = {},
+                        onSeed = { seed -> if (seed != null && backdropSeed == null) backdropSeed = seed },
                         onBack = onBack,
                         onSearch = { keyword ->
                             com.github.avbox.osc.ui.platform.PlatformToast.show(

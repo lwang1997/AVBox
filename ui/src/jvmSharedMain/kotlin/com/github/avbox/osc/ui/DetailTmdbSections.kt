@@ -15,11 +15,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.ExperimentalMaterial3Api
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
+import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import com.github.avbox.osc.ui.platform.platformCookieShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -101,7 +103,11 @@ private fun DoubanCastBlock(actors: List<String>) {
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+        val actorsState = rememberLazyListState()
         LazyRow(
+            state = actorsState,
+            // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+            modifier = Modifier.horizontalDragScroll(actorsState),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -115,7 +121,7 @@ private fun DoubanCastBlock(actors: List<String>) {
                         modifier = Modifier
                             .size(CastAvatarSize)
                             .clip(platformCookieShape())
-                            .background(detailCardColor()),
+                            .detailGlassBackdrop(platformCookieShape()),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text(
@@ -175,7 +181,11 @@ fun TmdbGenreSection(
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+        val genresState = rememberLazyListState()
         LazyRow(
+            state = genresState,
+            // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+            modifier = Modifier.horizontalDragScroll(genresState),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
         ) {
@@ -232,7 +242,11 @@ private fun TmdbCastBlock(vm: DetailTmdbHost, cast: List<TmdbCastMember>) {
                 modifier = Modifier.padding(start = 8.dp),
             )
         }
+        val castState = rememberLazyListState()
         LazyRow(
+            state = castState,
+            // 桌面端鼠标按下拖动滚动（Android 侧该修饰符是空实现）
+            modifier = Modifier.horizontalDragScroll(castState),
             contentPadding = PaddingValues(horizontal = 16.dp),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
@@ -260,7 +274,8 @@ private fun TmdbCastItem(member: TmdbCastMember, onClick: () -> Unit) {
                 .size(CastAvatarSize)
                 .clip(platformCookieShape())
                 .clickable(onClick = onClick)
-                .background(detailCardColor()),
+                // 头像未加载/缺图时与同页卡片同一层毛玻璃，不再是半透明灰片
+                .detailGlassBackdrop(platformCookieShape()),
         )
         Text(
             text = member.name,
