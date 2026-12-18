@@ -210,6 +210,10 @@ object KVKeys {
     /** 用户在弹窗里勾了「不再自动提醒此版本更新」的版本号；只挡自动弹窗，不挡手动检查 */
     const val UPDATE_MUTED_VERSION = "update_muted_version"
 
+    /** 远端下发的更新加速前缀清单（JSON）与拉取时间：镜像失效时不用发版即可换 */
+    const val UPDATE_MIRRORS = "update_mirrors"
+    const val UPDATE_MIRRORS_AT = "update_mirrors_at"
+
     /** spider jar 自动重新下载策略（JarRefreshPolicy）：always / 6h / 12h / never */
     const val JAR_REFRESH_POLICY = "jar_refresh_policy"
 }

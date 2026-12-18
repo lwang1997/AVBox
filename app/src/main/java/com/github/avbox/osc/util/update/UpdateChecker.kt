@@ -28,24 +28,11 @@ object UpdateChecker {
     private const val API_PATH = "repos/$REPO/releases/latest"
 
     /**
-     * Release API 候选：直连 + 可用加速前缀，并发请求取最快成功的结果。
-     * 镜像按 2026-12-16 实测筛选：ghfast.top / hub.gitmirror.com 已无 DNS 解析，
-     * gh.llkk.cc 被解析到无关 IP，ghproxy.net 只剩 4KB/s 且常读超时，均已移除。
+     * 镜像前缀由 [UpdateMirrors] 统一给出：内置兜底 + 远端下发（镜像失效不用发版）。
+     * 前缀只做拼接，不改变目标仓库。
      */
-    private val apiUrls = listOf(
-        "https://api.github.com/$API_PATH",
-        "https://cdn.gh-proxy.com/https://api.github.com/$API_PATH",
-        "https://gh.nxnow.top/https://api.github.com/$API_PATH",
-        "https://gh-proxy.com/https://api.github.com/$API_PATH",
-    )
-
-    /** APK 下载候选镜像；空前缀代表直连。 */
-    private val mirrorPrefixes = listOf(
-        "",
-        "https://cdn.gh-proxy.com/",
-        "https://gh.nxnow.top/",
-        "https://gh-proxy.com/",
-    )
+    private suspend fun apiUrls(): List<String> =
+        UpdateMirrors.prefixes().map { UpdateMirrors.join(it, "https://api.github.com/$API_PATH") }
 
     private const val PROBE_BYTES = 128 * 1024
 
@@ -61,8 +48,9 @@ object UpdateChecker {
 
     /** 并发拉取 Release，第一个成功解析的结果即采用。 */
     suspend fun fetchLatestRelease(): UpdateInfo? = coroutineScope {
-        val results = Channel<UpdateInfo?>(apiUrls.size)
-        val jobs = apiUrls.map { url ->
+        val urls = apiUrls()
+        val results = Channel<UpdateInfo?>(urls.size)
+        val jobs = urls.map { url ->
             launch(Dispatchers.IO) {
                 val value = runCatching { fetchOne(url) }
                     .onFailure {
@@ -74,7 +62,7 @@ object UpdateChecker {
                 results.trySend(value)
             }
         }
-        var remaining = apiUrls.size
+        var remaining = urls.size
         while (remaining > 0) {
             val value = results.receive()
             remaining--
@@ -98,7 +86,9 @@ object UpdateChecker {
      * 探测失败的地址排在最后作为兜底，保证至少还有重试机会。
      */
     suspend fun rankedApkUrls(directUrl: String): List<String> = coroutineScope {
-        val candidates = mirrorPrefixes.map { it + directUrl }.distinct()
+        val candidates = UpdateMirrors.prefixes()
+            .map { UpdateMirrors.join(it, directUrl) }
+            .distinct()
         val probed = candidates.map { url ->
             async(Dispatchers.IO) { url to probe(url) }
         }.awaitAll()

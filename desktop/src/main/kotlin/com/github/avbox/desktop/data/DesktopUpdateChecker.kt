@@ -2,11 +2,12 @@ package com.github.avbox.desktop.data
 
 import com.github.avbox.osc.net.HttpClients
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.update.UpdateMirrors
 import com.google.gson.JsonParser
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -53,13 +54,9 @@ object DesktopUpdateChecker {
     private const val API_PATH = "repos/$REPO/releases/latest"
     private const val RELEASES_PAGE = "https://github.com/$REPO/releases"
 
-    /** 镜像清单与手机端 UpdateChecker 同步（2026-12-16 实测筛选，死镜像已移除）。 */
-    private val apiUrls = listOf(
-        "https://api.github.com/$API_PATH",
-        "https://cdn.gh-proxy.com/https://api.github.com/$API_PATH",
-        "https://gh.nxnow.top/https://api.github.com/$API_PATH",
-        "https://gh-proxy.com/https://api.github.com/$API_PATH",
-    )
+    /** 镜像前缀由 [UpdateMirrors] 统一给出（内置兜底 + 远端下发），只做拼接不改目标仓库。 */
+    private suspend fun apiUrls(): List<String> =
+        UpdateMirrors.prefixes().map { UpdateMirrors.join(it, "https://api.github.com/$API_PATH") }
 
     private val versionCodeRegex = Regex("<!--\\s*avbox-version-code\\s*:\\s*(\\d+)\\s*-->")
 
@@ -77,12 +74,27 @@ object DesktopUpdateChecker {
 
     fun releasesPage(): String = RELEASES_PAGE
 
-    /** 并发拉取 Release，第一个成功解析的结果即采用。 */
+    /** 并发拉取 Release，第一个成功解析的结果即采用（失效镜像不会拖慢检查）。 */
     suspend fun fetchLatest(): DesktopUpdateInfo? = coroutineScope {
-        apiUrls
-            .map { url -> async(Dispatchers.IO) { runCatching { fetchOne(url) }.getOrNull() } }
-            .awaitAll()
-            .firstOrNull { it != null }
+        val urls = apiUrls()
+        if (urls.isEmpty()) return@coroutineScope null
+        val results = Channel<DesktopUpdateInfo?>(urls.size)
+        val jobs = urls.map { url ->
+            launch(Dispatchers.IO) {
+                results.trySend(runCatching { fetchOne(url) }.getOrNull())
+            }
+        }
+        var remaining = urls.size
+        while (remaining > 0) {
+            val value = results.receive()
+            remaining--
+            if (value != null) {
+                jobs.forEach { it.cancel() }
+                results.close()
+                return@coroutineScope value
+            }
+        }
+        null
     }
 
     /** 当前版本是否低于 Release 版本（忽略开头的 v）。 */
@@ -152,12 +164,9 @@ object DesktopUpdateChecker {
         dir.mkdirs()
         val safeName = asset.name.replace(Regex("""[\\/:*?"<>|]"""), "_").ifBlank { "AVBox-update.exe" }
         val target = File(dir, safeName)
-        val mirrors = listOf(
-            asset.url,
-            "https://cdn.gh-proxy.com/" + asset.url,
-            "https://gh.nxnow.top/" + asset.url,
-            "https://gh-proxy.com/" + asset.url,
-        )
+        val mirrors = UpdateMirrors.prefixes()
+            .map { UpdateMirrors.join(it, asset.url) }
+            .distinct()
         for (url in mirrors) {
             val ok = runCatching {
                 val request = Request.Builder()
