@@ -60,6 +60,7 @@ import kotlinx.coroutines.flow.combine
 import com.github.avbox.osc.util.SearchSettingsState
 import com.github.avbox.osc.util.SearchVariants
 import com.github.avbox.osc.util.SiteManageRules
+import com.github.avbox.osc.ui.DetailResponseGuard
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.page.HomeGridActions
@@ -204,7 +205,16 @@ fun DesktopBrowsePage(
         }
     }
 
-    /** 卡片点击统一入口：`video.action` 优先，其余照旧进详情。 */
+    /** 带片名进独立搜索页（索引型源 / 无详情 id 的卡片走这条）。 */
+    fun searchByTitle(title: String) {
+        val keyword = title.trim()
+        if (keyword.isEmpty()) return
+        detailTarget = null
+        searchOpen = true
+        searchController.search(keyword)
+    }
+
+    /** 卡片点击统一入口：`video.action` 优先，索引型源跳搜索，其余照旧进详情。 */
     fun openVideo(video: Movie.Video, refresh: () -> Unit) {
         val site = video.sourceKey?.let { key -> controller.sources.firstOrNull { it.key == key } }
             ?: controller.source
@@ -215,9 +225,17 @@ fun DesktopBrowsePage(
         }
         if (!video.action.isNullOrEmpty()) {
             runAction(video, refresh)
-        } else {
-            openDetail(video.id, video.sourceKey, video.name, video.pic)
+            return
         }
+        // 索引型源（如「豆瓣 • 首页」：卡片 id 是 `msearch:片名`，条目本身没有可播详情）
+        // 与手机端 VodCardAction 同口径：点卡片直接带片名跳多源搜索，不进必然为空的详情页。
+        if (site?.isIndexSource == true ||
+            DetailResponseGuard.isUnloadableTarget(video.id.orEmpty(), site == null)
+        ) {
+            searchByTitle(video.name.orEmpty())
+            return
+        }
+        openDetail(video.id, video.sourceKey, video.name, video.pic)
     }
 
     jarConfigSource?.let { configSite ->
