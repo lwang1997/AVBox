@@ -32,6 +32,16 @@ abstract class KernelPlayer : KernelPlayerBase(), KernelErrorSource, PictureEffe
 
     abstract fun detachVideoSurface()
 
+    /**
+     * 播放容器被重新挂入窗口后调用（页面重进、小窗↔全屏摘挂）。
+     *
+     * 与 [detachVideoSurface] 对称：摘除时内核可能隐藏了渲染视图（SurfaceView 隐藏后
+     * 不会再收到 surfaceCreated），重挂时必须主动恢复，否则 surface 永不重建、
+     * 画面停在无输出状态（有声无画）。EXO 的视图不隐藏、靠 SurfaceHolder 回调自愈，
+     * 默认空实现即可。
+     */
+    open fun onVideoWindowAttached() {}
+
     // ---- 渲染几何 ----
 
     /**

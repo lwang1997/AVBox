@@ -546,6 +546,22 @@ class MpvKernelPlayer(context: Context) : KernelPlayer(), AvboxMpvView.Host {
         view?.hideSurface()
     }
 
+    /**
+     * 同片接管重进不走 loadfile → 没有 loadPending 兜底 showSurface，
+     * INVISIBLE 的 SurfaceView 不会再收 surfaceCreated，vo 停在 null = 有声无画
+     * （2026-12-18 真机日志实锤：13:01 退出 hide，13:02 接管重进，直到进程重启无 surface created）。
+     * 这里是接管路径唯一能把视图拉回 VISIBLE 的时机。
+     */
+    override fun onVideoWindowAttached() {
+        val target = view ?: return
+        if (!target.isInitialized) return
+        target.showSurface()
+        if (target.ensureSurfaceAttached()) {
+            target.setProperty("vo", MpvOptions.VO)
+        }
+        AppLog.i("echo-mpv-window-attached ready=${target.surfaceReady}")
+    }
+
     // ==================== 画面参数 ====================
 
     override fun setVideoAspectOverride(aspect: Float) {

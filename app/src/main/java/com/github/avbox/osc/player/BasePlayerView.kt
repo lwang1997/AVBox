@@ -765,6 +765,7 @@ open class BasePlayerView @JvmOverloads constructor(
             LayoutParams.MATCH_PARENT,
         )
         host.addView(playerFrame, 0, lp)
+        kernelPlayer?.onVideoWindowAttached()
     }
 
     open fun detachContainerFromHost() {
