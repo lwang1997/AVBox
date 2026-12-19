@@ -1,11 +1,71 @@
 package com.github.avbox.desktop.page
 
+import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.ui.input.key.KeyEvent
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.bean.VodInfo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+
+/**
+ * 播放器快捷键路由。
+ *
+ * 播放页把自己的按键处理注册进来，由窗口层在 `onPreviewKeyEvent` 里统一分发 ——
+ * 不这样挂的话，焦点落在控制条按钮上时空格会被按钮吃掉，Esc 也可能收不到。
+ * 每个窗口各持一个实例（独立播放窗口 / 主窗口内嵌播放互不串键）。
+ */
+internal class PlayerKeyRouter {
+    private var owner: Any? = null
+
+    /** 每次重组都会重新注册，保证读到最新的页面状态（返回 true 表示已消费该按键事件）。 */
+    private var handler: ((KeyEvent) -> Boolean)? = null
+
+    /** [owner] 用于换集/重建时区分新旧页面，旧页面析构不会清掉新页面的处理器。 */
+    fun register(owner: Any, handler: (KeyEvent) -> Boolean) {
+        this.owner = owner
+        this.handler = handler
+    }
+
+    fun unregister(owner: Any) {
+        if (this.owner === owner) {
+            this.owner = null
+            this.handler = null
+        }
+    }
+
+    fun dispatch(event: KeyEvent): Boolean = handler?.invoke(event) ?: false
+}
+
+/** 当前窗口的快捷键路由；没有播放页时为空，退出播放页后自动清空。 */
+internal val LocalPlayerKeyRouter = compositionLocalOf<PlayerKeyRouter?> { null }
+
+/**
+ * 「上次看到第几集」的本地下标。
+ *
+ * 不走观看记录（Room）：历史查询带 `cid` 过滤，且网盘源的集名/数量每次解析都可能变；
+ * 这里只记一个下标，读写走内存 KV（同步、即时可用），详情页构造快照时直接拿来用。
+ */
+internal object DesktopLastEpisode {
+    private const val PREFIX = "desktop_last_ep"
+
+    private fun key(sourceKey: String?, vodId: String?): String? {
+        if (sourceKey.isNullOrEmpty() || vodId.isNullOrEmpty()) return null
+        return PREFIX + "|" + sourceKey + "|" + vodId
+    }
+
+    fun remember(sourceKey: String?, vodId: String?, index: Int) {
+        val k = key(sourceKey, vodId) ?: return
+        runCatching { com.github.avbox.osc.util.KV.put(k, index) }
+    }
+
+    /** 返回 -1 表示没有记录。 */
+    fun get(sourceKey: String?, vodId: String?): Int {
+        val k = key(sourceKey, vodId) ?: return -1
+        return runCatching { com.github.avbox.osc.util.KV.get(k, -1) }.getOrDefault(-1)
+    }
+}
 
 /** 详情页点剧集后启动独立播放窗口的参数（url/标题/整季剧集列表/当前集下标/站点上下文）。 */
 internal data class PlayerLaunch(

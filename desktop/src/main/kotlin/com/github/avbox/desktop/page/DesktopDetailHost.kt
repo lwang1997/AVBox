@@ -138,9 +138,63 @@ internal class DesktopDetailHost(
         }
         if (built.seriesMap.isNullOrEmpty()) return false
         _lineRules.value = LineRuleStore.rulesFor(sourceBean.key)
-        _vodUi.value = VodUiSnapshot(rev = 1, info = built)
+        // 上次看到的集数：KV 里同步可读，先按它恢复；没有记录再去翻观看记录
+        val lastIndex = DesktopLastEpisode.get(sourceBean.key, built.id)
+        val seeded = if (lastIndex >= 0) {
+            val list = built.seriesMap?.get(built.playFlag).orEmpty()
+            if (list.isEmpty()) built else {
+                val idx = lastIndex.coerceIn(0, list.size - 1)
+                built.copy(playIndex = idx, playNote = list.getOrNull(idx)?.name ?: built.playNote)
+            }
+        } else {
+            built
+        }
+        _vodUi.value = VodUiSnapshot(rev = 1, info = seeded)
         observeLibrary()
+        if (lastIndex < 0) restorePlayedEpisode(built)
         return true
+    }
+
+    /**
+     * 恢复上次看到第几集：`VodInfo.fromVideo` 只带站点默认值（playIndex=0），
+     * 不回填观看记录的话，详情页点播放永远从第一集开始。
+     */
+    private fun restorePlayedEpisode(built: VodInfo) {
+        val vodId = built.id?.takeIf { it.isNotBlank() } ?: return
+        scope.launch {
+            val record = runCatching {
+                DesktopGraph.historyRepository.getVodInfo(sourceBean.key.orEmpty(), vodId)
+            }.getOrNull()
+            if (record == null) {
+                com.github.avbox.osc.util.AppLog.i("echo-detail last-ep miss vodId=" + vodId)
+                return@launch
+            }
+            // 记录里的线路可能已经下线/换配置，不存在就留在站点默认线路上
+            val flag = record.playFlag?.takeIf { built.seriesMap?.containsKey(it) == true }
+                ?: built.playFlag
+            val list = built.seriesMap?.get(flag).orEmpty()
+            if (list.isEmpty()) return@launch
+            val index = record.playIndex.coerceIn(0, list.size - 1)
+            com.github.avbox.osc.util.AppLog.i(
+                "echo-detail last-ep hit vodId=" + vodId + " flag=" + flag + " index=" + index +
+                    " eps=" + list.size,
+            )
+            DesktopLastEpisode.remember(sourceBean.key, vodId, index)
+            updateInfo { current ->
+                // 用户已经自己点过线路或集数时不再覆盖
+                if (current.id != built.id) {
+                    current
+                } else if (current.playFlag != built.playFlag || current.playIndex != 0) {
+                    current
+                } else {
+                    current.copy(
+                        playFlag = flag,
+                        playIndex = index,
+                        playNote = list.getOrNull(index)?.name ?: current.playNote,
+                    )
+                }
+            }
+        }
     }
 
     /** 订阅收藏 / 追剧两个 Room 流：外部（记录页、追剧页）改动后详情页会跟着刷新。 */
@@ -182,6 +236,9 @@ internal class DesktopDetailHost(
         val flag = info.playFlag ?: return
         val list = info.seriesMap?.get(flag).orEmpty()
         val index = info.playIndex.coerceIn(0, (list.size - 1).coerceAtLeast(0))
+        com.github.avbox.osc.util.AppLog.i(
+            "echo-detail play capsule index=" + index + " flag=" + flag + " eps=" + list.size,
+        )
         playAt(list, index)
     }
 
@@ -271,6 +328,8 @@ internal class DesktopDetailHost(
         // 同时补齐 TMDB 引用，播放页据此查询 TheIntroDB 片头/片尾时间轴
         val playing = enrichTmdbRef(current.copy(playIndex = index, playNote = label))
         updateInfo { it.copy(playIndex = index, playNote = label) }
+        // 记住这一集：下次进详情页直接落在同一集（同步 KV，不依赖观看记录的异步查询）
+        DesktopLastEpisode.remember(firstsourceKey, current.id, index)
         EpisodeTotals.putFromVod(playing)
         HistoryWriter.write(firstsourceKey, playing)
         if (isPictureVod(playing)) {

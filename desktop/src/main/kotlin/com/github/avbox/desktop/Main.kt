@@ -70,6 +70,8 @@ import com.github.avbox.desktop.page.DesktopPlayerPage
 import com.github.avbox.desktop.page.DesktopRecordsPage
 import com.github.avbox.desktop.page.DesktopSettingsPage
 import com.github.avbox.desktop.page.DesktopUpdateDialog
+import com.github.avbox.desktop.page.LocalPlayerKeyRouter
+import com.github.avbox.desktop.page.PlayerKeyRouter
 import com.github.avbox.desktop.page.PlayerLaunch
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.net.HttpClients
@@ -142,8 +144,13 @@ fun main(args: Array<String>) {
     val dataDir = appDataDir()
     val debugUi = args.contains("--debug-ui")
     DesktopPlatform.install(dataDir, versionName = DesktopVersion.current)
+    // UI 线程卡顿探针：卡顿时日志里会出现 `edt stall Nms`，用来区分 EDT 被堵还是渲染/网络慢
+    DesktopRenderDiagnostics.startEdtWatchdog()
     // Room 数据层根（懒建库；HistoryWriter 注入在 DesktopDatabase.get 内完成）
     DesktopGraph.dataDir = dataDir
+    // 观看进度后端：手机端在 App.onCreate 里接到 Room 的 cache 表，桌面端漏接的话
+    // WatchProgressStore 写进 Noop 端口 → 进度只存在内存索引里，起播永远从 0 开始
+    com.github.avbox.osc.data.WatchProgressCache.port = DesktopGraph.cacheRepository
     // 下载引擎：复用同一张 download_task 表，启动时把未完成任务停到「已暂停」
     com.github.avbox.desktop.data.DesktopDownloadManager.bootstrap(dataDir)
     // 与上游桌面版同构的 kv.properties：可直接读到它们写下的 api_url / desktop_* / cache_*
@@ -643,13 +650,14 @@ fun main(args: Array<String>) {
         // 返回栈：共享层的 Sheet/Dialog 都用 PlatformBackHandler 压栈，桌面必须提供分发器，
         // 否则任何弹层一显示就抛 "No PlatformBackDispatcher provided"（AWT 弹窗），表现为「一点就报错」
         val backDispatcher = remember { PlatformBackDispatcher() }
+        // 内嵌播放页的快捷键路由：窗口层先分发，焦点在控制条按钮上也能收到空格/Esc
+        val windowKeyRouter = remember { PlayerKeyRouter() }
         val windowState = rememberWindowState(
             size = DpSize(geometry.width.dp, geometry.height.dp),
             position = if (geometry.hasPosition) WindowPosition(geometry.x.dp, geometry.y.dp) else WindowPosition.PlatformDefault,
             placement = if (geometry.maximized) WindowPlacement.Maximized else WindowPlacement.Floating,
         )
         val windowIcon = remember { loadWindowIcon() }
-        val playerSession by DesktopPlayerLauncher.session.collectAsState()
         // 托盘/最小化到托盘：托盘可用且设置开启时，关闭或最小化只隐藏窗口
         var mainWindow by remember { mutableStateOf<java.awt.Window?>(null) }
         var trayIcon by remember { mutableStateOf<java.awt.TrayIcon?>(null) }
@@ -713,9 +721,12 @@ fun main(args: Array<String>) {
             title = "AVBox-Desktop",
             state = windowState,
             // Esc / Backspace 统一走返回栈：弹层关闭、页面后退都能生效；
-            // 栈空时不消费，让播放页自己的按键处理接管
+            // 内嵌播放页在栈顶时优先把按键交给播放页（Esc=退全屏/收面板），
+            // 播放页未消费再走返回栈，栈空时也不消费，让页面自己的按键处理接管
             onPreviewKeyEvent = { event ->
-                if (event.type == KeyEventType.KeyUp &&
+                if (windowKeyRouter.dispatch(event)) {
+                    true
+                } else if (event.type == KeyEventType.KeyUp &&
                     (event.key == Key.Escape || event.key == Key.Backspace)
                 ) {
                     backDispatcher.dispatch()
@@ -727,29 +738,43 @@ fun main(args: Array<String>) {
             // 播放页要真正全屏（隐藏标题栏 + 覆盖任务栏）：WindowState 只在这里能拿到，
             // 用接缝把切换闭包注册给子页面。退出时还原到进入前的放置状态（最大化 / 浮动）。
             var placementBeforeFullscreen by remember { mutableStateOf(WindowPlacement.Maximized) }
+            var sizeBeforeFullscreen by remember { mutableStateOf(DpSize(1000.dp, 760.dp)) }
+            var positionBeforeFullscreen by remember {
+                mutableStateOf<WindowPosition>(WindowPosition.PlatformDefault)
+            }
             LaunchedEffect(Unit) {
                 DesktopWindowHost.toggleFullscreen = {
                     if (DesktopWindowHost.fullscreenActive) {
                         DesktopWindowHost.fullscreenActive = false
+                        DesktopFullscreenWin.exit(window)
                         windowState.placement = placementBeforeFullscreen
-                        DesktopFullscreenWin.exit("AVBox Desktop")
+                        windowState.size = sizeBeforeFullscreen
+                        windowState.position = positionBeforeFullscreen
                         false
                     } else {
                         DesktopWindowHost.fullscreenActive = true
                         placementBeforeFullscreen = windowState.placement
-                        windowState.placement = WindowPlacement.Fullscreen
+                        sizeBeforeFullscreen = windowState.size
+                        positionBeforeFullscreen = windowState.position
+                        // 同样不走 WindowPlacement.Fullscreen（AWT 独占全屏切显示模式，卡几秒）
+                        windowState.placement = WindowPlacement.Floating
                         // Compose / AWT 的全屏都留着标题栏，这里把装饰位也去掉
                         val screen = java.awt.Toolkit.getDefaultToolkit().screenSize
-                        DesktopFullscreenWin.enter("AVBox Desktop", screen.width, screen.height)
+                        val entered = DesktopFullscreenWin.enter(window, screen.width, screen.height)
+                        if (!entered) windowState.placement = WindowPlacement.Fullscreen
                         true
                     }
                 }
                 DesktopWindowHost.exitFullscreen = {
                     if (DesktopWindowHost.fullscreenActive) {
                         DesktopWindowHost.fullscreenActive = false
+                        DesktopFullscreenWin.exit(window)
                         windowState.placement = placementBeforeFullscreen
+                        windowState.size = sizeBeforeFullscreen
+                        windowState.position = positionBeforeFullscreen
+                    } else {
+                        DesktopFullscreenWin.exit(window)
                     }
-                    DesktopFullscreenWin.exit("AVBox Desktop")
                 }
                 DesktopWindowHost.isFullscreen = { DesktopWindowHost.fullscreenActive }
             }
@@ -826,7 +851,10 @@ fun main(args: Array<String>) {
                     .build()
             }
             // 与手机端同一个主题实现（:ui 的 AVBoxTheme），平台差异由 PlatformTheme 的 jvm actual 处理
-            CompositionLocalProvider(LocalPlatformBackDispatcher provides backDispatcher) {
+            CompositionLocalProvider(
+                LocalPlatformBackDispatcher provides backDispatcher,
+                LocalPlayerKeyRouter provides windowKeyRouter,
+            ) {
                 AVBoxTheme(manageStatusBarIcons = false) {
                     // 无边框窗口下不能再套一层方形 Surface，否则会盖住 16dp 圆角
                     if (debugUi) {
@@ -840,13 +868,24 @@ fun main(args: Array<String>) {
             }
         }
         // 独立播放窗口：主窗口保留在后台，可继续浏览；关闭播放窗口即结束会话。
-        // 内嵌模式由 Shell 自己在主窗口里渲染，这里不创建窗口。
-        playerSession?.takeIf { !it.inline }?.let { launch ->
-            // 同一窗口内换片源/换集时按会话重建播放页，避免旧 mpv 实例与下标残留
-            key(launch) {
-                DesktopPlayerWindow(launch = launch, onClose = { DesktopPlayerLauncher.close() })
-            }
-        }
+        DesktopPlayerSessionWindow()
+    }
+}
+
+/**
+ * 独立播放窗口的宿主。
+ *
+ * 会话状态只在这个小组合里读取 —— 如果在上层读，切换会话会让主窗口整棵树跟着重组，
+ * 点「播放」到播放窗口出现之间就多出一段主界面重组耗时。
+ */
+@Composable
+private fun DesktopPlayerSessionWindow() {
+    val session by DesktopPlayerLauncher.session.collectAsState()
+    // 内嵌模式由 Shell 自己在主窗口里渲染，这里不创建窗口。
+    val launch = session?.takeIf { !it.inline } ?: return
+    // 同一窗口内换片源/换集时按会话重建播放页，避免旧 mpv 实例与下标残留
+    key(launch) {
+        DesktopPlayerWindow(launch = launch, onClose = { DesktopPlayerLauncher.close() })
     }
 }
 
@@ -873,12 +912,17 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
     }
     val windowIcon = remember { loadWindowIcon() }
     val windowTitle = remember(launch.title) { launch.title.ifBlank { "AVBox 播放器" } }
+    // 播放页快捷键在窗口层预览分发：焦点落在控制条按钮上时空格/Esc 也不会被按钮吃掉
+    val playerKeyRouter = remember { PlayerKeyRouter() }
     Window(
         icon = windowIcon,
         onCloseRequest = onClose,
         title = windowTitle,
         state = windowState,
         decoration = WindowDecoration.SystemDefault,
+        onPreviewKeyEvent = { event ->
+            playerKeyRouter.dispatch(event)
+        },
         // 全屏 / 画中画都置顶：全屏盖住任务栏，画中画悬浮在其它窗口之上
         alwaysOnTop = fullscreen || pipMode,
     ) {
@@ -896,7 +940,10 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
                 // 按当前显示器边界铺满，避免多屏时跑到主屏
                 val bounds = window.graphicsConfiguration?.bounds
                     ?: java.awt.Rectangle(java.awt.Toolkit.getDefaultToolkit().screenSize)
-                // 先改 Win32 样式再同步 Compose placement：句柄直取，不再按标题查找
+                // 不要用 WindowPlacement.Fullscreen：Compose 在 Windows 上会转成
+                // GraphicsDevice.setFullScreenWindow（AWT 独占全屏，切显示模式，进出都卡几秒）。
+                // 先把放置状态归位，再由 Win32 直接铺满 + 去装饰，句柄直取，不按标题查找。
+                windowState.placement = WindowPlacement.Floating
                 val entered = DesktopFullscreenWin.enter(
                     window,
                     bounds.width,
@@ -904,10 +951,11 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
                     bounds.x,
                     bounds.y,
                 )
-                if (entered) {
+                if (!entered) {
+                    // 非 Windows（或取不到原生句柄）时回退 Compose 全屏：慢一点但可用
                     windowState.placement = WindowPlacement.Fullscreen
-                    fullscreen = true
                 }
+                fullscreen = true
             }
             fullscreen
         }
@@ -934,7 +982,10 @@ private fun DesktopPlayerWindow(launch: PlayerLaunch, onClose: () -> Unit) {
             }
         }
         val playerBack = remember { PlatformBackDispatcher() }
-        CompositionLocalProvider(LocalPlatformBackDispatcher provides playerBack) {
+        CompositionLocalProvider(
+            LocalPlatformBackDispatcher provides playerBack,
+            LocalPlayerKeyRouter provides playerKeyRouter,
+        ) {
             AVBoxTheme(manageStatusBarIcons = false) {
                 DesktopPlayerPage(
                     client = launch.client,
@@ -973,6 +1024,13 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
     LaunchedEffect(Unit) {
         kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             runCatching { com.github.avbox.desktop.data.DesktopPanLogin.repairIncomplete() }
+        }
+    }
+    // 播放内核预热：dll 加载 + JNA 接口绑定只做一次，提前放后台完成，
+    // 点「播放」时就不用再等这一段（缺 dll 时静默返回 null，不影响启动）
+    LaunchedEffect(Unit) {
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            com.github.avbox.desktop.player.MpvLibrary.load()
         }
     }
     // 追剧更新提醒：启动后后台核对一次；是否提醒由条目的更新日/更新时刻/开关决定

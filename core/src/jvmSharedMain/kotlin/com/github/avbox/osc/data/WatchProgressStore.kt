@@ -89,6 +89,28 @@ object WatchProgressStore {
         }
     }
 
+    /**
+     * 读取某一集的已存进度（起播续播用）。
+     * 与手机端 `PlaybackProgressTracker.getSavedProgress` 同口径，站点 st 由调用方取较大值。
+     */
+    @JvmStatic
+    suspend fun saved(progressKey: String?): Long {
+        if (progressKey.isNullOrEmpty()) return 0L
+        if (HistoryHelper.isIncognito()) return 0L
+        if (isDiscarded(progressKey)) return 0L
+        val raw = try {
+            submitAndAwait { cache.get(md5(progressKey)) }
+        } catch (th: Throwable) {
+            AppLog.e("WatchProgressStore", "echo-progress read failed: " + th, th)
+            return 0L
+        }
+        return when (raw) {
+            is Long -> raw
+            is String -> raw.toLongOrNull() ?: 0L
+            else -> 0L
+        }
+    }
+
     @JvmStatic
     fun canRecord(progressKey: String?): Boolean {
         if (progressKey.isNullOrEmpty()) return false

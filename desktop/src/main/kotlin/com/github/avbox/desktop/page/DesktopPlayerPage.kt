@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.OpenInFull
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -33,6 +34,8 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -44,12 +47,15 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.text.style.TextOverflow
@@ -125,8 +131,12 @@ import java.awt.Desktop
 import java.net.URI
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.math.roundToInt
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 桌面端播放页：libmpv software render → [MpvFrameSink] 位图，绘制阶段 `drawImage` 直显。
@@ -169,39 +179,72 @@ fun DesktopPlayerPage(
     val openErrorHolder = remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val tickHolder = remember { TickHolder() }
     val endFileHolder = remember { EndFileHolder() }
-    val player = remember {
-        DesktopMpvPlayer.open(
-            listener = object : MpvKernelListener {
-                override fun onTick(snapshot: MpvSnapshot) {
-                    tickHolder.onTick?.invoke(snapshot)
-                }
+    // 播放内核不在组合期创建：JNA 加载 libmpv + mpv_initialize 要几百毫秒，
+    // 放在组合里会把窗口首帧一起卡住（表现为「点播放后好几秒才弹出播放器」）。
+    var playerRef by remember { mutableStateOf<DesktopMpvPlayer?>(null) }
+    var playerOpening by remember { mutableStateOf(true) }
+    LaunchedEffect(Unit) {
+        val startedAt = System.currentTimeMillis()
+        // 内核创建要吃掉任何异常：否则组合停在「正在打开播放器…」且没有任何错误提示
+        val created = withContext(Dispatchers.IO) {
+            runCatching {
+                DesktopMpvPlayer.open(
+                    listener = object : MpvKernelListener {
+                        override fun onTick(snapshot: MpvSnapshot) {
+                            tickHolder.onTick?.invoke(snapshot)
+                        }
 
-                override fun onEndFile(reason: Int, error: Int) {
-                    if (reason == MpvLibrary.END_FILE_REASON_ERROR) {
-                        endFileHolder.onError?.invoke(error)
-                    } else if (reason == MpvLibrary.END_FILE_REASON_EOF) {
-                        endFileHolder.onEof?.invoke()
-                    }
-                }
+                        override fun onEndFile(reason: Int, error: Int) {
+                            if (reason == MpvLibrary.END_FILE_REASON_ERROR) {
+                                endFileHolder.onError?.invoke(error)
+                            } else if (reason == MpvLibrary.END_FILE_REASON_EOF) {
+                                endFileHolder.onEof?.invoke()
+                            }
+                        }
 
-                override fun onShutdown() {
-                    if (openErrorHolder.value == null) openErrorHolder.value = "mpv 内核已退出"
-                }
-            },
+                        override fun onShutdown() {
+                            if (openErrorHolder.value == null) openErrorHolder.value = "mpv 内核已退出"
+                        }
+                    },
+                )
+            }.onFailure {
+                AppLog.e("echo-desktop", "mpv kernel open failed", it)
+            }.getOrNull()
+        }
+        // 内核还在创建时窗口就被关掉：立刻回收，别把 mpv 实例和事件泵留在后台
+        if (!isActive) {
+            created?.close()
+            return@LaunchedEffect
+        }
+        playerRef = created
+        playerOpening = false
+        AppLog.i(
+            "echo-desktop mpv kernel ready in " + (System.currentTimeMillis() - startedAt) + "ms",
         )
     }
+    // 组合期只读快照：后面的 null 判定能正常智能转换；跨帧回调统一读 playerRef
+    val player = playerRef
 
     var currentIndex by remember { mutableIntStateOf(initialIndex.coerceAtLeast(0)) }
     val currentUrl = episodes.getOrNull(currentIndex)?.second?.takeIf { it.isNotEmpty() } ?: url
     val episodeCount = episodes.size
 
     // 渲染状态
+    // frameTick 只允许在绘制阶段读：它在组合期被读一次就会让整页每秒重组 60 次
     var frameTick by remember { mutableIntStateOf(0) }
+    var hasFrame by remember { mutableStateOf(false) }
+    val openedAt = remember { System.currentTimeMillis() }
     var displaySize by remember { mutableStateOf(IntSize.Zero) }
     var snapshot by remember { mutableStateOf<MpvSnapshot?>(null) }
     var renderHost by remember { mutableStateOf<MpvRenderHost?>(null) }
     var renderFailed by remember { mutableStateOf(false) }
     var danmakuItems by remember { mutableStateOf<List<DanmuItem>>(emptyList()) }
+    // mpv 里真正加载的是哪一集：换集解析/起播这段时间 tick 报的还是上一集的位置，
+    // 拿它去写进度会让新一集「继承」上一集的位置。null = 正在换集。
+    var loadedEpisode by remember { mutableStateOf<Int?>(null) }
+    // 视频真正开始推进（position 有前进）后才允许画弹幕：起播/续播时 mpv 会先报 0
+    // 再跳到续播点，弹幕层会跟着来回回退，看起来就是抖。
+    var playbackStarted by remember { mutableStateOf(false) }
     // 站点 play 返回的弹幕地址：重新加载 / 修改自动搜索时复用，避免重新解析直链
     var danmakuInline by remember { mutableStateOf<String?>(null) }
     // 站点 play 的请求头：弹幕地址若需要同源 UA/Referer，重载时继续复用
@@ -214,8 +257,20 @@ fun DesktopPlayerPage(
         remember { java.util.concurrent.atomic.AtomicLong(System.currentTimeMillis()) }
     // 观看进度节流：mpv tick 很密，5 秒落一次即可（与手机端采样节奏一致）
     val lastProgressAt = remember { AtomicLong(0L) }
+    // 每个进度键只打一次「已保存」日志（诊断「有没有真的写进去」）
+    val progressLoggedFor = remember { java.util.concurrent.atomic.AtomicReference<String?>(null) }
     var lastPointerX by remember { mutableFloatStateOf(Float.NaN) }
     var lastPointerY by remember { mutableFloatStateOf(Float.NaN) }
+    // 全屏空闲时隐藏光标：用全透明自绘 cursor（CUSTOM_CURSOR 在部分驱动上会回落到箭头）
+    var cursorHidden by remember { mutableStateOf(false) }
+    val hiddenCursor = remember {
+        val blank = java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        PointerIcon(
+            java.awt.Toolkit.getDefaultToolkit()
+                .createCustomCursor(blank, java.awt.Point(0, 0), "avbox-hidden-cursor"),
+        )
+    }
+    val fullscreenNow = rememberUpdatedState(fullscreen)
     var resolving by remember { mutableStateOf(false) }
     var resolveError by remember { mutableStateOf<String?>(null) }
     var playbackError by remember { mutableStateOf<String?>(null) }
@@ -248,7 +303,7 @@ fun DesktopPlayerPage(
 
     /** 把当前会话/设置同步给 mpv 的 glsl-shaders（只有 GPU 渲染才生效）。 */
     fun syncAnime4k() {
-        val p = player ?: return
+        val p = playerRef ?: return
         Anime4kRuntime.apply(
             p,
             active = renderHost?.isGpu == true &&
@@ -264,6 +319,18 @@ fun DesktopPlayerPage(
     fun wake() {
         ui.updateControlsVisible(true)
         lastInteractionAt.set(System.currentTimeMillis())
+        // 任何真实交互都立刻把光标放出来
+        if (cursorHidden) cursorHidden = false
+    }
+
+    /**
+     * 观看进度键：网盘源的「剧集地址」是带 `expires/sign` 的临时直链，每集每次解析都不同，
+     * 直接拿 URL 当键会永远读不到上次的进度（表现为每次点播放都从头开始）。
+     * 这里改用「站点 + 影片 + 集名」这种跨会话稳定的身份。
+     */
+    fun progressKeyOf(index: Int): String {
+        val vodKey = vodInfo?.id?.takeIf { it.isNotBlank() } ?: title
+        return "desktop-ep|" + source.key.orEmpty() + "|" + vodKey + "|" + index
     }
 
     fun playEpisode(index: Int) {
@@ -276,6 +343,8 @@ fun DesktopPlayerPage(
                 playNote = episodes.getOrNull(index)?.first.orEmpty(),
             )
             HistoryWriter.write(playing.sourceKey ?: source.key.orEmpty(), playing)
+            // 详情页下次打开要落在这一集（同步 KV，不依赖历史库异步查询）
+            DesktopLastEpisode.remember(playing.sourceKey ?: source.key, playing.id, index)
         }
         resolveError = null
         playbackError = null
@@ -322,10 +391,10 @@ fun DesktopPlayerPage(
      * 接近结尾时提前解析下一集直链（直播/本地文件除外）。
      * 只做解析缓存，不预起播；失败静默，切集时仍走正常解析。
      */
-    fun preloadNextIfNeeded(s: MpvSnapshot) {
+    fun preloadNextIfNeeded(s: MpvSnapshot, index: Int) {
         if (live || localFile) return
         if (episodeCount <= 1 || s.durationMs <= 0) return
-        val next = currentIndex + 1
+        val next = index + 1
         if (next > episodeCount - 1) return
         if (s.positionMs < s.durationMs - PRELOAD_WINDOW_MS) return
         if (preloadRequestedFor == next) return
@@ -404,10 +473,10 @@ fun DesktopPlayerPage(
         skipDecision = null
         skipCountdown = 0
         when (decision.kind) {
-            IntroSkipEvaluator.Kind.INTRO -> player?.seekTo(decision.targetMs)
+            IntroSkipEvaluator.Kind.INTRO -> playerRef?.seekTo(decision.targetMs)
             // 片尾未给出精确终点（-1）时停在当前位置，等同手机端「暂停等待下一集」
             IntroSkipEvaluator.Kind.CREDITS ->
-                if (decision.targetMs < 0) player?.setPaused(true) else player?.seekTo(decision.targetMs)
+                if (decision.targetMs < 0) playerRef?.setPaused(true) else playerRef?.seekTo(decision.targetMs)
         }
     }
 
@@ -436,7 +505,7 @@ fun DesktopPlayerPage(
             if (currentIndex < episodeCount - 1) {
                 playEpisode(currentIndex + 1)
             } else {
-                player?.setPaused(true)
+                playerRef?.setPaused(true)
             }
             return
         }
@@ -612,8 +681,14 @@ fun DesktopPlayerPage(
         inMusicMode = true
     }
 
+    // 标题跟随当前集：换集/自动下一集后左上角要跟着变，否则还显示开播那一集
+    LaunchedEffect(currentIndex, title) {
+        val label = episodes.getOrNull(currentIndex)?.first.orEmpty()
+        val base = title.substringBeforeLast("·").ifBlank { title }
+        ui.updateTitle(if (label.isBlank()) title else base + "·" + label)
+    }
+
     LaunchedEffect(Unit) {
-        ui.updateTitle(title)
         ui.updateControlsVisible(true)
         endFileHolder.onError = {
             playbackError = "播放失败（mpv error $it），可换线路/换集重试"
@@ -624,8 +699,8 @@ fun DesktopPlayerPage(
             if (inMusicMode) {
                 when (musicPlayMode) {
                     com.github.avbox.desktop.data.DesktopMusicPlayMode.SINGLE -> {
-                        player?.seekTo(0)
-                        player?.play()
+                        playerRef?.seekTo(0)
+                        playerRef?.play()
                     }
 
                     com.github.avbox.desktop.data.DesktopMusicPlayMode.LIST -> {
@@ -645,22 +720,35 @@ fun DesktopPlayerPage(
     DisposableEffect(Unit) {
         onDispose {
             renderHost?.close()
-            player?.close()
+            playerRef?.close()
             Anime4kStatus.resetSession()
         }
     }
 
     LaunchedEffect(player) {
-        if (player != null) {
-            renderHost = player.createRenderHost(sink)
-            renderFailed = renderHost == null
-            // 渲染线程遇到不可恢复错误时（画面会定格），停播并显式降级提示，避免静默黑屏+后台出声
-            renderHost?.onFatal = {
-                renderFailed = true
-                runCatching { player.stop() }
-            }
-            syncAnime4k()
+        val p = player ?: return@LaunchedEffect
+        // GLFW 隐藏窗口只能在主线程创建，不能挪到后台；但要等窗口首帧画完再建，
+        // 否则照样会把「点播放 → 弹出播放器」卡在 GL 初始化上
+        withFrameNanos { }
+        withFrameNanos { }
+        val startedAt = System.currentTimeMillis()
+        // 渲染宿主创建失败（GL 上下文、驱动异常）也要显式标记失败，不能静默黑屏
+        val host = runCatching { p.createRenderHost(sink) }.onFailure {
+            AppLog.e("echo-desktop", "render host create failed", it)
+        }.getOrNull()
+        renderHost = host
+        renderFailed = host == null
+        // 渲染线程遇到不可恢复错误时（画面会定格），停播并显式降级提示，避免静默黑屏+后台出声
+        host?.onFatal = {
+            renderFailed = true
+            runCatching { p.stop() }
         }
+        AppLog.i(
+            "echo-desktop render host ready in " + (System.currentTimeMillis() - startedAt) + "ms" +
+                " gpu=" + (host?.isGpu == true),
+        )
+        // Anime4K 着色器首次启用要解压几十个文件到磁盘，一并挪到后台线程
+        withContext(Dispatchers.IO) { syncAnime4k() }
     }
 
     // 视频尺寸到手后重新评估自动开启；尺寸变化（换集）也会走到这里
@@ -669,7 +757,15 @@ fun DesktopPlayerPage(
     }
 
     LaunchedEffect(Unit) {
-        sink.onFrameReady = { frameTick++ }
+        sink.onFrameReady = {
+            frameTick++
+            if (!hasFrame) {
+                hasFrame = true
+                AppLog.i(
+                    "echo-desktop first frame after " + (System.currentTimeMillis() - openedAt) + "ms",
+                )
+            }
+        }
         tickHolder.onTick = { s ->
             snapshot = s
             controller.muted = s.muted
@@ -677,10 +773,16 @@ fun DesktopPlayerPage(
             if (ui.infoOsdVisible) {
                 fillInfoOsd(
                     ui, title, s, aspect, hwdec, s.muted,
-                    player, renderHost?.isGpu == true,
+                    playerRef, renderHost?.isGpu == true,
                 )
             }
-            val playingUrl = episodes.getOrNull(currentIndex)?.second?.takeIf { it.isNotEmpty() } ?: url
+            // loadedEpisode 为空表示正在换集：这期间的 tick 报的还是上一集的位置，不能写进度
+            val loaded = loadedEpisode
+            if (loaded != null && !playbackStarted && !s.pausedForCache && s.positionMs > 0) {
+                playbackStarted = true
+            }
+            val playingUrl =
+                episodes.getOrNull(loaded ?: currentIndex)?.second?.takeIf { it.isNotEmpty() } ?: url
             // spider.jar 的 `http://127.0.0.1:9978/media` 读这里（duration 决定动漫/电视剧/电影）
             DesktopMediaState.progress(
                 playing = !s.paused && !s.eofReached,
@@ -694,8 +796,16 @@ fun DesktopPlayerPage(
                 artist = episodes.getOrNull(currentIndex)?.first.orEmpty(),
                 artwork = vodInfo?.pic.orEmpty(),
             )
-            saveWatchProgress(s, vodInfo, currentIndex, episodes, playingUrl, lastProgressAt)
-            preloadNextIfNeeded(s)
+            val progressKey = progressKeyOf(loaded ?: currentIndex)
+            val wrote = loaded != null &&
+                saveWatchProgress(s, vodInfo, loaded, episodes, progressKey, lastProgressAt)
+            if (wrote && progressLoggedFor.getAndSet(progressKey) != progressKey) {
+                AppLog.i(
+                    "echo-progress save key=" + progressKey + " pos=" + s.positionMs +
+                        " dur=" + s.durationMs,
+                )
+            }
+            preloadNextIfNeeded(s, loaded ?: currentIndex)
             handleIntroSkip(s, playingUrl)
         }
         // 等首帧组合完成再请求焦点（太早 request 会抛 NotInitialized）
@@ -714,16 +824,53 @@ fun DesktopPlayerPage(
         }
     }
 
-    // 换集：invalidate 旧帧 → 站点 play 接口解析真实直链 → loadfile
-    LaunchedEffect(player, currentUrl) {
-        val p = player ?: return@LaunchedEffect
-        sink.invalidate()
+    // —— 起播解析：与 mpv 内核创建并行跑，不再等内核初始化完才发网络请求 ——
+    var prepareState by remember { mutableStateOf<PlayPrepare?>(null) }
+
+    suspend fun resolvePlay(forUrl: String): PlayPrepare {
+        // 优先用结尾预解析的缓存，省一次站点 play 往返；命中后同样回填弹幕/歌词
+        val cached = DesktopPreloadCache.get(source, forUrl, playFlag)
+        val outcome = cached?.let { DesktopSourceClient.Outcome.Ok(it) }
+            ?: client.play(source, forUrl, playFlag)
+        return when (outcome) {
+            is DesktopSourceClient.Outcome.Ok -> {
+                var result = outcome.value
+                // 需要解析线路时，先把页面地址换成直链（失败则保留页面地址并给出错误）
+                if (result.needParse) {
+                    val resolved = DesktopParseResolver.resolve(result.url, source)
+                    if (resolved == null) {
+                        return PlayPrepare.Failed(
+                            forUrl,
+                            "该集需要解析线路，所有线路均未返回可播放地址",
+                        )
+                    }
+                    result = result.copy(
+                        url = resolved.url,
+                        headers = result.headers + resolved.headers,
+                        isHls = resolved.url.contains(".m3u8", ignoreCase = true),
+                        needParse = false,
+                    )
+                }
+                // m3u8 净化：只在开关开启且确实删掉广告段时改用本地清单，失败回落原始 URL
+                val playUrl = if (result.isHls) {
+                    DesktopM3u8Purifier.prepare(result.url, result.headers) ?: result.url
+                } else {
+                    result.url
+                }
+                PlayPrepare.Ready(forUrl, result, playUrl)
+            }
+
+            is DesktopSourceClient.Outcome.Err -> PlayPrepare.Failed(forUrl, outcome.message)
+        }
+    }
+
+    LaunchedEffect(currentUrl, source, playFlag) {
         // 与手机端一致：面板的「本次播放」开关换片即清，随后按自动策略重新评估
         Anime4kStatus.resetSession()
-        syncAnime4k()
+        // 首次启用 Anime4K 要解压着色器，放后台，别卡在起播路径上
+        withContext(Dispatchers.IO) { syncAnime4k() }
         resolveError = null
         playbackError = null
-        resolving = true
         danmakuHeaders = emptyMap()
         preloadRequestedFor = -1
         // 换集先清掉上一集的跳过提示与 st/et
@@ -732,10 +879,29 @@ fun DesktopPlayerPage(
         playStSeconds = 0
         playEtSeconds = 0
         ui.updatePlayState(PlayState.PREPARING)
+        if (live || localFile) {
+            // 直播 / 本地文件不需要站点解析，交给下面的加载流程
+            prepareState = null
+            return@LaunchedEffect
+        }
+        resolving = true
+        prepareState = PlayPrepare.Loading(currentUrl)
+        prepareState = resolvePlay(currentUrl)
+    }
+
+    // 换集：内核就绪 + 解析完成后再 loadfile（解析与内核创建并行，谁慢等谁）
+    LaunchedEffect(player, currentUrl) {
+        val p = player ?: return@LaunchedEffect
+        // 换集先把上一集停下：否则解析/起播这几秒里上一集还在播，弹幕也跟着错位
+        loadedEpisode = null
+        playbackStarted = false
+        runCatching { p.stop() }
+        sink.invalidate()
         if (live) {
             // 直播：currentUrl 就是频道流地址（通常 m3u8），headers 由频道配置携带
             val isHls = currentUrl.contains("m3u8", ignoreCase = true)
             p.load(currentUrl, liveHeaders, hls = isHls, httpProxy = DesktopProxy.mpvProxy())
+            loadedEpisode = currentIndex
             danmakuInline = null
             danmakuItems = emptyList()
             lyricSource = null
@@ -745,53 +911,49 @@ fun DesktopPlayerPage(
         if (localFile) {
             // 本地文件：currentUrl 就是文件路径，不走站点 play 解析，也没有弹幕
             p.load(currentUrl, emptyMap(), hls = false, httpProxy = DesktopProxy.mpvProxy())
+            loadedEpisode = currentIndex
             danmakuInline = null
             danmakuItems = emptyList()
             lyricSource = null
             resolving = false
             return@LaunchedEffect
         }
-        // 优先用结尾预解析的缓存，省一次站点 play 往返；命中后同样回填弹幕/歌词
-        val cached = DesktopPreloadCache.get(source, currentUrl, playFlag)
-        val outcome = cached?.let {
-            DesktopSourceClient.Outcome.Ok(it)
-        } ?: client.play(source, currentUrl, playFlag)
-        when (outcome) {
-            is DesktopSourceClient.Outcome.Ok -> {
-                var result = outcome.value
-                // 需要解析线路时，先把页面地址换成直链（失败则保留页面地址并给出错误）
-                if (result.needParse && !live && !localFile) {
-                    val resolved = DesktopParseResolver.resolve(result.url, source)
-                    if (resolved != null) {
-                        result = result.copy(
-                            url = resolved.url,
-                            headers = result.headers + resolved.headers,
-                            isHls = resolved.url.contains(".m3u8", ignoreCase = true),
-                            needParse = false,
-                        )
-                    } else {
-                        resolveError = "该集需要解析线路，所有线路均未返回可播放地址"
-                        ui.updatePlayState(PlayState.ERROR)
-                        resolving = false
-                        tryAutoSwitchLine("resolve failed")
-                        return@LaunchedEffect
-                    }
-                }
+        // 等本集的解析结果（forUrl 校验：换集后旧结果直接丢弃，不会串集）
+        val state = snapshotFlow { prepareState }
+            .first { it != null && it.forUrl == currentUrl && it !is PlayPrepare.Loading }
+        when (state) {
+            is PlayPrepare.Failed -> {
+                resolveError = state.message
+                ui.updatePlayState(PlayState.ERROR)
+                danmakuInline = null
+                danmakuItems = emptyList()
+                lyricSource = null
+                resolving = false
+                tryAutoSwitchLine("play resolve failed")
+            }
+
+            is PlayPrepare.Ready -> {
+                val result = state.result
                 playStSeconds = result.stSeconds
                 playEtSeconds = result.etSeconds
-                // m3u8 净化：只在开关开启且确实删掉广告段时改用本地清单，失败回落原始 URL
-                val playUrl = if (result.isHls) {
-                    DesktopM3u8Purifier.prepare(result.url, result.headers) ?: result.url
-                } else {
-                    result.url
-                }
+                // 起播位置：与手机端同口径 —— 站点 st 秒数与本地观看记录取较大值。
+                // 不读记录的话，每次从详情页点播放都从头开始。
+                val progressKey = progressKeyOf(currentIndex)
+                WatchProgressStore.onPlayStart(progressKey)
+                val savedMs = withContext(Dispatchers.IO) { WatchProgressStore.saved(progressKey) }
+                val startMs = maxOf(result.stSeconds * 1000L, savedMs)
+                AppLog.i(
+                    "echo-desktop resume key=" + progressKey + " start=" + startMs + "ms saved=" +
+                        savedMs + "ms st=" + result.stSeconds + "s",
+                )
                 p.load(
-                    playUrl,
+                    state.playUrl,
                     result.headers,
-                    startMs = result.stSeconds * 1000L,
+                    startMs = startMs,
                     hls = result.isHls,
                     httpProxy = DesktopProxy.mpvProxy(),
                 )
+                loadedEpisode = currentIndex
                 // 新的一集：重置片头判定，并按 TMDB 引用异步取社区时间轴（失败静默）
                 val token = listOf(
                     source.key.orEmpty(),
@@ -819,30 +981,22 @@ fun DesktopPlayerPage(
                 }
                 resolving = false
                 // 站点自带弹幕优先；没有就按设置自动搜索（网络请求，不阻塞起播）
-                danmakuInline = outcome.value.danmaku
-                danmakuHeaders = outcome.value.headers
-                lyricSource = outcome.value.lyric
+                danmakuInline = result.danmaku
+                danmakuHeaders = result.headers
+                lyricSource = result.lyric
                 danmakuItems = emptyList()
                 val episodeLabel = episodes.getOrNull(currentIndex)?.first.orEmpty()
                 danmakuItems = DesktopDanmaku.resolve(
-                    inline = outcome.value.danmaku,
+                    inline = result.danmaku,
                     title = vodInfo?.name ?: title,
                     episode = episodeLabel,
-                    headers = outcome.value.headers,
+                    headers = result.headers,
                     jarProxy = { params -> client.danmakuProxyBody(params) },
                 )
             }
 
-            is DesktopSourceClient.Outcome.Err -> {
-                resolveError = outcome.message
-                ui.updatePlayState(PlayState.ERROR)
-                danmakuInline = null
-                danmakuItems = emptyList()
-                lyricSource = null
-                tryAutoSwitchLine("play api error")
-            }
+            else -> Unit
         }
-        resolving = false
     }
 
     // 跳过提示倒计时：开启倒计时则 3 秒后自动执行，关闭则立即执行
@@ -881,95 +1035,151 @@ fun DesktopPlayerPage(
         while (true) {
             delay(400)
             val idle = System.currentTimeMillis() - lastInteractionAt.get()
-            if (ui.controlsVisible && !ui.overlayPanelOpen && idle >= CONTROLS_AUTO_HIDE_MS) {
-                ui.updateControlsVisible(false)
-                com.github.avbox.osc.util.AppLog.i("desktop-player auto-hide controls")
+            if (ui.overlayPanelOpen) {
+                // 面板打开时保留作出交互的光标
+                if (cursorHidden) cursorHidden = false
+            } else if (idle >= CONTROLS_AUTO_HIDE_MS) {
+                if (ui.controlsVisible) {
+                    ui.updateControlsVisible(false)
+                    com.github.avbox.osc.util.AppLog.i("desktop-player auto-hide controls")
+                }
+                // 全屏空闲隐藏鼠标，和手机端全屏行为一致；窗口模式下保留光标方便拖动窗口
+                if (fullscreenNow.value && !cursorHidden) cursorHidden = true
             }
         }
     }
 
-    fun keyboardAction(key: Key): Boolean = when (key) {
-        Key.Spacebar -> {
-            actions.onPlayPauseClicked()
-            true
-        }
+    // 退出全屏立刻恢复光标
+    LaunchedEffect(fullscreen) {
+        if (!fullscreen && cursorHidden) cursorHidden = false
+    }
 
-        Key.DirectionLeft -> {
-            actions.onSeekRelative(-SEEK_STEP_MS)
-            true
-        }
+    /** 弹幕/字幕搜索里是文本框：除 Esc 外的按键都要让给输入框，否则打字会触发快捷键。 */
+    fun textInputOverlayOpen(): Boolean = danmuSearchOpen || subtitleSearchOpen
 
-        Key.DirectionRight -> {
-            actions.onSeekRelative(SEEK_STEP_MS)
-            true
+    fun keyboardAction(key: Key): Boolean {
+        if (textInputOverlayOpen()) {
+            if (key != Key.Escape) return false
+            // 输入类弹层：Esc 先关弹层
+            if (danmuSearchOpen) danmuSearchOpen = false else subtitleSearchOpen = false
+            return true
         }
-
-        Key.DirectionUp -> {
-            controller.changeVolume(5)
-            true
-        }
-
-        Key.DirectionDown -> {
-            controller.changeVolume(-5)
-            true
-        }
-
-        Key.Escape -> {
-            // 画中画下 Esc 先还原窗口；正常播放时先关面板，再退出播放
-            if (pipMode) {
-                onTogglePip()
-            } else if (ui.overlayPanelOpen) {
-                ui.clearOverlays()
-                wake()
-                runCatching { focusRequester.requestFocus() }
-            } else {
-                onClose()
+        return when (key) {
+            Key.Spacebar -> {
+                actions.onPlayPauseClicked()
+                true
             }
-            true
-        }
 
-        Key.F -> {
-            if (pipMode) onTogglePip() else toggleFullscreen()
-            true
-        }
+            Key.DirectionLeft -> {
+                actions.onSeekRelative(-SEEK_STEP_MS)
+                true
+            }
 
-        Key.P -> {
-            onTogglePip()
-            true
-        }
+            Key.DirectionRight -> {
+                actions.onSeekRelative(SEEK_STEP_MS)
+                true
+            }
 
-        Key.N -> {
-            actions.onNextClicked()
-            true
-        }
+            Key.DirectionUp -> {
+                controller.changeVolume(5)
+                true
+            }
 
-        Key.B -> {
-            actions.onPreClicked()
-            true
-        }
+            Key.DirectionDown -> {
+                controller.changeVolume(-5)
+                true
+            }
 
-        Key.I -> {
-            actions.onInfoOsdClicked()
-            true
-        }
+            Key.Escape -> {
+                when {
+                    // 全屏时 Esc 先退出全屏（最常按错的一步），其余情况再按层级收
+                    fullscreen -> toggleFullscreen()
+                    // 画中画下 Esc 还原窗口
+                    pipMode -> onTogglePip()
+                    // 参数/弹幕设置面板打开时先收起面板
+                    ui.overlayPanelOpen -> {
+                        ui.clearOverlays()
+                        wake()
+                        runCatching { focusRequester.requestFocus() }
+                    }
 
-        Key.M -> {
-            controller.muteToggle()
-            true
-        }
+                    else -> onClose()
+                }
+                true
+            }
 
-        Key.L -> {
-            inMusicMode = !inMusicMode
-            true
-        }
+            Key.F -> {
+                if (pipMode) onTogglePip() else toggleFullscreen()
+                true
+            }
 
-        else -> false
+            Key.P -> {
+                onTogglePip()
+                true
+            }
+
+            Key.N -> {
+                actions.onNextClicked()
+                true
+            }
+
+            Key.B -> {
+                actions.onPreClicked()
+                true
+            }
+
+            Key.I -> {
+                actions.onInfoOsdClicked()
+                true
+            }
+
+            Key.M -> {
+                controller.muteToggle()
+                true
+            }
+
+            Key.L -> {
+                inMusicMode = !inMusicMode
+                true
+            }
+
+            else -> false
+        }
+    }
+
+    /**
+     * 窗口层按键入口：命中播放器热键时，按下就先消费（焦点若在控制条按钮上，
+     * 避免按钮进入按下态并要求它抬手触发点击），抬手才真正执行，长按也不会连发。
+     */
+    fun keyboardEvent(event: KeyEvent): Boolean {
+        val key = event.key
+        if (textInputOverlayOpen() && key != Key.Escape) return false
+        if (key !in PLAYER_HOT_KEYS) return false
+        return when (event.type) {
+            KeyEventType.KeyDown -> true
+            KeyEventType.KeyUp -> keyboardAction(key)
+            else -> false
+        }
+    }
+
+    // 注册到窗口层：窗口的 onPreviewKeyEvent 优先分发，
+    // 这样焦点落在控制条按钮上时空格/Esc 也不会被按钮吃掉
+    val keyRouter = LocalPlayerKeyRouter.current
+    val keyRouterOwner = remember { Any() }
+    keyRouter?.register(keyRouterOwner) { event -> keyboardEvent(event) }
+    DisposableEffect(keyRouter, keyRouterOwner) {
+        onDispose { keyRouter?.unregister(keyRouterOwner) }
     }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(Color.Black)
+            // 全屏空闲时把光标一起藏掉（overrideDescendants 让控制条上的按钮也不显示箭头）
+            .pointerHoverIcon(
+                if (cursorHidden) hiddenCursor else PointerIcon.Default,
+                overrideDescendants = cursorHidden,
+            )
             .videoGestureLayer(
                 handler = gestureHandler,
                 sessionProvider = { size, downY ->
@@ -1030,12 +1240,10 @@ fun DesktopPlayerPage(
                 }
             }
             .focusRequester(focusRequester)
-            .onKeyEvent { event ->
-                if (event.type == KeyEventType.KeyUp) keyboardAction(event.key) else false
-            }
+            .onKeyEvent { event -> keyboardEvent(event) }
             .focusable(),
     ) {
-        if (frameTick == 0) {
+        if (!hasFrame) {
             Text(
                 "AVBox",
                 color = Color(0x22FFFFFF),
@@ -1044,16 +1252,37 @@ fun DesktopPlayerPage(
             )
         }
 
-        if (snapshot?.pausedForCache == true || resolving) {
-            Text(
-                "缓冲中…",
-                color = Color.White.copy(alpha = 0.7f),
+        val loading = resolving || loadedEpisode == null || snapshot?.pausedForCache == true
+        if (loading) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier.align(Alignment.Center),
-            )
+            ) {
+                CircularProgressIndicator(
+                    color = Color.White.copy(alpha = 0.9f),
+                    strokeWidth = 3.dp,
+                    modifier = Modifier.size(44.dp),
+                )
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    if (resolving || loadedEpisode == null) "正在加载…" else "缓冲中…",
+                    color = Color.White.copy(alpha = 0.8f),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
         }
 
         val openError = openErrorHolder.value
         val failMessage = resolveError ?: playbackError ?: openError
+        // 内核还在后台创建：先给轻量占位，别把「正在初始化」误报成 dll 缺失
+        if (player == null && playerOpening && failMessage == null) {
+            Text(
+                "正在打开播放器…",
+                color = Color.White.copy(alpha = 0.7f),
+                modifier = Modifier.align(Alignment.Center),
+            )
+            return@Box
+        }
         if (player == null || renderFailed || failMessage != null) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 PlayerErrorCard(
@@ -1068,7 +1297,7 @@ fun DesktopPlayerPage(
         }
 
         // 弹幕层：位置由 mpv tick 提供、帧间插值；拖动进度或缓冲时暂停推进（画中画不显示）
-        if (!pipMode && danmuConfig.open && danmakuItems.isNotEmpty()) {
+        if (!pipMode && danmuConfig.open && danmakuItems.isNotEmpty() && playbackStarted) {
             val s = snapshot
             DesktopDanmakuOverlay(
                 items = danmakuItems,
@@ -1290,6 +1519,10 @@ fun DesktopPlayerPage(
             PlayerSelectDialog(
                 dialogState = dialog,
                 onDismiss = ui::dismissSelectDialog,
+                // 选集时直接定位到正在播放的那一集
+                scrollToSelected = true,
+                // 桌面端：右侧给一条可拖动的滚动条（集数多时鼠标滚轮太费劲）
+                showScrollbar = true,
             )
         }
 
@@ -1350,21 +1583,21 @@ private fun saveWatchProgress(
     episodes: List<Pair<String, String>>,
     progressKey: String,
     lastAt: AtomicLong,
-) {
-    val vod = vodInfo ?: return
+): Boolean {
+    val vod = vodInfo ?: return false
     val position = snapshot.positionMs
     val duration = snapshot.durationMs
-    if (position <= 0 || duration <= 0) return
+    if (position <= 0 || duration <= 0) return false
     val now = System.currentTimeMillis()
     val previous = lastAt.get()
-    if (now - previous < PROGRESS_SAVE_INTERVAL_MS) return
-    if (!lastAt.compareAndSet(previous, now)) return
+    if (now - previous < PROGRESS_SAVE_INTERVAL_MS) return false
+    if (!lastAt.compareAndSet(previous, now)) return false
     val playing = vod.copy(
         playIndex = index,
         playNote = episodes.getOrNull(index)?.first.orEmpty(),
     )
     PlaybackProgress.onProgress(playing, position.toInt(), duration.toInt())
-    WatchProgressStore.save(WatchProgressStore.ownerOf(playing), progressKey, position, duration)
+    return WatchProgressStore.save(WatchProgressStore.ownerOf(playing), progressKey, position, duration)
 }
 
 private fun updateUiFromSnapshot(ui: PlayerUiState, s: MpvSnapshot) {
@@ -1962,6 +2195,38 @@ private fun screenshotPath(): String {
 
 private const val CONTROLS_AUTO_HIDE_MS = 3500L
 private const val SEEK_STEP_MS = 10_000L
+
+/** 播放器接管的按键：按下即消费（避免焦点按钮进入按下态），抬手执行，长按不连发。 */
+private val PLAYER_HOT_KEYS = setOf(
+    Key.Spacebar,
+    Key.DirectionLeft,
+    Key.DirectionRight,
+    Key.DirectionUp,
+    Key.DirectionDown,
+    Key.Escape,
+    Key.F,
+    Key.P,
+    Key.N,
+    Key.B,
+    Key.I,
+    Key.M,
+    Key.L,
+)
+
+/** 起播解析结果：与内核创建并行跑，[forUrl] 用来丢弃换集后迟到的旧结果。 */
+private sealed interface PlayPrepare {
+    val forUrl: String
+
+    class Loading(override val forUrl: String) : PlayPrepare
+
+    class Ready(
+        override val forUrl: String,
+        val result: DesktopSourceClient.PlayResult,
+        val playUrl: String,
+    ) : PlayPrepare
+
+    class Failed(override val forUrl: String, val message: String) : PlayPrepare
+}
 /** 距离结尾多少毫秒开始预解析下一集。 */
 private const val PRELOAD_WINDOW_MS = 90_000L
 private const val GESTURE_DOUBLE_TAP_MS = 300L
