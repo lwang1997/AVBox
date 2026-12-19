@@ -97,6 +97,8 @@ fun DesktopBrowsePage(
     onSecondaryOpenChange: (Boolean) -> Unit = {},
     /** 详情页开关：与原版一致，详情内容从窗口顶部开始（背幕铺到标题栏下）。 */
     onDetailOpenChange: (Boolean) -> Unit = {},
+    /** 首页 hero 是否正在展示：桌面端据此把 hero 画面沉浸到自绘标题栏下面。 */
+    onHomeVisibleChange: (Boolean) -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val controller = remember(repo, client) { DesktopBrowseController(repo, client, scope) }
@@ -324,6 +326,9 @@ fun DesktopBrowsePage(
         )
         return
     }
+
+    LaunchedEffect(Unit) { onHomeVisibleChange(true) }
+    DisposableEffect(Unit) { onDispose { onHomeVisibleChange(false) } }
 
     HomeScreen(
         state = HomeScreenState(

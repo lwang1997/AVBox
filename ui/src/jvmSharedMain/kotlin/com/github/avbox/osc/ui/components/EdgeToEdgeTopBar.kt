@@ -66,6 +66,8 @@ fun AppTopBarScaffold(
     actions: @Composable RowScope.() -> Unit = {},
     collapseEnabled: Boolean = true,
     topBarStartInset: Dp = 0.dp,
+    /** 顶栏整体再向下让开的高度（桌面端自绘标题栏压住内容时用，手机端恒为 0）。 */
+    topBarTopInset: Dp = 0.dp,
     topScrimEnabled: Boolean = true,
     /** 顶栏是否完全展开；供内容区判断下拉刷新是否应接管手势。 */
     topBarExpandedState: MutableState<Boolean>? = null,
@@ -101,7 +103,7 @@ fun AppTopBarScaffold(
                 TopAppBar(
                     modifier = Modifier
                         .windowInsetsPadding(statusBarInsetsIgnoringVisibility())
-                        .padding(start = topBarStartInset),
+                        .padding(top = topBarTopInset, start = topBarStartInset),
                     windowInsets = WindowInsets(0, 0, 0, 0),
                     colors = TopAppBarDefaults.topAppBarColors(
                         containerColor = Color.Transparent,

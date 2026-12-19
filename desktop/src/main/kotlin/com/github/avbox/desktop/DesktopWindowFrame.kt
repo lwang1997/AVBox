@@ -42,7 +42,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.FrameWindowScope
-import com.github.avbox.osc.ui.platform.LocalDetailTopBarInset
+import com.github.avbox.osc.ui.platform.LocalWindowTopBarInset
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
@@ -105,8 +105,8 @@ fun FrameWindowScope.DesktopWindowFrame(
     ) {
         Box(Modifier.fillMaxSize()) {
             CompositionLocalProvider(
-                // 沉浸标题栏时窗口按钮压在内容上：详情页顶部动作条让开这一条，避免与 ×/最大化重叠
-                LocalDetailTopBarInset provides if (immersiveTitleBar) TitleBarHeight else 0.dp,
+                // 沉浸标题栏时窗口按钮压在内容上：页面顶部动作条让开这一条，避免与 ×/最大化重叠
+                LocalWindowTopBarInset provides if (immersiveTitleBar) TitleBarHeight else 0.dp,
             ) {
                 Box(Modifier.fillMaxSize().padding(top = contentTopInset)) {
                     content()

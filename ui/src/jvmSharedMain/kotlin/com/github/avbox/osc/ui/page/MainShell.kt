@@ -32,6 +32,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -116,9 +117,16 @@ fun MainShell(
      * 桌面端播放页就在页面插槽里，导航浮层会压住播放控制条，播放期间必须收起。
      */
     navHidden: Boolean = false,
+    /** 当前所在 tab 变化（桌面端据此判断首页是否要沉浸到自绘标题栏下面；手机端不传）。 */
+    onPageChanged: ((Int) -> Unit)? = null,
 ) {
     val scope = rememberCoroutineScope()
     val pagerState = rememberPagerState(pageCount = { tabs.size })
+
+    LaunchedEffect(pagerState) {
+        val listener = onPageChanged ?: return@LaunchedEffect
+        snapshotFlow { pagerState.currentPage }.collect { listener(it) }
+    }
 
     LaunchedEffect(pagerState) {
         withFrameNanos { }

@@ -50,6 +50,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.input.pointer.pointerInput
@@ -97,6 +98,7 @@ import com.github.avbox.osc.ui.components.glassTopBarSurface
 import com.github.avbox.osc.ui.components.heroSpotlightHeight
 import com.github.avbox.osc.ui.components.homeHeroBackdropSupported
 import com.github.avbox.osc.ui.components.rememberVodCardMenuState
+import com.github.avbox.osc.ui.platform.LocalWindowTopBarInset
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import com.github.avbox.osc.ui.platform.horizontalDragScroll
 import com.github.avbox.osc.ui.platform.platformHomeTopBarLogoVisible
@@ -228,6 +230,8 @@ fun HomeScreen(
 ) {
     val navStart = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
     val navBottom = contentPadding.calculateBottomPadding()
+    // 桌面端沉浸标题栏：内容（含 hero 背幕）铺到窗口顶端，顶栏单独让开自绘标题栏那一条
+    val windowTopInset = LocalWindowTopBarInset.current
     val screenHeight = screenHeightDp()
     val currentSource = state.currentSource
     val sources = state.sources
@@ -273,6 +277,7 @@ fun HomeScreen(
     AppTopBarScaffold(
         collapseEnabled = false,
         topBarStartInset = navStart,
+        topBarTopInset = windowTopInset,
         topScrimEnabled = homeLayout != HomeSettings.HomeLayout.Horizontal,
         containerColor = backdropContainer,
         titleContent = {
@@ -576,6 +581,21 @@ fun HomeScreen(
                 isRefreshing = false,
                 topPadding = topPad,
                 modifier = Modifier.align(Alignment.TopCenter),
+            )
+        }
+
+        // 桌面端沉浸标题栏：窗口按钮直接压在 hero 画面上，垫一条淡渐变保证按钮始终可辨
+        if (windowTopInset > 0.dp) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(windowTopInset)
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Color.Black.copy(alpha = 0.22f), Color.Transparent),
+                        ),
+                    ),
             )
         }
     }

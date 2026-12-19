@@ -89,6 +89,7 @@ import com.github.avbox.osc.ui.page.ThemeSettingsScreen
 import com.github.avbox.osc.ui.page.TmdbTest
 import com.github.avbox.osc.ui.theme.AVBoxTheme
 import com.github.avbox.osc.util.AppLog
+import com.github.avbox.osc.util.HomeSettings
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.PropertiesFileStore
 import com.github.avbox.osc.util.TmdbImageQuality
@@ -1075,11 +1076,20 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
         val playerSession by DesktopPlayerLauncher.session.collectAsState()
         val inlineSession = playerSession?.takeIf { it.inline }
         var inlineFullscreen by remember { mutableStateOf(false) }
+        // 首页沉浸布局（hero 版式）：画面铺到窗口顶端，自绘标题栏按钮浮在画面上
+        var currentTab by remember { mutableStateOf(0) }
+        var homeVisible by remember { mutableStateOf(true) }
+        val homeLayout by HomeSettings.layoutFlow.collectAsState()
+        val homeImmersive = currentTab == 0 && homeVisible && inlineSession == null && !liveOpen &&
+            homeLayout == HomeSettings.HomeLayout.Horizontal
+        val immersiveTitleBar = detailOpen ||
+            (inlineSession != null && inlineFullscreen) ||
+            homeImmersive
         DesktopWindowFrame(
             onClose = onClose,
-            // 内嵌播放全屏时让出标题栏，窗口模式下仍保留可拖拽的标题栏
-            immersiveTitleBar = detailOpen || (inlineSession != null && inlineFullscreen),
-            contentTopInset = if (detailOpen || (inlineSession != null && inlineFullscreen)) 0.dp else 36.dp,
+            // 内嵌播放全屏 / 详情页 / 首页 hero 版式时让出标题栏，其余页面仍保留可拖拽的标题栏
+            immersiveTitleBar = immersiveTitleBar,
+            contentTopInset = if (immersiveTitleBar) 0.dp else 36.dp,
         ) {
         Box(Modifier.fillMaxSize()) {
         // 动态 jar 的 Android 对话框宿主：注册一次即可，之后 jar 弹的窗都画在这里
@@ -1108,6 +1118,7 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         contentPadding = contentPadding,
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
+                        onHomeVisibleChange = { homeVisible = it },
                     )
                     1 -> DesktopRecordsPage(
                         repo = repo,
@@ -1142,6 +1153,7 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
             // 原版桌面固定左侧竖排玻璃胶囊（不随窗口宽度切成底部栏）
             navAxisOverride = NavAxis.Vertical,
             navHidden = secondaryOpen || liveOpen,
+            onPageChanged = { currentTab = it },
         )
         if (liveOpen) {
             Surface(
