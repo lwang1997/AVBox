@@ -165,10 +165,10 @@ fun DesktopSettingsPage(
         }
 
         SettingsRoute.CloudSync -> SettingsPageFrame(startPad, bottomPad) {
-            DesktopCloudSyncPage(
+            DesktopSyncSettingsHost(
                 repo = repo,
                 versionName = versionName,
-                onBack = back,
+                onNavigateBack = back,
             )
         }
 

@@ -26,14 +26,14 @@ import java.util.concurrent.TimeUnit
  * 与手机端 `SyncConfig` 分开存键。键统一带 `desktop_sync_` 前缀，[DesktopBackup] 会跳过，
  * 避免把 WebDAV 密码写进本地备份包。
  *
- * 远端有两类文件：
+ * 远端有三类文件（整包备份已移除，本地 zip 备份走 [DesktopBackup]，不上云）：
  *  - `avbox-sync-data.json`：与手机端同一份合并快照，支持双向 LWW 同步；
- *  - `avbox-desktop-backup.zip`：桌面整包备份，用于整机迁移/覆盖恢复。
+ *  - `avbox-desktop-sync-settings.json`：PC ↔ PC 设置白名单，与手机端设置文件隔离；
+ *  - `avbox-cookie-backup.txt`：`TVBox/` Cookie 目录备份，与手机端共用同一份。
  */
 object DesktopSyncConfig {
 
     private const val K_URL = "desktop_sync_url"
-    private const val K_DIR = "desktop_sync_dir"
     private const val K_USER = "desktop_sync_user"
     private const val K_PASSWORD = "desktop_sync_password"
     private const val K_AUTO = "desktop_sync_auto"
@@ -43,18 +43,24 @@ object DesktopSyncConfig {
     private const val K_DEVICE = "desktop_sync_device"
 
     const val DEFAULT_DIR = "AVBox"
-    const val REMOTE_FILE = "avbox-desktop-backup.zip"
     const val REMOTE_DATA_FILE = "avbox-sync-data.json"
+    const val REMOTE_SETTINGS_FILE = "avbox-desktop-sync-settings.json"
+    const val REMOTE_COOKIE_FILE = "avbox-cookie-backup.txt"
 
-    /** 服务器地址，例如 `https://dav.jianguoyun.com/dav/`（不含应用子目录）。 */
+    /** 与手机端 SyncConfig 一致：输入框只显示根地址，AVBox 尾段在请求时自动补。 */
+    const val DEFAULT_URL = "https://dav.jianguoyun.com/dav/"
+
     var url: String
-        get() = KV.get(K_URL, "").trim()
+        get() = stripSubDir(KV.get(K_URL, "").trim().ifBlank { DEFAULT_URL })
         set(value) { KV.put(K_URL, value.trim()) }
 
-    /** 远端目录：相对服务器地址的子目录，由 MKCOL 自动创建。 */
-    var remoteDir: String
-        get() = KV.get(K_DIR, DEFAULT_DIR).trim().ifBlank { DEFAULT_DIR }
-        set(value) { KV.put(K_DIR, value.trim()) }
+    /** 去掉末段 /AVBox（仅一层，用于展示；normalize 会按需补回）。 */
+    private fun stripSubDir(raw: String): String {
+        val v = raw.trim().trimEnd('/')
+        if (!v.substringAfterLast('/').equals(DEFAULT_DIR, ignoreCase = true)) return v
+        val stripped = v.substringBeforeLast('/')
+        return if (stripped.isBlank()) v else stripped
+    }
 
     var user: String
         get() = KV.get(K_USER, "").trim()
@@ -89,16 +95,28 @@ object DesktopSyncConfig {
     val configured: Boolean
         get() = url.isNotBlank() && user.isNotBlank() && password.isNotBlank()
 
-    /** 实际请求根地址：服务器地址 + 远端目录（已含同名末段时不重复追加）。 */
+    /**
+     * 实际请求根地址：与手机端 SyncConfig.normalize 完全同语义 ——
+     * 坚果云裸域名补 /dav，末段非 AVBox 追加 /AVBox，已是 AVBox 则原样保留。
+     */
     fun effectiveBase(): String {
-        val server = url.trim().trimEnd('/')
-        if (server.isEmpty()) return ""
-        val dir = remoteDir.trim().trim('/').ifEmpty { DEFAULT_DIR }
-        return if (server.substringAfterLast('/').equals(dir, ignoreCase = true)) {
-            server
+        val v = url.trim().trimEnd('/')
+        if (v.isEmpty()) return normalize(DEFAULT_URL)
+        val rooted = if (
+            v.equals("https://dav.jianguoyun.com", ignoreCase = true) ||
+            v.equals("https://dav.jianguoyun.com/dav", ignoreCase = true)
+        ) {
+            "https://dav.jianguoyun.com/dav"
+        } else v
+        return if (rooted.substringAfterLast('/').equals(DEFAULT_DIR, ignoreCase = true)) {
+            rooted
         } else {
-            "$server/$dir"
+            "$rooted/$DEFAULT_DIR"
         }
+    }
+
+    private fun normalize(raw: String): String = raw.trim().trimEnd('/').let { v ->
+        if (v.substringAfterLast('/').equals(DEFAULT_DIR, ignoreCase = true)) v else "$v/$DEFAULT_DIR"
     }
 
     fun recordResult(message: String) {
@@ -122,7 +140,7 @@ object DesktopSyncConfig {
 
 /**
  * 双向同步的内容白名单（与手机端「同步项」四个开关同语义，默认全开）。
- * 只影响 `avbox-sync-data.json` 的合并内容，不影响整包备份。
+ * 只影响 `avbox-sync-data.json` 的合并内容，不影响本地 zip 备份与设置/Cookie 手动同步。
  */
 object DesktopSyncSettings {
 
@@ -149,7 +167,7 @@ object DesktopSyncSettings {
 }
 
 /**
- * 桌面端云同步编排：把 [DesktopBackup] 的备份 zip 上传/下载到 WebDAV。
+ * 桌面端云同步编排：观看数据双向合并，外加设置/Cookie 的手动上传与恢复。
  *
  * 只有 GET/PUT + MKCOL 三件事（与手机端 `WebDavClient` 的最小实现一致），
  * HTTP 客户端复用 [HttpClients.defaultClient]（含 DoH 与代理策略）。
@@ -157,8 +175,9 @@ object DesktopSyncSettings {
 object DesktopSyncManager {
 
     sealed class Outcome {
-        data class Success(val message: String) : Outcome()
-        data class Failed(val message: String) : Outcome()
+        abstract val message: String
+        data class Success(override val message: String) : Outcome()
+        data class Failed(override val message: String) : Outcome()
     }
 
     private val mutex = Mutex()
@@ -172,32 +191,6 @@ object DesktopSyncManager {
         runCatching { client().test() }
             .onFailure { AppLog.e("echo-desktop sync test failed: ${it.message}") }
             .getOrDefault(false)
-    }
-
-    /** 导出本机备份并上传，远端同名文件直接覆盖。 */
-    suspend fun upload(dataDir: File, versionName: String): Outcome = mutex.withLock {
-        if (!DesktopSyncConfig.configured) return@withLock Outcome.Failed("请先填写服务器地址、账号和密码")
-        withContext(Dispatchers.IO) {
-            var temp: File? = null
-            try {
-                temp = File.createTempFile("avbox-sync-", ".zip", dataDir)
-                DesktopBackup.exportTo(dataDir, temp, versionName)
-                client().putBytes(DesktopSyncConfig.REMOTE_FILE, temp.readBytes())
-                val message = "已上传 " + formatSize(temp.length())
-                DesktopSyncConfig.recordResult(message)
-                AppLog.i("echo-desktop sync upload ok bytes=${temp.length()}")
-                Outcome.Success(message)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                val message = e.message ?: "上传失败"
-                DesktopSyncConfig.recordResult("上传失败：" + message)
-                AppLog.e("echo-desktop sync upload failed: $message")
-                Outcome.Failed(message)
-            } finally {
-                runCatching { temp?.delete() }
-            }
-        }
     }
 
     /**
@@ -220,20 +213,23 @@ object DesktopSyncManager {
                 if (remoteEnvelope != null && remoteEnvelope.schema > 1) {
                     throw IllegalArgumentException("云端数据由更新版本写入，请先升级桌面端")
                 }
-                val remote = remoteEnvelope?.data?.filteredForSync()
+                // 远端保留全量：合并时按开关裁剪，上传时用全量回填被禁用项，避免关开关清空云端
+                val remote = remoteEnvelope?.data
                 val now = System.currentTimeMillis()
-                val merged = if (remote == null) local else DesktopSyncMerger.merge(local, remote, now)
+                val merged = if (remote == null) local else DesktopSyncMerger.merge(local, remote.filteredForSync(), now)
                 DesktopSyncSnapshot.apply(dataDir, merged)
 
-                val mergedJson = gson.toJson(merged)
-                val changed = remote == null || gson.toJson(remote) != mergedJson
+                // 上传时保留远端被本机关闭的同步项（与手机端 SyncManager 同语义）
+                val upload = uploadWithRemoteFallback(merged, remote)
+                val uploadJson = gson.toJson(upload)
+                val changed = remote == null || gson.toJson(remote) != uploadJson
                 if (changed) {
                     val envelope = DesktopSyncEnvelope(
                         schema = 1,
                         deviceId = DesktopSyncConfig.deviceId(),
                         exportedAt = now,
                         appVersion = versionName,
-                        data = merged,
+                        data = upload,
                     )
                     val sealed = DesktopSyncCrypto.seal(
                         gson.toJson(envelope),
@@ -264,49 +260,108 @@ object DesktopSyncManager {
         }
     }
 
-    /** 下载云端备份并整体恢复本机观看数据与设置（覆盖式）。 */
-    suspend fun download(dataDir: File): Outcome = mutex.withLock {
+    /**
+     * 手动上传设置（PC ↔ PC）：白名单偏好写入独立的远端文件，与 app 的设置同步隔离。
+     * 语义是「本地覆盖远端」，空值不回填（本机没设的键就不上传）。
+     */
+    suspend fun uploadSettings(): Outcome = mutex.withLock {
         if (!DesktopSyncConfig.configured) return@withLock Outcome.Failed("请先填写服务器地址、账号和密码")
         withContext(Dispatchers.IO) {
-            var temp: File? = null
             try {
-                val bytes = client().getBytes(DesktopSyncConfig.REMOTE_FILE)
-                    ?: run {
-                        val message = "云端还没有备份文件，请先上传一次"
-                        DesktopSyncConfig.recordResult(message)
-                        return@withContext Outcome.Failed(message)
-                    }
-                temp = File.createTempFile("avbox-sync-", ".zip", dataDir)
-                temp.writeBytes(bytes)
-                when (val result = DesktopBackup.importFrom(dataDir, temp)) {
-                    is DesktopBackup.ImportResult.Success -> {
-                        val message = "已从云端恢复（" + formatSize(bytes.size.toLong()) + "）"
-                        DesktopSyncConfig.recordResult(message)
-                        AppLog.i("echo-desktop sync download ok bytes=${bytes.size}")
-                        Outcome.Success(message)
-                    }
-
-                    is DesktopBackup.ImportResult.Empty -> {
-                        val message = "云端备份为空，未做任何修改"
-                        DesktopSyncConfig.recordResult(message)
-                        Outcome.Failed(message)
-                    }
-
-                    is DesktopBackup.ImportResult.Failed -> {
-                        val message = result.message
-                        DesktopSyncConfig.recordResult("恢复失败：" + message)
-                        Outcome.Failed(message)
-                    }
-                }
+                val envelope = DesktopSyncSettingsEnvelope(
+                    deviceId = DesktopSyncConfig.deviceId(),
+                    exportedAt = System.currentTimeMillis(),
+                    values = DesktopSyncSettingsWhitelist.snapshot(),
+                )
+                val sealed = DesktopSyncCrypto.seal(gson.toJson(envelope), DesktopSyncConfig.encryptPassword)
+                client().putText(DesktopSyncConfig.REMOTE_SETTINGS_FILE, sealed)
+                val message = "设置已上传（${envelope.values.size} 项）"
+                DesktopSyncConfig.recordResult(message)
+                AppLog.i("echo-desktop sync settings upload ok keys=${envelope.values.size}")
+                Outcome.Success(message)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
-                val message = e.message ?: "下载失败"
-                DesktopSyncConfig.recordResult("下载失败：" + message)
-                AppLog.e("echo-desktop sync download failed: $message")
+                val message = e.message ?: "上传设置失败"
+                DesktopSyncConfig.recordResult("上传设置失败：$message")
+                AppLog.e("echo-desktop sync settings upload failed: $message")
                 Outcome.Failed(message)
-            } finally {
-                runCatching { temp?.delete() }
+            }
+        }
+    }
+
+    /** 手动下载设置（PC ↔ PC）：远端覆盖本地白名单偏好。 */
+    suspend fun downloadSettings(): Outcome = mutex.withLock {
+        if (!DesktopSyncConfig.configured) return@withLock Outcome.Failed("请先填写服务器地址、账号和密码")
+        withContext(Dispatchers.IO) {
+            try {
+                val raw = client().getText(DesktopSyncConfig.REMOTE_SETTINGS_FILE)
+                    ?: return@withContext Outcome.Failed("云端还没有设置文件，请先上传一次")
+                val json = DesktopSyncCrypto.open(raw, DesktopSyncConfig.encryptPassword)
+                val envelope = gson.fromJson(json, DesktopSyncSettingsEnvelope::class.java)
+                    ?: return@withContext Outcome.Failed("云端设置文件无法解析")
+                DesktopSyncSettingsWhitelist.apply(envelope.values)
+                val message = "设置已恢复（${envelope.values.size} 项）"
+                DesktopSyncConfig.recordResult(message)
+                AppLog.i("echo-desktop sync settings download ok keys=${envelope.values.size}")
+                Outcome.Success(message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val message = e.message ?: "下载设置失败"
+                DesktopSyncConfig.recordResult("下载设置失败：$message")
+                AppLog.e("echo-desktop sync settings download failed: $message")
+                Outcome.Failed(message)
+            }
+        }
+    }
+
+    /** 手动上传 TVBox Cookie 备份（app ↔ PC 同一份文件）。 */
+    suspend fun uploadCookies(): Outcome = mutex.withLock {
+        if (!DesktopSyncConfig.configured) return@withLock Outcome.Failed("请先填写服务器地址、账号和密码")
+        withContext(Dispatchers.IO) {
+            try {
+                val zip = DesktopTvBoxCookieArchive.exportZip()
+                    ?: return@withContext Outcome.Failed("TVBox 目录为空，没有可备份的 Cookie")
+                val payload = java.util.Base64.getEncoder().encodeToString(zip)
+                client().putText(DesktopSyncConfig.REMOTE_COOKIE_FILE, DesktopSyncCrypto.seal(payload, DesktopSyncConfig.encryptPassword))
+                val message = "Cookie 已上传"
+                DesktopSyncConfig.recordResult(message)
+                AppLog.i("echo-desktop sync cookies upload ok bytes=${zip.size}")
+                Outcome.Success(message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val message = e.message ?: "上传 Cookie 失败"
+                DesktopSyncConfig.recordResult("上传 Cookie 失败：$message")
+                AppLog.e("echo-desktop sync cookies upload failed: $message")
+                Outcome.Failed(message)
+            }
+        }
+    }
+
+    /** 手动恢复 TVBox Cookie 备份（覆盖同名文件，不动 spider.jar）。 */
+    suspend fun downloadCookies(): Outcome = mutex.withLock {
+        if (!DesktopSyncConfig.configured) return@withLock Outcome.Failed("请先填写服务器地址、账号和密码")
+        withContext(Dispatchers.IO) {
+            try {
+                val raw = client().getText(DesktopSyncConfig.REMOTE_COOKIE_FILE)
+                    ?: return@withContext Outcome.Failed("云端还没有 Cookie 备份，请先上传一次")
+                val payload = DesktopSyncCrypto.open(raw, DesktopSyncConfig.encryptPassword)
+                val zip = java.util.Base64.getDecoder().decode(payload)
+                val written = DesktopTvBoxCookieArchive.importZip(zip)
+                if (written == 0) return@withContext Outcome.Failed("Cookie 备份为空")
+                val message = "Cookie 已恢复（$written 个文件）"
+                DesktopSyncConfig.recordResult(message)
+                AppLog.i("echo-desktop sync cookies download ok files=$written")
+                Outcome.Success(message)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val message = e.message ?: "恢复 Cookie 失败"
+                DesktopSyncConfig.recordResult("恢复 Cookie 失败：$message")
+                AppLog.e("echo-desktop sync cookies download failed: $message")
+                Outcome.Failed(message)
             }
         }
     }
@@ -317,29 +372,65 @@ object DesktopSyncManager {
         syncData(dataDir, versionName)
     }
 
+    /**
+     * 退出/隐藏到托盘时补一次同步，把本机最后的观看进度推上去。
+     * 只在开关打开且配置完整时执行，10s 超时保护，失败只记日志不阻塞退出。
+     */
+    suspend fun syncOnExit(dataDir: File, versionName: String) {
+        if (!DesktopSyncConfig.autoEnabled || !DesktopSyncConfig.configured) return
+        try {
+            kotlinx.coroutines.withTimeout(10_000L) {
+                syncData(dataDir, versionName)
+            }
+        } catch (e: Throwable) {
+            AppLog.e("echo-desktop sync on exit skipped: ${e.message}")
+        }
+    }
+
     private fun client(): DesktopWebDavClient = DesktopWebDavClient(
         baseUrl = DesktopSyncConfig.effectiveBase(),
         user = DesktopSyncConfig.user,
         password = DesktopSyncConfig.password,
     )
 
-    private fun formatSize(bytes: Long): String = when {
-        bytes >= 1024 * 1024 -> String.format(Locale.US, "%.1f MB", bytes / 1024.0 / 1024.0)
-        bytes >= 1024 -> String.format(Locale.US, "%.1f KB", bytes / 1024.0)
-        else -> "$bytes B"
-    }
 }
 
-/** 按「同步项」白名单裁剪：未勾选的类别不参与合并、不上传、不写回本机。 */
-private fun DesktopSyncData.filteredForSync(): DesktopSyncData {
+/**
+ * 上传时用远端全量数据回填被本机关闭的同步项：
+ * 关闭某开关只应停止「本机 → 云端」的写入，不能把云端已有数据清空。
+ * 纯函数，便于单测覆盖（与手机端 SyncManager.syncData 的 upload 回填同语义）。
+ */
+internal fun uploadWithRemoteFallback(
+    merged: DesktopSyncData,
+    remote: DesktopSyncData?,
+): DesktopSyncData {
+    if (remote == null) return merged
+    return merged.copy(
+        history = if (DesktopSyncSettings.history) merged.history else remote.history,
+        collect = if (DesktopSyncSettings.collect) merged.collect else remote.collect,
+        follow = if (DesktopSyncSettings.follow) merged.follow else remote.follow,
+        progress = if (DesktopSyncSettings.progress) merged.progress else remote.progress,
+        percent = if (DesktopSyncSettings.progress) merged.percent else remote.percent,
+        totals = if (DesktopSyncSettings.progress) merged.totals else remote.totals,
+        watched = if (DesktopSyncSettings.follow) merged.watched else remote.watched,
+        tracks = if (DesktopSyncSettings.progress) merged.tracks else remote.tracks,
+    )
+}
+
+/**
+ * 按「同步项」白名单裁剪：未勾选的类别不参与合并、不上传、不写回本机。
+ * `percent` / `totals` 属于播放进度（与手机端 `SyncConfig.filterEnabled` 一致），
+ * 不能挂在「观看历史」开关下，否则关历史会连带把云端的进度百分比清空。
+ */
+internal fun DesktopSyncData.filteredForSync(): DesktopSyncData {
     val historyEnabled = DesktopSyncSettings.history
     val collectEnabled = DesktopSyncSettings.collect
     val followEnabled = DesktopSyncSettings.follow
     val progressEnabled = DesktopSyncSettings.progress
     return copy(
         history = if (historyEnabled) history else emptyList(),
-        percent = if (historyEnabled) percent else emptyMap(),
-        totals = if (historyEnabled) totals else emptyMap(),
+        percent = if (progressEnabled) percent else emptyMap(),
+        totals = if (progressEnabled) totals else emptyMap(),
         collect = if (collectEnabled) collect else emptyList(),
         follow = if (followEnabled) follow else emptyList(),
         watched = if (followEnabled) watched else emptyMap(),

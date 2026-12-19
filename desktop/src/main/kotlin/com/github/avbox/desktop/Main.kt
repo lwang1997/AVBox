@@ -666,16 +666,38 @@ fun main(args: Array<String>) {
                 ),
             )
         }
+        // 退出/隐藏到托盘前补一次同步（开自动同步才做）。
+        // 同步放后台线程，真退出时最多等一小会儿让常见网络跑完，超时就不再等，
+        // 避免慢网络把关闭窗口卡住（管理器内部另有 10s 上限，供托盘隐藏这类进程不退出的场景）。
+        fun syncOnExit(maxWaitMs: Long) {
+            val worker = Thread(
+                {
+                    kotlinx.coroutines.runBlocking(kotlinx.coroutines.Dispatchers.IO) {
+                        com.github.avbox.desktop.data.DesktopSyncManager.syncOnExit(dataDir, DesktopVersion.current)
+                    }
+                },
+                "avbox-sync-exit",
+            ).apply { isDaemon = true }
+            worker.start()
+            runCatching { worker.join(maxWaitMs) }
+        }
         val quit: () -> Unit = {
+            syncOnExit(1_500L)
             saveGeometry()
             exitApplication()
         }
         val closeApp: () -> Unit = {
-            saveGeometry()
             val win = mainWindow
             if (win != null && trayIcon != null && closeToTrayEnabled()) {
+                // 隐藏到托盘：进程仍活，同步直接在后台跑，不等
+                kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+                    com.github.avbox.desktop.data.DesktopSyncManager.syncOnExit(dataDir, DesktopVersion.current)
+                }
+                saveGeometry()
                 win.isVisible = false
             } else {
+                syncOnExit(1_500L)
+                saveGeometry()
                 exitApplication()
             }
         }

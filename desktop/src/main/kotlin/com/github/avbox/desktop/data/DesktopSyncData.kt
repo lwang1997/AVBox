@@ -34,7 +34,7 @@ import javax.crypto.spec.SecretKeySpec
  * 因此两端可以读写同一个 `avbox-sync-data.json` 并做 Last-Write-Wins 合并。
  *
  * 桌面端只同步「数据类」：历史 / 收藏 / 追剧 / 进度 / 百分比 / 集数 / 打卡 / 轨道记忆，
- * 不含代理订阅与设置白名单（设置由整包备份链路负责）。
+ * 不含代理订阅与设置白名单（设置走独立的 [DesktopSyncSettingsEnvelope] 文件）。
  */
 
 data class DesktopSyncEnvelope(
@@ -43,6 +43,14 @@ data class DesktopSyncEnvelope(
     val exportedAt: Long = 0L,
     val appVersion: String = "",
     val data: DesktopSyncData? = null,
+)
+
+/** PC ↔ PC 设置同步信封（独立文件，与 app 的 avbox-sync-settings.json 隔离）。 */
+data class DesktopSyncSettingsEnvelope(
+    val schema: Int = 1,
+    val deviceId: String = "",
+    val exportedAt: Long = 0L,
+    val values: Map<String, String> = emptyMap(),
 )
 
 data class DesktopSyncData(
