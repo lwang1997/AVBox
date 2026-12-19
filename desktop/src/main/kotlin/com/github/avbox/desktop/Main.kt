@@ -69,6 +69,7 @@ import com.github.avbox.desktop.page.DesktopPlayerLauncher
 import com.github.avbox.desktop.page.DesktopPlayerPage
 import com.github.avbox.desktop.page.DesktopRecordsPage
 import com.github.avbox.desktop.page.DesktopSettingsPage
+import com.github.avbox.desktop.page.DesktopToastHost
 import com.github.avbox.desktop.page.DesktopUpdateDialog
 import com.github.avbox.desktop.page.LocalPlayerKeyRouter
 import com.github.avbox.desktop.page.PlayerKeyRouter
@@ -1216,6 +1217,8 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
         }
         // jar（配置中心等）弹出的 Android 对话框画在最上层，点击回调 jar 自己的 listener
         AndroidDialogHost()
+        // 轻提示：消费 PlatformToast 队列（TMDB 测试 / 设置 / 播放器等所有 show() 的提示）
+        DesktopToastHost()
         }
         }
     }

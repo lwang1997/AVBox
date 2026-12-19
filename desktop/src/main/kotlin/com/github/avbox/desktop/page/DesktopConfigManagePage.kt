@@ -164,7 +164,6 @@ fun DesktopConfigManagePage(
     var addOpen by remember { mutableStateOf(false) }
     var hint by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var panOpen by remember { mutableStateOf(false) }
 
     fun exitManage() {
         manageMode = false
@@ -300,12 +299,6 @@ fun DesktopConfigManagePage(
 
     PlatformBackHandler(enabled = manageMode) { exitManage() }
 
-    // 网盘登录：独立子页（内嵌 WebView 登录后把 Cookie 写进 jar 读取的文件）。
-    if (panOpen) {
-        DesktopPanLoginPage(onBack = { panOpen = false })
-        return
-    }
-
     val currentItems = itemsOf(mode)
     val canManage = manageMode && currentItems.isNotEmpty() && mode != ConfigMode.Tmdb
 
@@ -403,15 +396,6 @@ fun DesktopConfigManagePage(
                     .fillMaxWidth()
                     .padding(start = 16.dp, end = 16.dp, top = topPad + 8.dp),
             )
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(start = 16.dp, end = 16.dp, top = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.End,
-            ) {
-                TextButton(onClick = { panOpen = true }) { Text("网盘登录") }
-            }
             AnimatedContent(
                 targetState = mode,
                 transitionSpec = {
