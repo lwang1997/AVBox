@@ -42,4 +42,52 @@ internal object DesktopRenderDiagnostics {
         for (child in container.components) findLayer(child)?.let { return it }
         return null
     }
+
+    private val watchdogStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * UI 线程卡顿探针：周期性往 EDT 投递一个空任务，量它排队了多久才执行。
+     *
+     * 「点播放/全屏/退全屏卡几秒」到底是 EDT 被堵，还是渲染线程/网络慢，日志里必须能区分：
+     * 只有 EDT 排队时间会在这里出现。超过 [thresholdMs] 打一条（2 秒冷却，避免刷屏）。
+     */
+    fun startEdtWatchdog(thresholdMs: Long = 300L) {
+        if (!watchdogStarted.compareAndSet(false, true)) return
+        Thread({
+            var lastLogAt = 0L
+            while (true) {
+                try {
+                    Thread.sleep(120L)
+                    val postedAt = System.currentTimeMillis()
+                    val done = java.util.concurrent.atomic.AtomicBoolean(false)
+                    javax.swing.SwingUtilities.invokeLater { done.set(true) }
+                    // 排队期间每 250ms 采一次 EDT 栈：卡住时能直接看到它卡在哪个函数
+                    var samples = 0
+                    while (!done.get() && samples < 6) {
+                        Thread.sleep(250L)
+                        if (done.get()) break
+                        samples++
+                        dumpEventQueueStack(samples * 250L)
+                    }
+                    val lag = System.currentTimeMillis() - postedAt
+                    if (lag >= thresholdMs && System.currentTimeMillis() - lastLogAt > 2_000L) {
+                        lastLogAt = System.currentTimeMillis()
+                        AppLog.i("echo-desktop edt stall " + lag + "ms")
+                    }
+                } catch (th: Throwable) {
+                    // 探针本身不能影响主流程
+                }
+            }
+        }, "edt-watchdog").apply { isDaemon = true }.start()
+    }
+
+    /** 打印 AWT-EventQueue 线程当前栈（只取最上面几帧，避免刷屏）。 */
+    private fun dumpEventQueueStack(busyMs: Long) {
+        runCatching {
+            val edt = Thread.getAllStackTraces().entries
+                .firstOrNull { it.key.name.startsWith("AWT-EventQueue") } ?: return
+            val frames = edt.value.take(12).joinToString(" | ") { it.toString().substringAfter("at ") }
+            AppLog.i("echo-desktop edt busy " + busyMs + "ms @ " + frames)
+        }
+    }
 }

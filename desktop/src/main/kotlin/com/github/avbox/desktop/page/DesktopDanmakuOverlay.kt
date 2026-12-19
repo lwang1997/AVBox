@@ -7,6 +7,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -28,6 +29,8 @@ import com.github.avbox.desktop.danmaku.DanmuItem
 import com.github.avbox.osc.ui.player.playerTextSize
 import com.github.avbox.osc.util.DanmuSettingsConfig
 import com.github.avbox.osc.util.DanmuSettingsState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlin.math.abs
 
 /**
@@ -53,7 +56,9 @@ fun DesktopDanmakuOverlay(
 
     var nowMs by remember { mutableLongStateOf(positionProvider()) }
 
-    LaunchedEffect(playing, items) {
+    // 只跟播放状态绑定：弹幕列表变化（换集）时不要让插值循环重启，
+    // 否则每条弹幕都会按新的基准时间重新对齐，看起来就是整层弹幕来回抖。
+    LaunchedEffect(playing) {
         if (!playing) {
             nowMs = positionProvider()
             return@LaunchedEffect
@@ -91,32 +96,39 @@ fun DesktopDanmakuOverlay(
             .toLong()
             .coerceIn(4000L, 16000L)
 
-        val prepared = remember(
+        // 文本测量只跟「弹幕内容 + 字号」有关，与窗口尺寸无关，而且很贵（上万条逐条排版）。
+        // 所以：测量放到后台线程做一次；窗口 resize（进/退全屏）只重算轨道，不再重新排版。
+        val measured by produceState<List<MeasuredDanmaku>?>(
+            initialValue = null,
             items,
-            widthPx,
-            lineHeight,
-            laneCount,
             baseFontPx,
-            baseFlightMs,
+            density,
             config.sizeScale,
-            config.maxLine,
             config.timeOffsetSeconds,
             config.randomColor,
-            measurer,
-            density,
         ) {
-            prepareDanmaku(
-                items = items,
+            value = null
+            value = withContext(Dispatchers.Default) {
+                measureDanmaku(
+                    items = items,
+                    baseFontPx = baseFontPx,
+                    sizeScale = config.sizeScale,
+                    timeOffsetMs = config.timeOffsetSeconds * 1000L,
+                    randomColor = config.randomColor,
+                    measurer = measurer,
+                    density = density,
+                )
+            }
+        }
+
+        val prepared = remember(measured, widthPx, laneCount, baseFlightMs, baseFontPx) {
+            val list = measured ?: return@remember emptyList()
+            placeDanmaku(
+                measured = list,
                 widthPx = widthPx,
-                lineHeight = lineHeight,
                 laneCount = laneCount,
-                baseFontPx = baseFontPx,
                 baseFlightMs = baseFlightMs,
-                sizeScale = config.sizeScale,
-                timeOffsetMs = config.timeOffsetSeconds * 1000L,
-                randomColor = config.randomColor,
-                measurer = measurer,
-                density = density,
+                baseFontPx = baseFontPx,
             )
         }
 
@@ -162,24 +174,26 @@ private class PreparedDanmaku(
     val width: Float get() = layout.size.width.toFloat()
 }
 
-private fun prepareDanmaku(
+/** 已排好版的单条弹幕（与窗口尺寸无关，可在 resize 时复用）。 */
+private class MeasuredDanmaku(
+    val layout: TextLayoutResult,
+    val color: Color,
+    val mode: Int,
+    val timeMs: Long,
+    val width: Float,
+)
+
+/** 逐条文本测量：只在弹幕内容/字号变化时跑，调用方负责放到后台线程。 */
+private fun measureDanmaku(
     items: List<DanmuItem>,
-    widthPx: Float,
-    lineHeight: Float,
-    laneCount: Int,
     baseFontPx: Float,
-    baseFlightMs: Long,
     sizeScale: Float,
     timeOffsetMs: Long,
     randomColor: Boolean,
     measurer: TextMeasurer,
     density: androidx.compose.ui.unit.Density,
-): List<PreparedDanmaku> {
-    val scrollFree = LongArray(laneCount)
-    val topFree = LongArray(laneCount)
-    val bottomFree = LongArray(laneCount)
-    val out = ArrayList<PreparedDanmaku>(items.size)
-
+): List<MeasuredDanmaku> {
+    val out = ArrayList<MeasuredDanmaku>(items.size)
     for (item in items) {
         val time = item.timeMs + timeOffsetMs
         if (time < 0) continue
@@ -201,17 +215,43 @@ private fun prepareDanmaku(
             maxLines = 1,
             softWrap = false,
         )
-        val textWidth = layout.size.width.toFloat()
+        out.add(
+            MeasuredDanmaku(
+                layout = layout,
+                color = Color(colorInt),
+                mode = item.mode,
+                timeMs = time,
+                width = layout.size.width.toFloat(),
+            ),
+        )
+    }
+    return out
+}
+
+/** 只算轨道与起止时间（纯算术），resize 时重跑也只是几毫秒。 */
+private fun placeDanmaku(
+    measured: List<MeasuredDanmaku>,
+    widthPx: Float,
+    laneCount: Int,
+    baseFlightMs: Long,
+    baseFontPx: Float,
+): List<PreparedDanmaku> {
+    val scrollFree = LongArray(laneCount)
+    val topFree = LongArray(laneCount)
+    val bottomFree = LongArray(laneCount)
+    val out = ArrayList<PreparedDanmaku>(measured.size)
+
+    for (item in measured) {
+        val time = item.timeMs
         when (item.mode) {
             MODE_TOP, MODE_BOTTOM -> {
                 val free = if (item.mode == MODE_TOP) topFree else bottomFree
-                val lane = (0 until laneCount).firstOrNull { free[it] <= time }
-                if (lane == null) continue
+                val lane = (0 until laneCount).firstOrNull { free[it] <= time } ?: continue
                 free[lane] = time + FIXED_DURATION_MS
                 out.add(
                     PreparedDanmaku(
-                        layout = layout,
-                        color = Color(colorInt),
+                        layout = item.layout,
+                        color = item.color,
                         mode = item.mode,
                         lane = lane,
                         startMs = time,
@@ -221,20 +261,19 @@ private fun prepareDanmaku(
             }
 
             else -> {
-                val flight = (baseFlightMs * (widthPx + textWidth) / (widthPx + baseFontPx * 8f))
+                val flight = (baseFlightMs * (widthPx + item.width) / (widthPx + baseFontPx * 8f))
                     .toLong()
                     .coerceIn(3000L, 20000L)
-                val lane = (0 until laneCount).firstOrNull { scrollFree[it] <= time }
-                if (lane == null) continue
+                val lane = (0 until laneCount).firstOrNull { scrollFree[it] <= time } ?: continue
                 // 前一条完全进入屏幕后才允许下一条进同一条轨道
-                val enterMs = (flight.toFloat() * widthPx / (widthPx + textWidth))
+                val enterMs = (flight.toFloat() * widthPx / (widthPx + item.width))
                     .toLong()
                     .coerceAtLeast(600L)
                 scrollFree[lane] = time + enterMs + 80L
                 out.add(
                     PreparedDanmaku(
-                        layout = layout,
-                        color = Color(colorInt),
+                        layout = item.layout,
+                        color = item.color,
                         mode = item.mode,
                         lane = lane,
                         startMs = time,

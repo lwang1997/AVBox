@@ -3,15 +3,15 @@ package com.github.avbox.desktop
 import com.sun.jna.Library
 import com.sun.jna.Native
 import com.sun.jna.Pointer
-import com.sun.jna.WString
 
 /**
  * 窗口装饰开关（仅 Windows 生效）。
  *
- * Compose 的 `WindowPlacement.Fullscreen` 与 AWT 的 `GraphicsDevice.fullScreenWindow`
- * 在本机实测都只把窗口铺满屏幕，**标题栏仍然保留**（undecorated 只能在构建前设定）。
- * 这里直接改 Win32 窗口样式位：去掉 WS_CAPTION / WS_THICKFRAME / 系统菜单，
- * 换成 WS_POPUP，再用 SWP_FRAMECHANGED 让系统重算非客户区。
+ * 不要用 Compose 的 `WindowPlacement.Fullscreen`：它在 Windows 上转发到
+ * `GraphicsDevice.setFullScreenWindow`（AWT 独占全屏），会切显示模式，
+ * 进入/退出都要卡好几秒。这里全部走 Win32：
+ * 去掉 WS_CAPTION / WS_THICKFRAME / 系统菜单换成 WS_POPUP，
+ * 再用 SetWindowPos + SWP_FRAMECHANGED 铺满屏幕并让系统重算非客户区。
  *
  * 只依赖 jna 核心包（`:desktop` 已有），不引入 jna-platform。
  */
@@ -37,7 +37,6 @@ object DesktopFullscreenWin {
      * 直接用即可（本项目只出 x64 包）。
      */
     private interface User32 : Library {
-        fun FindWindowW(className: WString?, windowName: WString?): Pointer?
         fun GetWindowLongPtrW(hwnd: Pointer, index: Int): Long
         fun SetWindowLongPtrW(hwnd: Pointer, index: Int, value: Long): Long
         fun SetWindowPos(
@@ -59,16 +58,13 @@ object DesktopFullscreenWin {
 
     private var savedStyle: Long = 0
 
-    private fun hwndOf(title: String): Pointer? {
-        val api = user32 ?: return null
-        return runCatching { api.FindWindowW(null, WString(title)) }.getOrNull()
-    }
+    /** 进入前的窗口位置/尺寸：AWT 的缓存会被全屏尺寸覆盖，退出时按这份快照直接还原。 */
+    private var savedBounds: java.awt.Rectangle? = null
 
     /**
      * 直接按 AWT 窗口句柄进入真全屏：去掉标题栏 + 铺满 [x],[y] 起点的 [width]×[height]。
      *
-     * 比按标题 `FindWindowW` 稳：Compose 窗口标题可能是视频名，甚至在切换期短暂变化，
-     * 句柄由 JNA 直接取，不依赖标题匹配。
+     * 句柄由 JNA 直接取，不依赖窗口标题（Compose 窗口标题可能是视频名，切换期还会短暂变化）。
      */
     fun enter(
         window: java.awt.Window,
@@ -77,32 +73,33 @@ object DesktopFullscreenWin {
         x: Int = 0,
         y: Int = 0,
     ): Boolean {
+        val startedAt = System.currentTimeMillis()
         val hwnd = runCatching { Native.getWindowPointer(window) }.getOrNull() ?: return false
-        return enterHwnd(hwnd, width, height, x, y)
+        val before = runCatching { window.bounds }.getOrNull()
+        val entered = enterHwnd(hwnd, width, height, x, y)
+        if (entered && savedBounds == null) savedBounds = before
+        com.github.avbox.osc.util.AppLog.i(
+            "echo-desktop fullscreen enter " + (System.currentTimeMillis() - startedAt) + "ms ok=" + entered,
+        )
+        return entered
     }
 
-    /** 还原指定 AWT 窗口的样式。 */
+    /** 还原指定 AWT 窗口的样式与进入前的尺寸/位置。 */
     fun exit(window: java.awt.Window): Boolean {
+        val startedAt = System.currentTimeMillis()
         val hwnd = runCatching { Native.getWindowPointer(window) }.getOrNull() ?: return false
         if (savedHwnd != null && savedHwnd != hwnd) return false
-        return exitHwnd()
+        val exited = exitHwnd()
+        com.github.avbox.osc.util.AppLog.i(
+            "echo-desktop fullscreen exit " + (System.currentTimeMillis() - startedAt) + "ms ok=" + exited,
+        )
+        return exited
     }
 
     /**
      * 去掉标题栏并把窗口铺满 [x],[y] 起点的 [width]×[height]。重复调用安全（只保存第一次的原样式）。
      * 返回是否成功。
      */
-    fun enter(
-        title: String,
-        width: Int,
-        height: Int,
-        x: Int = 0,
-        y: Int = 0,
-    ): Boolean {
-        val hwnd = hwndOf(title) ?: return false
-        return enterHwnd(hwnd, width, height, x, y)
-    }
-
     private fun enterHwnd(
         hwnd: Pointer,
         width: Int,
@@ -115,6 +112,7 @@ object DesktopFullscreenWin {
             // 上一个播放窗口已销毁时 savedHwnd 会失效，这里按句柄变化自动丢弃旧样式
             if (savedHwnd != null && savedHwnd != hwnd) {
                 savedHwnd = null
+                savedBounds = null
             }
             if (savedHwnd == null) {
                 savedHwnd = hwnd
@@ -132,20 +130,28 @@ object DesktopFullscreenWin {
         }.getOrDefault(false)
     }
 
-    /** 还原原始窗口样式。 */
-    fun exit(title: String): Boolean = exitHwnd()
-
     private fun exitHwnd(): Boolean {
         val api = user32 ?: return false
         val hwnd = savedHwnd ?: return false
+        val bounds = savedBounds
         return runCatching {
             api.SetWindowLongPtrW(hwnd, GWL_STYLE, savedStyle)
-            // 关键：一定要带 NOSIZE/NOMOVE。传 0×0 又不带这两个标志会把窗口缩成零尺寸（窗口直接消失）
-            api.SetWindowPos(
-                hwnd, null, 0, 0, 0, 0,
-                SWP_FRAMECHANGED or SWP_NOZORDER or SWP_NOMOVE or SWP_NOSIZE or SWP_SHOWWINDOW,
-            )
+            if (bounds != null) {
+                // 按进入前的尺寸/位置还原：全屏期间 AWT 的 bounds 缓存已经变成全屏尺寸，
+                // 只靠 Compose 写回旧值可能被当成「没变化」而跳过，这里直接落到底层窗口
+                api.SetWindowPos(
+                    hwnd, null, bounds.x, bounds.y, bounds.width, bounds.height,
+                    SWP_FRAMECHANGED or SWP_NOZORDER or SWP_SHOWWINDOW,
+                )
+            } else {
+                // 关键：一定要带 NOSIZE/NOMOVE。传 0×0 又不带这两个标志会把窗口缩成零尺寸（窗口直接消失）
+                api.SetWindowPos(
+                    hwnd, null, 0, 0, 0, 0,
+                    SWP_FRAMECHANGED or SWP_NOZORDER or SWP_NOMOVE or SWP_NOSIZE or SWP_SHOWWINDOW,
+                )
+            }
             savedHwnd = null
+            savedBounds = null
             true
         }.getOrDefault(false)
     }
