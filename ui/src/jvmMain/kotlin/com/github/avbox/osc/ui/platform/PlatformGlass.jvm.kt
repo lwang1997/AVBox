@@ -49,6 +49,9 @@ import com.kyant.shapes.UnevenRoundedRectangle
 
 actual fun isPlatformGlassSupported(): Boolean = isRenderEffectSupported()
 
+/** 桌面端鼠标滚轮不派发 nestedScroll，位移永远累积不到阈值，顶栏毛玻璃必须常驻。 */
+actual fun platformTopBarChromeAlwaysOn(): Boolean = true
+
 /** 桌面端内容延伸到导航胶囊后面：背幕有内容流动，玻璃模糊才看得出。 */
 actual fun platformGlassContentOverlapsNavbar(): Boolean = true
 

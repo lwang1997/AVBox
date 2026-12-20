@@ -64,6 +64,7 @@ import com.github.avbox.osc.ui.DetailResponseGuard
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.components.VodCardMenu
+import com.github.avbox.osc.ui.page.HOME_HERO_VIDEO_COUNT
 import com.github.avbox.osc.ui.page.HomeGridActions
 import com.github.avbox.osc.ui.page.HomeGridLayout
 import com.github.avbox.osc.ui.page.HomeGridState
@@ -77,7 +78,10 @@ import com.github.avbox.osc.ui.page.SiteManageUiState
 import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
+import com.github.avbox.ui.resources.common_filter
+import com.github.avbox.ui.resources.home_recommend
 import com.github.avbox.ui.resources.ic_arrow_left
+import com.github.avbox.ui.resources.ic_filter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
@@ -100,6 +104,8 @@ fun DesktopBrowsePage(
     onDetailOpenChange: (Boolean) -> Unit = {},
     /** 首页 hero 是否正在展示：桌面端据此把 hero 画面沉浸到自绘标题栏下面。 */
     onHomeVisibleChange: (Boolean) -> Unit = {},
+    /** 「继续观看」区的「全部」：切到观看记录 tab。 */
+    onOpenRecords: () -> Unit = {},
 ) {
     val scope = rememberCoroutineScope()
     val controller = remember(repo, client) { DesktopBrowseController(repo, client, scope) }
@@ -119,12 +125,14 @@ fun DesktopBrowsePage(
     var detailTarget by remember { mutableStateOf<DetailTarget?>(null) }
     var searchOpen by remember { mutableStateOf(false) }
     var searchPartitionTarget by remember { mutableStateOf<SearchPartitionTarget?>(null) }
+    // 推荐区「全部」：复用搜索分区的全量网格页展示完整推荐列表
+    var recommendOpen by remember { mutableStateOf(false) }
     var configOpen by remember { mutableStateOf(false) }
     // 「配置 • 中心」源：桌面端不渲染它的分类/详情（全是 Android 弹窗），直接进原生配置页
     var jarConfigSource by remember { mutableStateOf<SourceBean?>(null) }
     var partitionTarget by remember { mutableStateOf<MovieSort.SortData?>(null) }
 
-    val secondaryOpen = detailTarget != null || partitionTarget != null || searchOpen
+    val secondaryOpen = detailTarget != null || partitionTarget != null || searchOpen || recommendOpen
     LaunchedEffect(secondaryOpen) { onSecondaryOpenChange(secondaryOpen) }
     LaunchedEffect(detailTarget != null) { onDetailOpenChange(detailTarget != null) }
     DisposableEffect(Unit) {
@@ -152,7 +160,7 @@ fun DesktopBrowsePage(
         // 继续观看：Room 历史流（与手机端同一套数据层；Room 流在 DB 变化时自动重发）
         // 叠加站点管理状态：被隐藏 / 受密码保护且锁定的站点，其观看记录一并隐藏
         combine(
-            DesktopGraph.historyRepository.observeVodRecords(CurrentSubscription.cid(), 8),
+            DesktopGraph.historyRepository.observeVodRecords(CurrentSubscription.cid(), Int.MAX_VALUE),
             SiteManageRules.version,
         ) { records, _ -> records }
             .collect { records ->
@@ -160,10 +168,11 @@ fun DesktopBrowsePage(
                     emptyList()
                 } else {
                     val apiUrl = repo.apiUrl
+                    // 历史记录在写入时已按设置上限（30/50/100）裁剪，这里取全部即可；
+                    // UI 用 LazyRow 懒加载，不受条数影响
                     records
                         .filterNot { SiteManageRules.isSiteHidden(apiUrl, it.sourceKey) }
                         .sortedByDescending { it.updateTime }
-                        .take(HOME_CONTINUE_SHOW_COUNT)
                 }
             }
     }
@@ -304,6 +313,25 @@ fun DesktopBrowsePage(
         return
     }
 
+    if (recommendOpen) {
+        DesktopSearchPartitionPage(
+            // 与首页推荐行保持同一口径：hero 那几张已经在轮播里，不再重复出现在「全部」页
+            videos = controller.recVideos.drop(HOME_HERO_VIDEO_COUNT),
+            title = stringResource(Res.string.home_recommend),
+            contentPadding = contentPadding,
+            onBack = { recommendOpen = false },
+            onCardClick = { video ->
+                openVideo(video) { controller.refresh() }
+            },
+            onSearchSimilar = { keyword ->
+                recommendOpen = false
+                searchOpen = true
+                searchController.search(keyword)
+            },
+        )
+        return
+    }
+
     if (searchOpen) {
         DesktopSearchPage(
             controller = searchController,
@@ -398,6 +426,8 @@ fun DesktopBrowsePage(
                 controller.selectSort(sort.id.orEmpty())
                 partitionTarget = sort
             },
+            onOpenRecommend = { recommendOpen = true },
+            onOpenRecords = onOpenRecords,
             onOpenDetail = { id, sourceKey, title, picture -> openDetail(id, sourceKey, title, picture) },
             onOpenContinue = { vod -> openDetail(vod.id, vod.sourceKey, vod.name, vod.pic) },
             onCardClick = { video ->
@@ -418,8 +448,6 @@ fun DesktopBrowsePage(
         )
     }
 }
-
-private const val HOME_CONTINUE_SHOW_COUNT = 5
 
 /** 配置中心源（jar 里 `csp_Config`）：分类项全是 Android 弹窗式配置，桌面换自己的实现。 */
 private fun isConfigCenterSource(site: SourceBean): Boolean =
@@ -460,6 +488,8 @@ private fun PartitionPage(
     val navBottom = contentPadding.calculateBottomPadding()
     val pullState = rememberPullToRefreshState()
     val p = controller.partitions.firstOrNull { it.sort.id == sort.id }
+    // 筛选入口的位置与手机端分区页一致：顶栏右侧图标；这里递增数值通知网格层打开 FilterSheet
+    var filterRequest by remember { mutableStateOf(0) }
     // 与首页/搜索页一致：卡片长按弹「收藏 / 搜相似」菜单
     val vodMenu = rememberDesktopVodCardMenu()
 
@@ -480,6 +510,21 @@ private fun PartitionPage(
                 contentDescription = stringResource(Res.string.common_back),
                 onClick = onBack,
             )
+        },
+        actions = {
+            if (sort.filters.isNotEmpty()) {
+                TopBarActionBox(
+                    iconRes = Res.drawable.ic_filter,
+                    contentDescription = stringResource(Res.string.common_filter),
+                    // 有已选条件时高亮，与手机端分区页一致
+                    tint = if (sort.filterSelectCount() > 0) {
+                        MaterialTheme.colorScheme.primary
+                    } else {
+                        MaterialTheme.colorScheme.onSurface
+                    },
+                    onClick = { filterRequest++ },
+                )
+            }
         },
     ) { topPad, _ ->
         if (p == null) {
@@ -517,6 +562,11 @@ private fun PartitionPage(
                 // 分区页不显示「继续观看」行（与原版分区页版式一致），这两个回调不会被触发
                 onOpenRecords = {},
                 onOpenContinue = {},
+                // 顶栏已显示分类名：隐藏重复的分类胶囊，筛选入口移到顶栏（与手机端分区页一致）
+                showSortTabs = false,
+                // 内容可滚进顶栏区域，顶栏才有内容可采样，毛玻璃不会退化成纯色
+                contentUnderTopBar = true,
+                filterRequest = filterRequest,
             )
         }
     }

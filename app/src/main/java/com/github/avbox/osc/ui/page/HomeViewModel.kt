@@ -70,8 +70,6 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
 
     companion object {
         const val HERO_VIDEO_COUNT = 5
-        private const val CONTINUE_WATCHING_QUERY_LIMIT = 8
-        private const val CONTINUE_WATCHING_SHOW_COUNT = 6
     }
 
     private val _currentSource = MutableStateFlow<SourceBean?>(null)
@@ -214,7 +212,8 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
             combine(
                 // 记录按线路（cid）隔离，线路切换后必须重建订阅，否则仍显示上一个线路的记录
                 AppBootstrap.subscriptionCid.flatMapLatest { cid ->
-                    AppGraph.historyRepository.observeVodRecords(cid, CONTINUE_WATCHING_QUERY_LIMIT)
+                    // 历史记录在写入时已按设置上限（30/50/100）裁剪，这里取全部即可
+                    AppGraph.historyRepository.observeVodRecords(cid, Int.MAX_VALUE)
                 },
                 HomeSettings.continueWatchingFlow,
                 // 站点隐藏 / 密码保护状态变化时重算，保证观看记录同步隐藏
@@ -227,7 +226,6 @@ class HomeViewModel : ViewModel(), TmdbPosterCache {
                     records
                         .filterNot { SiteManageRules.isSiteHidden(apiUrl, it.sourceKey) }
                         .sortedByDescending { it.updateTime }
-                        .take(CONTINUE_WATCHING_SHOW_COUNT)
                 }
             }.collect { list -> _continueWatching.value = list }
         }

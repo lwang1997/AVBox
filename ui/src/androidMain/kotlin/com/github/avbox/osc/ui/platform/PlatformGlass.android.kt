@@ -41,6 +41,9 @@ import com.kyant.capsule.ContinuousRoundedRectangle
 
 actual fun isPlatformGlassSupported(): Boolean = isRenderEffectSupported()
 
+/** 手机端触摸滚动会正常派发 nestedScroll，保持「滚到顶栏下方才淡入」。 */
+actual fun platformTopBarChromeAlwaysOn(): Boolean = false
+
 /** 手机端内容避让导航条（与既有排版一致）。 */
 actual fun platformGlassContentOverlapsNavbar(): Boolean = false
 

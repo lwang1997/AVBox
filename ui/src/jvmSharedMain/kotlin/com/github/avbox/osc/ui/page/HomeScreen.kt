@@ -116,7 +116,6 @@ import com.github.avbox.ui.resources.common_retry
 import com.github.avbox.ui.resources.common_search
 import com.github.avbox.ui.resources.config_add_subscribe
 import com.github.avbox.ui.resources.config_empty_subscribe
-import com.github.avbox.ui.resources.home_all_categories
 import com.github.avbox.ui.resources.home_load_timeout
 import com.github.avbox.ui.resources.home_no_source
 import com.github.avbox.ui.resources.home_recommend
@@ -205,6 +204,8 @@ class HomeScreenActions(
     val onLockSites: () -> Unit = {},
     val onOpenConfigManage: () -> Unit = {},
     val onOpenPartition: (MovieSort.SortData) -> Unit = {},
+    /** 推荐区「全部」：null 表示不显示该按钮（推荐无对应分类，默认关闭）。 */
+    val onOpenRecommend: (() -> Unit)? = null,
     val onOpenDetail: (id: String?, sourceKey: String?, title: String?, picture: String?) -> Unit = { _, _, _, _ -> },
     val onOpenContinue: (VodInfo) -> Unit = {},
     val onCardClick: (Movie.Video) -> Unit = {},
@@ -217,7 +218,7 @@ class HomeScreenActions(
  * 首页（自 app HomePage.kt 下沉，T5 范式）。
  *
  * 版式两分支与手机端逐行一致：
- * - Horizontal：hero 轮播 + 继续观看 + 分类胶囊 + 推荐/分区横滑
+ * - Horizontal：hero 轮播 + 继续观看 + 推荐/分区横滑
  * - Vertical：HomeGridLayout（分类筛选 + 网格）
  */
 @Composable
@@ -509,14 +510,6 @@ fun HomeScreen(
                             )
                         }
                     }
-                    item(key = "cats") {
-                        HomeCategoryChips(
-                            sorts = state.sorts,
-                            onOpenSort = actions.onOpenPartition,
-                            topPadding = if (state.continueWatching.isNotEmpty()) 12.dp else 24.dp,
-                            modifier = Modifier.padding(start = navStart),
-                        )
-                    }
                     if (state.recState != PartitionState.Empty &&
                         (state.recState == PartitionState.Loading ||
                             state.recVideos.size > HOME_HERO_VIDEO_COUNT)
@@ -530,6 +523,9 @@ fun HomeScreen(
                                     onLoadMore = {},
                                     onCardClick = actions.onCardClick,
                                     onCardLongClick = { vodMenu.show(it) },
+                                    // 加载中不放入口：该网格页没有空态，点进去只会是空白
+                                    onOpenAll = actions.onOpenRecommend
+                                        ?.takeIf { state.recState == PartitionState.Ready },
                                     modifier = Modifier.padding(start = navStart),
                                 )
                             }
@@ -887,35 +883,3 @@ private fun PartitionSection(
     }
 }
 
-@Composable
-private fun HomeCategoryChips(
-    sorts: List<MovieSort.SortData>,
-    onOpenSort: (MovieSort.SortData) -> Unit,
-    topPadding: Dp = 24.dp,
-    modifier: Modifier = Modifier,
-) {
-    if (sorts.isEmpty()) return
-    Column(modifier = modifier.padding(top = topPadding, bottom = 12.dp)) {
-        Text(
-            text = stringResource(Res.string.home_all_categories),
-            style = MaterialTheme.typography.titleLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-            modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
-        )
-        val chipState = rememberLazyListState()
-        LazyRow(
-            state = chipState,
-            modifier = Modifier.horizontalDragScroll(chipState),
-            contentPadding = PaddingValues(horizontal = 16.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-        ) {
-            items(sorts) { sort ->
-                HomeCapsule(
-                    text = sort.name ?: "",
-                    onClick = { onOpenSort(sort) },
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-                )
-            }
-        }
-    }
-}

@@ -180,6 +180,12 @@ fun DesktopPlayerPage(
     val openErrorHolder = remember { androidx.compose.runtime.mutableStateOf<String?>(null) }
     val tickHolder = remember { TickHolder() }
     val endFileHolder = remember { EndFileHolder() }
+    // keep-open=yes 下 mpv 播到结尾只置 eof-reached、不发 end-file，
+    // 所以「自动下一集」必须同时靠 tick 里的 eof-reached 边沿兜底；这个标志保证只触发一次
+    val eofGuarded = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    val eofSeen = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+    // 上一次 tick 的播放位置：用来识别快进/快退造成的跳变
+    val lastTickPos = remember { java.util.concurrent.atomic.AtomicLong(-1L) }
     // 播放内核不在组合期创建：JNA 加载 libmpv + mpv_initialize 要几百毫秒，
     // 放在组合里会把窗口首帧一起卡住（表现为「点播放后好几秒才弹出播放器」）。
     var playerRef by remember { mutableStateOf<DesktopMpvPlayer?>(null) }
@@ -199,7 +205,7 @@ fun DesktopPlayerPage(
                             if (reason == MpvLibrary.END_FILE_REASON_ERROR) {
                                 endFileHolder.onError?.invoke(error)
                             } else if (reason == MpvLibrary.END_FILE_REASON_EOF) {
-                                endFileHolder.onEof?.invoke()
+                                if (eofGuarded.compareAndSet(false, true)) endFileHolder.onEof?.invoke()
                             }
                         }
 
@@ -927,8 +933,27 @@ fun DesktopPlayerPage(
             }
             // loadedEpisode 为空表示正在换集：这期间的 tick 报的还是上一集的位置，不能写进度
             val loaded = loadedEpisode
-            if (loaded != null && !playbackStarted && !s.pausedForCache && s.positionMs > 0) {
-                playbackStarted = true
+            val pos = s.positionMs
+            val prevPos = lastTickPos.getAndSet(pos)
+            if (loaded != null && !s.pausedForCache) {
+                if (prevPos >= 0 && kotlin.math.abs(pos - prevPos) > 1500L) {
+                    // 快进/快退/续播定位：位置还在跳，弹幕层先不画，避免整层来回回退
+                    playbackStarted = false
+                } else if (pos > 0 && pos >= prevPos) {
+                    playbackStarted = true
+                }
+            }
+            // keep-open 下收不到 end-file：靠 eof-reached 的 false→true 边沿触发「本集播完」
+            val eofNow = s.eofReached
+            val eofPrev = eofSeen.getAndSet(eofNow)
+            if (!eofNow) {
+                eofGuarded.set(false)
+            } else if (!eofPrev && s.durationMs > 0 && pos >= s.durationMs - 3000L &&
+                eofGuarded.compareAndSet(false, true)
+            ) {
+                // 只在「位置确实到片尾」时才认，避免 stop/换集时 eof-reached 误触发连跳两集
+                val onEof = endFileHolder.onEof
+                if (onEof != null) javax.swing.SwingUtilities.invokeLater { onEof() }
             }
             val playingUrl =
                 episodes.getOrNull(loaded ?: currentIndex)?.second?.takeIf { it.isNotEmpty() } ?: url
@@ -1044,6 +1069,7 @@ fun DesktopPlayerPage(
         // 换集先把上一集停下：否则解析/起播这几秒里上一集还在播，弹幕也跟着错位
         loadedEpisode = null
         playbackStarted = false
+        lastTickPos.set(-1L)
         runCatching { p.stop() }
         sink.invalidate()
         if (live) {

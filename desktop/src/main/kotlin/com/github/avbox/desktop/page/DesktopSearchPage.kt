@@ -599,6 +599,8 @@ fun DesktopSearchPartitionPage(
     val vodMenu = rememberDesktopVodCardMenu()
     AppTopBarScaffold(
         collapseEnabled = false,
+        // 二级页需要与手机端一致的滚动毛玻璃；不写会落到 frostedChrome 默认 false
+        frostedChrome = true,
         topBarStartInset = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
         navigationIcon = {
             TopBarActionBox(

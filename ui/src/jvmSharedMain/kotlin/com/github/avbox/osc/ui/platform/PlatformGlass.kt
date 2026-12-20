@@ -32,6 +32,14 @@ import androidx.compose.ui.unit.dp
 expect fun isPlatformGlassSupported(): Boolean
 
 /**
+ * 顶栏毛玻璃是否常驻（不等「内容滚到顶栏下方」再淡入）。
+ *
+ * 桌面端鼠标滚轮不走 nestedScroll，靠滚动位移累积永远等不到触发条件，
+ * 所以桌面固定显示；滚到顶部时背后是页面背景，模糊出来与纯色观感一致。
+ */
+expect fun platformTopBarChromeAlwaysOn(): Boolean
+
+/**
  * 玻璃导航时页面内容是否延伸到导航条后面（true 才有东西可被模糊）。
  * 桌面端 true：底部悬浮胶囊需要背后有内容流过才能看出玻璃；
  * 手机端 false：保持内容避让，避免遮挡。

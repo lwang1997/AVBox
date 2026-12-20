@@ -1120,6 +1120,8 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                         onSecondaryOpenChange = { secondaryOpen = it },
                         onDetailOpenChange = { detailOpen = it },
                         onHomeVisibleChange = { homeVisible = it },
+                        // 「继续观看」的「全部」：切到观看记录 tab（与设置页「打开下载」同一机制）
+                        onOpenRecords = { selectTab(1) },
                     )
                     1 -> DesktopRecordsPage(
                         repo = repo,

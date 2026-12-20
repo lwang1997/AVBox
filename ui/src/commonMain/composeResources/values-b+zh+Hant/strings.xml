@@ -102,7 +102,6 @@
     <string name="home_recommend">推薦</string>
     <string name="home_continue_watching">繼續觀看</string>
     <string name="home_continue_all">全部</string>
-    <string name="home_all_categories">全部分類</string>
 
     <string name="search_settings">搜尋設定</string>
     <string name="search_no_site">未選擇搜尋站點，請到首頁「搜尋設定」裡勾選</string>

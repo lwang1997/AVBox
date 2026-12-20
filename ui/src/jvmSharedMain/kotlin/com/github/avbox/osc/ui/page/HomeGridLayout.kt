@@ -113,6 +113,21 @@ fun HomeGridLayout(
     onCardLongClick: (Movie.Video) -> Unit,
     onOpenRecords: () -> Unit = {},
     onOpenContinue: (VodInfo) -> Unit,
+    /** 是否显示顶部分类胶囊。单分类的全量页（如桌面分区页）标题栏已有分类名，传 false 避免重复。 */
+    showSortTabs: Boolean = true,
+    /**
+     * 内容是否允许滚进顶栏区域。
+     *
+     * 默认 false 时外层 Column 用 padding(top = topPadding) 给顶栏让位，内容的裁剪边界也在顶栏下方，
+     * 顶栏的 backdrop 采样永远取不到内容，毛玻璃就退化成纯色。桌面分区页传 true，
+     * 改用 LazyVerticalGrid 的 contentPadding 让位，内容滚动时可进入顶栏下方。
+     */
+    contentUnderTopBar: Boolean = false,
+    /**
+     * 外部请求打开筛选面板：数值递增即打开一次。
+     * 分区页与手机端一致，筛选入口放在顶栏而不是分类行里，隐藏分类胶囊后靠这个信号打开 [FilterSheet]。
+     */
+    filterRequest: Int = 0,
 ) {
     val continueWatching = state.continueWatching
     val continuePlayedPercents = state.playedPercents
@@ -129,28 +144,35 @@ fun HomeGridLayout(
     val activeSortId = state.activeSortId
     val selectedSortId = activeSortId.orEmpty()
     var filterOpen by remember { mutableStateOf(false) }
+    LaunchedEffect(filterRequest) {
+        if (filterRequest > 0) filterOpen = true
+    }
     val gridStates = remember(sourceKey?.key) { mutableMapOf<String, LazyGridState>() }
 
     val partition = partitions.firstOrNull { it.sort.id == selectedSortId }
     val sort = partition?.sort ?: sorts.firstOrNull { it.id == selectedSortId }
     val navStart = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
+    // 分区页（单分类、无胶囊行）把顶栏高度从外层 padding 挪进网格的 contentPadding
+    val overlapTopBar = contentUnderTopBar && !showSortTabs
 
     Box(modifier = Modifier.fillMaxSize()) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = topPadding),
+                .padding(top = if (overlapTopBar) 0.dp else topPadding),
         ) {
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
-            HomeSortTabRow(
-                sorts = sorts,
-                selectedId = selectedSortId,
-                onSelect = { actions.onSelectSort(it) },
-                showFilter = sort?.filters?.isNotEmpty() == true,
-                onFilter = { filterOpen = true },
-                startInset = navStart,
-            )
-            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            if (showSortTabs) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+                HomeSortTabRow(
+                    sorts = sorts,
+                    selectedId = selectedSortId,
+                    onSelect = { actions.onSelectSort(it) },
+                    showFilter = sort?.filters?.isNotEmpty() == true,
+                    onFilter = { filterOpen = true },
+                    startInset = navStart,
+                )
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.4f))
+            }
             Crossfade(
                 targetState = selectedSortId,
                 animationSpec = tween(220),
@@ -187,7 +209,7 @@ fun HomeGridLayout(
                 contentPadding = PaddingValues(
                     start = 16.dp + navStart,
                     end = 16.dp,
-                    top = HomeGridContentTopPadding,
+                    top = HomeGridContentTopPadding + if (overlapTopBar) topPadding else 0.dp,
                     bottom = 88.dp + contentPadding.calculateBottomPadding(),
                 ),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -205,7 +227,8 @@ fun HomeGridLayout(
                         )
                     }
                 }
-                if (tabSort != null && tabSort.filters.isNotEmpty()) {
+                // 单分类全量页（分区页）不铺 chips 行：筛选统一从顶栏图标进面板，与手机端分区页一致
+                if (showSortTabs && tabSort != null && tabSort.filters.isNotEmpty()) {
                     item(key = "chips_${tabSort.id}", span = { GridItemSpan(maxLineSpan) }) {
                         Box(
                             modifier = Modifier.padding(
@@ -305,7 +328,7 @@ fun HomeGridLayout(
         HomePullRefreshIndicator(
             state = pullState,
             isRefreshing = false,
-            topPadding = topPadding + HomeGridTabRowHeight,
+            topPadding = topPadding + if (showSortTabs) HomeGridTabRowHeight else 0.dp,
             modifier = Modifier.align(Alignment.TopCenter),
         )
     }

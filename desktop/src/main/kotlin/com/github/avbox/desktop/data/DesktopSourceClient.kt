@@ -281,7 +281,11 @@ class DesktopSourceClient(
                 Outcome.Ok(parsed)
             }
         } catch (t: Throwable) {
-            AppLog.e("desktop sorts failed " + source.key + ": " + t.message)
+            // DesktopLogSink 没实现 printThrowable，堆栈必须自己拼进消息才能落到日志文件
+            AppLog.e(
+                "desktop sorts failed " + source.key,
+                (t.message ?: t.javaClass.simpleName) + "\n" + t.stackTraceToString().take(1500),
+            )
             Outcome.Err(t.message ?: t.javaClass.simpleName)
         }
         // 首页请求即真实使用样本：成功/失败与耗时直接进站点健康。

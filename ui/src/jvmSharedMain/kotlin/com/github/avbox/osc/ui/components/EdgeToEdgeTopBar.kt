@@ -68,6 +68,7 @@ import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.painterResource
 import com.github.avbox.osc.ui.platform.statusBarInsetsIgnoringVisibility
 import com.github.avbox.osc.ui.platform.isPlatformGlassSupported
+import com.github.avbox.osc.ui.platform.platformTopBarChromeAlwaysOn
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -123,6 +124,8 @@ fun AppTopBarScaffold(
     // 首页、搜索页虽然固定，但本轮刻意保持原观感（frostedChrome 默认 false），只有记录 / 追剧
     // 与带返回键的二级页显式开启。
     val frostedChromeEnabled = frostedChrome && !shouldCollapse
+    // 桌面端鼠标滚轮不派发 nestedScroll，位移永远攒不到阈值 → 毛玻璃改为常驻（见平台 actual）
+    val frostedAlwaysOn = platformTopBarChromeAlwaysOn()
     val overlapPx = remember { mutableFloatStateOf(0f) }
     val overlapConnection = remember {
         object : NestedScrollConnection {
@@ -144,7 +147,7 @@ fun AppTopBarScaffold(
         derivedStateOf { overlapPx.floatValue > overlapThresholdPx }
     }
     val frostedChromeAlpha = animateFloatAsState(
-        targetValue = if (frostedChromeEnabled && contentUnderBar) 1f else 0f,
+        targetValue = if (frostedChromeEnabled && (frostedAlwaysOn || contentUnderBar)) 1f else 0f,
         animationSpec = tween(durationMillis = TOP_BAR_CHROME_FADE_MS),
         label = "topBarFrostedChrome",
     )
