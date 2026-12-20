@@ -1222,4 +1222,15 @@
     <string name="site_manage_set_password">设置密码</string>
     <string name="site_manage_password_change">修改密码</string>
     <string name="site_manage_password_clear">清除密码</string>
+
+    <string name="live_search_hint">搜索频道</string>
+    <string name="live_prev_day">前一天</string>
+    <string name="live_today">今天</string>
+    <string name="live_next_day">后一天</string>
+    <string name="live_replay_line">回看线路</string>
+    <string name="live_favorite">收藏</string>
+    <string name="live_favorites">我的收藏</string>
+    <string name="live_live_source">直播源</string>
+    <string name="live_all_channels">全部频道</string>
+    <string name="live_loading_channels">正在加载直播频道…</string>
 </resources>

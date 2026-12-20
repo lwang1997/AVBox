@@ -1220,4 +1220,15 @@
     <string name="site_manage_set_password">Set password</string>
     <string name="site_manage_password_change">Change password</string>
     <string name="site_manage_password_clear">Clear password</string>
+
+    <string name="live_search_hint">Search channels</string>
+    <string name="live_prev_day">Previous day</string>
+    <string name="live_today">Today</string>
+    <string name="live_next_day">Next day</string>
+    <string name="live_replay_line">Catch-up line</string>
+    <string name="live_favorite">Favorite</string>
+    <string name="live_favorites">My favorites</string>
+    <string name="live_live_source">Live source</string>
+    <string name="live_all_channels">All channels</string>
+    <string name="live_loading_channels">Loading live channels…</string>
 </resources>

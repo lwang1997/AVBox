@@ -500,4 +500,16 @@
     <string name="site_manage_set_password">設定密碼</string>
     <string name="site_manage_password_change">修改密碼</string>
     <string name="site_manage_password_clear">清除密碼</string>
+
+    <string name="live_search_hint">搜尋頻道</string>
+    <string name="live_prev_day">前一天</string>
+    <string name="live_today">今天</string>
+    <string name="live_next_day">後一天</string>
+    <string name="live_replay_line">回看線路</string>
+    <string name="live_favorite">收藏</string>
+    <string name="live_favorites">我的收藏</string>
+    <string name="live_live_source">直播源</string>
+    <string name="live_all_channels">全部頻道</string>
+    <string name="live_loading_channels">正在載入直播頻道…</string>
+    <string name="live_line_index">線路%1$d/%2$d</string>
 </resources>
