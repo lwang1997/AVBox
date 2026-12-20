@@ -113,6 +113,7 @@ import com.github.avbox.osc.ui.player.PlayerLoadingLayer
 import com.github.avbox.osc.ui.player.PlayerParamsSheet
 import com.github.avbox.osc.ui.player.PlayerSeekHint
 import com.github.avbox.osc.ui.player.PlayerSelectDialog
+import com.github.avbox.osc.ui.player.PlayerSleepTimerBadge
 import com.github.avbox.osc.ui.player.PlayerSlideHint
 import com.github.avbox.osc.ui.player.PlayerSpeedBoostHint
 import com.github.avbox.osc.ui.player.PlayerTipLayer
@@ -292,6 +293,12 @@ fun DesktopPlayerPage(
     var playEtSeconds by remember { mutableIntStateOf(0) }
     // 片尾秒数只对同一集触发一次
     var etAppliedFor by remember { mutableStateOf<String?>(null) }
+    // 画面预设 / 自定义调校（桌面用 mpv lavfi 滤镜链落地）
+    var picturePreset by remember { mutableStateOf(PicturePreset.Original) }
+    var pictureTuning by remember { mutableStateOf(PictureProfile.OFF) }
+    // 睡眠定时（对齐 app 端：15/30/60/90 分钟、本集结束、关闭）
+    var sleepTimerEndAtMs by remember { mutableStateOf(0L) }
+    var sleepTimerEndOfEpisode by remember { mutableStateOf(false) }
 
     /** 自动开启判定：低分辨率且设置里开了自动（尺寸未知时不开）。 */
     fun anime4kAutoEligible(): Boolean {
@@ -331,6 +338,77 @@ fun DesktopPlayerPage(
     fun progressKeyOf(index: Int): String {
         val vodKey = vodInfo?.id?.takeIf { it.isNotBlank() } ?: title
         return "desktop-ep|" + source.key.orEmpty() + "|" + vodKey + "|" + index
+    }
+
+    /** 时间标记：与观看进度同源 key，跨会话保留（对齐 app 端 playerConfig 的 st/et）。 */
+    fun timeMarkKey(): String = "desktop.time_mark." + progressKeyOf(currentIndex)
+
+    fun timeMark(key: String): Int = KV.get(timeMarkKey() + "." + key, 0).coerceAtLeast(0)
+
+    fun setTimeMark(key: String, seconds: Int) {
+        KV.put(timeMarkKey() + "." + key, if (seconds <= 0) null else seconds)
+        wake()
+    }
+
+    fun markTimeStart() {
+        val s = snapshot ?: return
+        if (s.durationMs <= 0 || s.positionMs > s.durationMs / 2) {
+            PlatformToast.show("请在视频前半段设置起点")
+            return
+        }
+        setTimeMark("st", (s.positionMs / 1000).toInt())
+    }
+
+    fun markTimeEnd() {
+        val s = snapshot ?: return
+        if (s.durationMs <= 0 || s.positionMs < s.durationMs / 2) {
+            PlatformToast.show("请在视频后半段设置终点")
+            return
+        }
+        setTimeMark("et", ((s.durationMs - s.positionMs) / 1000).toInt())
+    }
+
+    fun resetTimeMarks() {
+        setTimeMark("st", 0)
+        setTimeMark("et", 0)
+    }
+
+    fun timeMarkText(seconds: Int): String = if (seconds <= 0) "" else formatTime(seconds * 1000L)
+
+    /** 画面预设改动即刻作用到 mpv；内核还没建好时由 LaunchedEffect(player) 补一次。 */
+    fun applyPictureProfile() {
+        playerRef?.setPictureProfile(pictureTuning)
+    }
+
+    fun openSleepTimerDialog() {
+        ui.openSelectDialog(
+            SelectDialogState(
+                tip = "睡眠定时",
+                items = SLEEP_TIMER_MINUTES.map { "$it 分钟后" } + listOf("本集播放完", "关闭定时"),
+                defaultIndex = -1,
+                onSelected = { index ->
+                    when {
+                        index in SLEEP_TIMER_MINUTES.indices -> {
+                            val minutes = SLEEP_TIMER_MINUTES[index]
+                            sleepTimerEndAtMs = monotonicMs() + minutes * 60_000L
+                            sleepTimerEndOfEpisode = false
+                            ui.updateSleepTimerEndOfEpisode(false)
+                        }
+                        index == SLEEP_TIMER_MINUTES.size -> {
+                            sleepTimerEndAtMs = 0L
+                            sleepTimerEndOfEpisode = true
+                            ui.updateSleepTimerEndOfEpisode(true)
+                            ui.updateSleepTimerRemainingMs(0L)
+                        }
+                        index == SLEEP_TIMER_MINUTES.size + 1 -> {
+                            sleepTimerEndAtMs = 0L
+                            sleepTimerEndOfEpisode = false
+                            ui.clearSleepTimerState()
+                        }
+                    }
+                },
+            ),
+        )
     }
 
     fun playEpisode(index: Int) {
@@ -585,11 +663,57 @@ fun DesktopPlayerPage(
                 ),
                 // 与手机端一致：下载入口收进「更多」面板，本地文件/直播不显示
                 onDownload = if (!localFile && !live) ({ downloadCurrentEpisode() }) else null,
+                picturePreset = picturePreset,
+                pictureTuning = pictureTuning,
+                onPresetSelected = { preset ->
+                    picturePreset = preset
+                    if (preset != PicturePreset.Custom) pictureTuning = PictureProfile.of(preset)
+                    applyPictureProfile()
+                    openPlayerParamsSheet()
+                },
+                onTuningChanged = { tuning ->
+                    // 不重建面板，否则滑块会被重置（与 app 端一致）
+                    picturePreset = PicturePreset.Custom
+                    pictureTuning = tuning
+                    applyPictureProfile()
+                },
+                onResetPicture = {
+                    picturePreset = PicturePreset.Original
+                    pictureTuning = PictureProfile.OFF
+                    applyPictureProfile()
+                    openPlayerParamsSheet()
+                },
+                timeStartText = timeMarkText(timeMark("st")),
+                timeEndText = timeMarkText(timeMark("et")),
+                onSetTimeStart = {
+                    markTimeStart()
+                    openPlayerParamsSheet()
+                },
+                onSetTimeEnd = {
+                    markTimeEnd()
+                    openPlayerParamsSheet()
+                },
+                onResetTime = {
+                    resetTimeMarks()
+                    openPlayerParamsSheet()
+                },
+                onSearchDanmu = {
+                    ui.dismissParamsSheet()
+                    danmuSearchOpen = true
+                },
+                onSleepTimer = { openSleepTimerDialog() },
             ),
         )
     }
 
     controller.openParams = { openPlayerParamsSheet() }
+    // 时间标记 / 弹幕搜索在 Composable 作用域实现，注入给控制器里的 PlayerActions
+    controller.markTimeStart = { markTimeStart() }
+    controller.markTimeEnd = { markTimeEnd() }
+    controller.clearTimeStart = { setTimeMark("st", 0) }
+    controller.clearTimeEnd = { setTimeMark("et", 0) }
+    controller.resetTimeMarks = { resetTimeMarks() }
+    controller.openDanmuSearch = { danmuSearchOpen = true }
     controller.openDanmuSettings = {
         ui.dismissParamsSheet()
         ui.openDanmuSettingSheet(
@@ -696,7 +820,13 @@ fun DesktopPlayerPage(
         }
         // 播完自动下一集（与 APP 一致）；音乐模式按单曲/列表/顺序处理
         endFileHolder.onEof = {
-            if (inMusicMode) {
+            if (sleepTimerEndOfEpisode) {
+                sleepTimerEndAtMs = 0L
+                sleepTimerEndOfEpisode = false
+                ui.clearSleepTimerState()
+                playerRef?.pause()
+                PlatformToast.show("睡眠定时：本集已播完，停止播放")
+            } else if (inMusicMode) {
                 when (musicPlayMode) {
                     com.github.avbox.desktop.data.DesktopMusicPlayMode.SINGLE -> {
                         playerRef?.seekTo(0)
@@ -717,6 +847,24 @@ fun DesktopPlayerPage(
         }
     }
 
+    // 睡眠定时：每秒刷新 OSD 剩余时间，到点暂停（与 app 端同行为）
+    LaunchedEffect(sleepTimerEndAtMs) {
+        if (sleepTimerEndAtMs <= 0L) return@LaunchedEffect
+        while (isActive) {
+            val remaining = sleepTimerEndAtMs - monotonicMs()
+            if (remaining <= 0L) {
+                playerRef?.pause()
+                sleepTimerEndAtMs = 0L
+                sleepTimerEndOfEpisode = false
+                ui.clearSleepTimerState()
+                PlatformToast.show("睡眠定时结束，已暂停播放")
+                break
+            }
+            ui.updateSleepTimerRemainingMs(remaining)
+            delay(1000L)
+        }
+    }
+
     DisposableEffect(Unit) {
         onDispose {
             renderHost?.close()
@@ -727,6 +875,7 @@ fun DesktopPlayerPage(
 
     LaunchedEffect(player) {
         val p = player ?: return@LaunchedEffect
+        applyPictureProfile()
         // GLFW 隐藏窗口只能在主线程创建，不能挪到后台；但要等窗口首帧画完再建，
         // 否则照样会把「点播放 → 弹出播放器」卡在 GL 初始化上
         withFrameNanos { }
@@ -934,14 +1083,16 @@ fun DesktopPlayerPage(
 
             is PlayPrepare.Ready -> {
                 val result = state.result
-                playStSeconds = result.stSeconds
-                playEtSeconds = result.etSeconds
-                // 起播位置：与手机端同口径 —— 站点 st 秒数与本地观看记录取较大值。
+                val localSt = timeMark("st")
+                val localEt = timeMark("et")
+                playStSeconds = maxOf(result.stSeconds, localSt)
+                playEtSeconds = maxOf(result.etSeconds, localEt)
+                // 起播位置：与手机端同口径 —— 站点 st、本地标记与观看记录取较大值。
                 // 不读记录的话，每次从详情页点播放都从头开始。
                 val progressKey = progressKeyOf(currentIndex)
                 WatchProgressStore.onPlayStart(progressKey)
                 val savedMs = withContext(Dispatchers.IO) { WatchProgressStore.saved(progressKey) }
-                val startMs = maxOf(result.stSeconds * 1000L, savedMs)
+                val startMs = maxOf(playStSeconds * 1000L, savedMs)
                 AppLog.i(
                     "echo-desktop resume key=" + progressKey + " start=" + startMs + "ms saved=" +
                         savedMs + "ms st=" + result.stSeconds + "s",
@@ -964,8 +1115,8 @@ fun DesktopPlayerPage(
                 ).joinToString("|")
                 introEvaluator.resetForEpisode(
                     token,
-                    result.stSeconds,
-                    result.etSeconds,
+                    playStSeconds,
+                    playEtSeconds,
                 )
                 val vod = vodInfo
                 if (PlaybackSettingsState.config.introDbEnabled && vod != null && vod.tmdbId > 0) {
@@ -1338,6 +1489,7 @@ fun DesktopPlayerPage(
         PlayerSlideHint(ui)
         PlayerSpeedBoostHint(ui, actions::onSpeedBoostLockClicked)
         PlayerLoadingLayer(ui)
+        PlayerSleepTimerBadge(ui) { openSleepTimerDialog() }
 
         // 片头/片尾跳过提示（右下角悬浮，倒计时结束自动执行）
         val intro = skipDecision
@@ -1732,6 +1884,18 @@ private fun paramsSheet(
     onAspect: (String) -> Unit,
     anime4k: Anime4kPanel,
     onDownload: (() -> Unit)?,
+    picturePreset: PicturePreset,
+    pictureTuning: PictureProfile,
+    onPresetSelected: (PicturePreset) -> Unit,
+    onTuningChanged: (PictureProfile) -> Unit,
+    onResetPicture: () -> Unit,
+    timeStartText: String,
+    timeEndText: String,
+    onSetTimeStart: () -> Unit,
+    onSetTimeEnd: () -> Unit,
+    onResetTime: () -> Unit,
+    onSearchDanmu: () -> Unit,
+    onSleepTimer: () -> Unit,
 ): ParamsSheetState {
     return ParamsSheetState(
         speed = ParamsChoice(
@@ -1751,14 +1915,10 @@ private fun paramsSheet(
             onSelect = { index -> onAspect(ASPECT_OPTIONS[index]) },
         ),
         picture = PictureParamsState(
-            preset = PicturePreset.Original,
-            tuning = PictureProfile.OFF,
-            // GPU 模式下 Anime4K 可用，不再提示「当前解码方式不支持画面参数」
-            unavailableReason = if (anime4k.available) {
-                PictureEffectUnavailableReason.None
-            } else {
-                PictureEffectUnavailableReason.DecoderUnsupported
-            },
+            preset = picturePreset,
+            tuning = pictureTuning,
+            // 画面预设走 mpv lavfi，不依赖 GPU；Anime4K 的可用性单独在这一段里提示
+            unavailableReason = PictureEffectUnavailableReason.None,
             anime4kTierText = anime4k.tierText,
             anime4kEnabled = anime4k.enabled,
             anime4kUnavailable = !anime4k.available,
@@ -1770,20 +1930,20 @@ private fun paramsSheet(
             onAnime4kSharpenChanged = anime4k.onSharpen,
             onAnime4kDeblurToggled = anime4k.onDeblur,
             onAnime4kModeChanged = anime4k.onMode,
-            onPresetSelected = {},
-            onTuningChanged = {},
-            onReset = {},
+            onPresetSelected = onPresetSelected,
+            onTuningChanged = onTuningChanged,
+            onReset = onResetPicture,
             onCompareChanged = {},
             // mpv 用户着色器链路暂不支持左右分屏对比，隐藏入口避免误点
             compareSupported = false,
         ),
-        timeStartText = formatTime(0L),
-        timeEndText = formatTime(0L),
-        onSetTimeStart = {},
-        onSetTimeEnd = {},
-        onResetTime = {},
-        onSearchDanmu = null,
-        onSleepTimer = null,
+        timeStartText = timeStartText,
+        timeEndText = timeEndText,
+        onSetTimeStart = onSetTimeStart,
+        onSetTimeEnd = onSetTimeEnd,
+        onResetTime = onResetTime,
+        onSearchDanmu = onSearchDanmu,
+        onSleepTimer = onSleepTimer,
         onDownloadClicked = onDownload,
     )
 }
@@ -1843,6 +2003,12 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
     var togglePip: () -> Unit = {}
     var playEpisode: (Int) -> Unit = {}
     var openParams: () -> Unit = {}
+    var markTimeStart: () -> Unit = {}
+    var markTimeEnd: () -> Unit = {}
+    var clearTimeStart: () -> Unit = {}
+    var clearTimeEnd: () -> Unit = {}
+    var resetTimeMarks: () -> Unit = {}
+    var openDanmuSearch: () -> Unit = {}
     var openDanmuSettings: () -> Unit = {}
     var openTracks: (String) -> Unit = {}
     var cycleSpeed: () -> Unit = {}
@@ -1977,15 +2143,30 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
 
         override fun onPlayerLongClicked() = Unit
 
-        override fun onTimeStartClicked() = Unit
+        override fun onTimeStartClicked() {
+            markTimeStart()
+            openParams()
+        }
 
-        override fun onTimeStartLongClicked() = Unit
+        override fun onTimeStartLongClicked() {
+            clearTimeStart()
+            openParams()
+        }
 
-        override fun onTimeEndClicked() = Unit
+        override fun onTimeEndClicked() {
+            markTimeEnd()
+            openParams()
+        }
 
-        override fun onTimeEndLongClicked() = Unit
+        override fun onTimeEndLongClicked() {
+            clearTimeEnd()
+            openParams()
+        }
 
-        override fun onTimeResetClicked() = Unit
+        override fun onTimeResetClicked() {
+            resetTimeMarks()
+            openParams()
+        }
 
         override fun onEpisodeClicked() {
             if (episodes.size <= 1) return
@@ -2019,9 +2200,9 @@ private class DesktopPlayerController(val ui: PlayerUiState) {
 
         override fun onDanmuSettingLongClicked() = onDanmuSettingClicked()
 
-        override fun onDanmuSearchClicked() = Unit
+        override fun onDanmuSearchClicked() = openDanmuSearch()
 
-        override fun onDanmuSearchLongClicked() = Unit
+        override fun onDanmuSearchLongClicked() = openDanmuSearch()
 
         override fun onRotateClicked() = Unit
 
@@ -2235,6 +2416,15 @@ private const val INTRO_PROMPT_COUNTDOWN = 3
 
 private const val ASPECT_AUTO = "自动"
 private const val ASPECT_FILL = "铺满"
+
+/** 睡眠定时可选时长（分钟），顺序与手机端一致。 */
+private val SLEEP_TIMER_MINUTES = listOf(15, 30, 60, 90)
+
+/**
+ * 单调时钟（毫秒），等价手机端 `SystemClock.elapsedRealtime()`。
+ * 睡眠定时不能用墙钟：改系统时间 / NTP 校准会让计时提前结束或无限延后。
+ */
+private fun monotonicMs(): Long = System.nanoTime() / 1_000_000L
 internal val ASPECT_OPTIONS = listOf(ASPECT_AUTO, "16:9", "4:3", ASPECT_FILL)
 internal val SPEED_OPTIONS = listOf(0.5f, 0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f, 3.0f)
 

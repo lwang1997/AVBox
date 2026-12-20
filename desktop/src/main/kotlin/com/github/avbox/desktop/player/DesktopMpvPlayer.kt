@@ -1,8 +1,10 @@
 package com.github.avbox.desktop.player
 
+import com.github.avbox.osc.player.effect.PictureProfile
 import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.KV
 import com.github.avbox.osc.util.KVKeys
+import kotlin.math.abs
 import com.sun.jna.Pointer
 import java.util.Locale
 import kotlin.concurrent.thread
@@ -88,6 +90,10 @@ class DesktopMpvPlayer private constructor(
     var glslShadersActive: Boolean = false
         private set
 
+    /** 当前画面预设映射出的 lavfi 滤镜链；换集 loadfile 后要重设，不能丢。 */
+    @Volatile
+    private var pictureFilter: String = ""
+
     @Volatile
     var glslShaderCount: Int = 0
         private set
@@ -140,6 +146,9 @@ class DesktopMpvPlayer private constructor(
         val start = if (startMs > 0L) String.format(Locale.US, "%.3f", startMs / 1000.0) else "0"
         api.mpv_set_property_string(handle, "start", start)
         val code = api.mpv_command(handle, MpvLibrary.args("loadfile", url))
+        // vf 是 per-file 选项，loadfile 开始加载新文件时会被重置，必须在 loadfile 之后再写一次；
+        // 空串表示清掉滤镜链（默认预设 / 已重置），不会再额外引入软件滤镜
+        api.mpv_set_property_string(handle, "vf", pictureFilter)
         AppLog.i("echo-mpv-loadfile: code=$code start=${startMs}ms hls=$hls url=$url")
     }
 
@@ -229,6 +238,42 @@ class DesktopMpvPlayer private constructor(
         if (closed) return
         api.mpv_set_property_string(handle, "panscan", String.format(Locale.US, "%.2f", value))
     }
+
+    /**
+     * 画面预设 / 自定义调校：映射为 mpv 的 lavfi 滤镜链，与 Anime4K 的 glsl-shaders 互不冲突。
+     * eq 负责饱和度/对比度/亮度/gamma，hue 负责色相，colorchannelmixer 负责色温，unsharp 负责锐化。
+     * shadowLift 在 mpv 里没有等价项，保持不动。
+     */
+    fun setPictureProfile(profile: PictureProfile) {
+        if (closed) return
+        // 默认/全默认参数不挂滤镜：eq 属于软件滤镜，与 hwdec 同时存在会多一次下载/回传，
+        // 白白拖慢硬解播放。已经清过了就不重复下发。
+        if (profile.isNoOp) {
+            if (pictureFilter.isEmpty()) return
+            pictureFilter = ""
+            api.mpv_set_property_string(handle, "vf", "")
+            AppLog.i("echo-mpv picture filter cleared")
+            return
+        }
+        val filters = ArrayList<String>(4)
+        filters += "eq=saturation=" + pf(profile.saturation) +
+            ":contrast=" + pf(profile.contrast) +
+            ":brightness=" + pf(profile.brightness) +
+            ":gamma=" + pf(profile.gamma)
+        if (abs(profile.hue) > 0.5f) filters += "hue=h=" + pf(profile.hue)
+        val red = profile.redGain
+        val blue = profile.blueGain
+        if (abs(red - 1f) > 0.0001f || abs(blue - 1f) > 0.0001f) {
+            filters += "colorchannelmixer=rr=" + pf(red) + ":bb=" + pf(blue)
+        }
+        if (profile.sharpness > 0f) filters += "unsharp=5:5:" + pf(profile.sharpness)
+        val value = "lavfi=[" + filters.joinToString(",") + "]"
+        pictureFilter = value
+        api.mpv_set_property_string(handle, "vf", value)
+        AppLog.i("echo-mpv picture filter=" + value)
+    }
+
+    private fun pf(value: Float): String = String.format(Locale.US, "%.3f", value)
 
     /** 读取音轨/字幕轨列表（逐条读 track-list 的 N 号子属性，规避 node 格式转换）。 */
     fun readTracks(): List<MpvTrack> {

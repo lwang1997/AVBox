@@ -55,6 +55,17 @@ class DesktopLogSink(private val dataDir: File) : LogSink {
     }
 
     override fun logDirectory(): File = File(dataDir, "log")
+
+    // 「保存日志到文件」开关与手机端一样落进 KV，重启后保持
+    override fun readFileLogEnabled(): Boolean = KV.get(KEY_FILE_LOG, true)
+
+    override fun writeFileLogEnabled(enabled: Boolean) {
+        KV.put(KEY_FILE_LOG, enabled)
+    }
+
+    private companion object {
+        const val KEY_FILE_LOG = "desktop_log_file"
+    }
 }
 
 /**

@@ -99,6 +99,9 @@ class DesktopSourceHealthRunner(private val client: DesktopSourceClient) {
                 detail = reason,
             )
         }
+        // Python 源的首轮要先下载并启动 .py 脚本、再发首页请求：单站超时不能低于桥内部的
+        // 请求超时（20s），否则脚本还没返回就被判死，看起来像「体检不支持 py 源」。
+        val budget = if (client.isPythonSource(bean)) maxOf(timeoutMs, PY_MIN_TIMEOUT_MS) else timeoutMs
         // 没网时逐个去探只会得到一串失败，还会把整份订阅标红：直接跳过，等有网再检
         if (!DesktopSiteHealth.isOnline()) {
             return HealthProbeResult(
@@ -116,7 +119,7 @@ class DesktopSourceHealthRunner(private val client: DesktopSourceClient) {
         var videos = 0
         var error: String? = null
         try {
-            val outcome = probeSorts(bean, timeoutMs) ?: throw HealthTimeout(timeoutMs)
+            val outcome = probeSorts(bean, budget) ?: throw HealthTimeout(budget)
             when (outcome) {
                 is DesktopSourceClient.Outcome.Ok -> {
                     classes = outcome.value.classes?.sortList?.size ?: 0
@@ -133,7 +136,7 @@ class DesktopSourceHealthRunner(private val client: DesktopSourceClient) {
         var searchWorks = false
         if (error == null && classes <= 0) {
             // 无分类不等于站点坏了：先试搜，搜得到才算“仅搜索源”
-            searchWorks = verifySearch(bean, timeoutMs)
+            searchWorks = verifySearch(bean, budget)
             if (!searchWorks) error = "分类为空且搜索无结果"
         }
         // `client.sorts` 内部会吞掉取消异常并以 Err 返回，超时在这里还原成可读文案
@@ -260,6 +263,9 @@ class DesktopSourceHealthRunner(private val client: DesktopSourceClient) {
             api.startsWith("custom_") -> "控制类源，不参与体检"
             bean.key == "push_agent" -> "推送占位源，不参与体检"
             bean.type !in CHECKABLE_TYPES -> "不支持的类型（type=${bean.type}）"
+            // py 桥不可用时逐个去探只会得到一串失败：整批跳过，把原因挂在行上等环境修好再检
+            client.isPythonSource(bean) && !client.pyBridgeReady() ->
+                "桌面端不支持：" + client.unsupportedReason(bean)
             !client.supports(bean) -> "桌面端不支持：" + client.unsupportedReason(bean)
             else -> null
         }
@@ -270,5 +276,8 @@ class DesktopSourceHealthRunner(private val client: DesktopSourceClient) {
     companion object {
         private const val TYPE_SPIDER = 3
         private val CHECKABLE_TYPES = setOf(0, 1, 3, 4)
+
+        /** Python 源的单站超时下限：高于桥内部 20s 请求超时，留出脚本启动余量。 */
+        private const val PY_MIN_TIMEOUT_MS = 25_000L
     }
 }

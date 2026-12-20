@@ -122,6 +122,9 @@ fun FollowingScreen(
     LaunchedEffect(selectedDay) { if (visible.isNotEmpty()) listState.scrollToItem(0) }
 
     AppTopBarScaffold(
+        // 记录/追剧是长期停留的列表页，顶栏固定不折叠，滚动时用毛玻璃挡住下方内容
+        collapseEnabled = false,
+        frostedChrome = true,
         topBarStartInset = navStart,
         topBarExpandedState = topBarExpanded,
         titleContent = {
@@ -295,16 +298,18 @@ fun FollowingScreen(
                                 )
                             }
                         }
+                        // 顶栏固定后，刷新指示器必须落在列表区域顶部（周日筛选条与分组标题之下），
+                        // 否则会贴到屏幕最上方被顶栏盖住，下拉刷新转圈看不见
+                        HomePullRefreshIndicator(
+                            state = pullState,
+                            isRefreshing = refreshing,
+                            topPadding = 0.dp,
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
                     }
                 }
             }
             }
-            HomePullRefreshIndicator(
-                state = pullState,
-                isRefreshing = refreshing,
-                topPadding = 0.dp,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
         }
     }
 

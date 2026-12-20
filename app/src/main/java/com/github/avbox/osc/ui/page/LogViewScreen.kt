@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.Intent
 import android.widget.Toast
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
@@ -24,6 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -50,7 +53,6 @@ import com.github.avbox.osc.ui.components.SegmentOption
 import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
 import com.github.avbox.osc.ui.components.SettingsGroup
-import com.github.avbox.osc.ui.components.SettingsOptionMenuRow
 import com.github.avbox.osc.ui.components.SettingsRow
 import com.github.avbox.osc.ui.components.SettingsSwitchRow
 import com.github.avbox.osc.ui.components.TopBarActionBox
@@ -150,6 +152,8 @@ private fun RuntimeLogPanel(bottomPadding: Dp) {
     var lines by remember { mutableStateOf(AppLog.snapshot()) }
     var fileEnabled by remember { mutableStateOf(AppLog.isFileLogEnabled()) }
     var logFilePath by remember(fileEnabled) { mutableStateOf(AppLog.fileLogPath()) }
+    // 落盘、导出属于低频操作，折叠起来把垂直空间让给日志列表
+    var optionsOpen by rememberSaveable { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -169,73 +173,90 @@ private fun RuntimeLogPanel(bottomPadding: Dp) {
             .padding(horizontal = 16.dp)
             .padding(top = 12.dp, bottom = bottomPadding + 8.dp),
     ) {
-        SettingsGroup(title = null) {
-            SettingsCard(SettingsCardPosition.FIRST) {
-                SettingsOptionMenuRow(
-                    title = stringResource(Res.string.log_level),
-                    iconRes = Res.drawable.ic_settings_log,
-                    valueText = stringResource(
-                        when (level) {
-                            1 -> R.string.log_level_error
-                            2 -> R.string.log_level_none
-                            else -> R.string.log_level_debug
-                        },
+        // 常驻只留「级别 + 清空 + 更多」一行，落盘 / 导出收进「更多」，把高度让给日志列表
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            CapsuleSegmentedButton(
+                options = listOf(
+                    SegmentOption(
+                        label = stringResource(Res.string.log_level_debug),
+                        value = 0,
                     ),
-                    options = listOf(
-                        stringResource(Res.string.log_level_debug),
-                        stringResource(Res.string.log_level_error),
-                        stringResource(Res.string.log_level_none),
+                    SegmentOption(
+                        label = stringResource(Res.string.log_level_error),
+                        value = 1,
                     ),
-                    selectedIndex = level.coerceIn(0, 2),
-                    onSelect = { idx ->
-                        level = idx
-                        KV.put(KVKeys.LOG_LEVEL, idx)
-                    },
+                    SegmentOption(
+                        label = stringResource(Res.string.log_level_none),
+                        value = 2,
+                    ),
+                ),
+                selectedValue = level.coerceIn(0, 2),
+                onOptionSelected = { idx ->
+                    level = idx
+                    KV.put(KVKeys.LOG_LEVEL, idx)
+                },
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                stableShape = true,
+                modifier = Modifier.weight(1f),
+            )
+            IconButton(
+                onClick = {
+                    AppLog.clearAll()
+                    lines = AppLog.snapshot()
+                    Toast.makeText(context, context.getString(R.string.log_cleared), Toast.LENGTH_SHORT).show()
+                },
+            ) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_delete),
+                    contentDescription = stringResource(Res.string.log_clear),
                 )
             }
-            SettingsCard(SettingsCardPosition.MIDDLE) {
-                SettingsSwitchRow(
-                    title = stringResource(Res.string.log_file_save),
-                    subtitle = logFilePath.takeIf { it.isNotEmpty() }
-                        ?.let { stringResource(Res.string.log_file_path, it) },
-                    leadingIconRes = Res.drawable.ic_settings_log,
-                    checked = fileEnabled,
-                    onCheckedChange = { enabled ->
-                        fileEnabled = enabled
-                        AppLog.setFileLogEnabled(enabled)
-                        if (enabled) {
-                            // 写存储根目录需要"所有文件访问"；未授权时先申请，拒绝则退回应用外部目录
-                            val activity = context as? Activity
-                            if (activity != null && !PermissionHelper.isStorageGranted(activity)) {
-                                PermissionHelper.requestStorage(activity) { _, _ ->
-                                    logFilePath = AppLog.fileLogPath()
-                                }
-                            }
-                        }
-                    },
-                )
-            }
-            SettingsCard(SettingsCardPosition.MIDDLE) {
-                SettingsRow(
-                    title = stringResource(Res.string.log_clear),
-                    leadingIconRes = Res.drawable.ic_delete,
-                    onClick = {
-                        AppLog.clearAll()
-                        lines = AppLog.snapshot()
-                        Toast.makeText(context, context.getString(R.string.log_cleared), Toast.LENGTH_SHORT).show()
-                    },
-                )
-            }
-            SettingsCard(SettingsCardPosition.LAST) {
-                SettingsRow(
-                    title = stringResource(Res.string.log_export),
-                    leadingIconRes = Res.drawable.ic_export,
-                    onClick = { exportLogs(context) },
+            IconButton(onClick = { optionsOpen = !optionsOpen }) {
+                Icon(
+                    painter = painterResource(Res.drawable.ic_more_vert),
+                    contentDescription = stringResource(Res.string.player_menu_more),
                 )
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        AnimatedVisibility(visible = optionsOpen) {
+            SettingsGroup(title = null) {
+                SettingsCard(SettingsCardPosition.FIRST) {
+                    SettingsSwitchRow(
+                        title = stringResource(Res.string.log_file_save),
+                        subtitle = logFilePath.takeIf { it.isNotEmpty() }
+                            ?.let { stringResource(Res.string.log_file_path, it) },
+                        leadingIconRes = Res.drawable.ic_settings_log,
+                        checked = fileEnabled,
+                        onCheckedChange = { enabled ->
+                            fileEnabled = enabled
+                            AppLog.setFileLogEnabled(enabled)
+                            if (enabled) {
+                                // 写存储根目录需要"所有文件访问"；未授权时先申请，拒绝则退回应用外部目录
+                                val activity = context as? Activity
+                                if (activity != null && !PermissionHelper.isStorageGranted(activity)) {
+                                    PermissionHelper.requestStorage(activity) { _, _ ->
+                                        logFilePath = AppLog.fileLogPath()
+                                    }
+                                }
+                            }
+                        },
+                    )
+                }
+                SettingsCard(SettingsCardPosition.LAST) {
+                    SettingsRow(
+                        title = stringResource(Res.string.log_export),
+                        leadingIconRes = Res.drawable.ic_export,
+                        onClick = { exportLogs(context) },
+                    )
+                }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
 
         if (lines.isEmpty()) {
             Row(

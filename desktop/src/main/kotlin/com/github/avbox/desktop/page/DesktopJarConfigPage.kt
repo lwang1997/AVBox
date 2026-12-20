@@ -174,14 +174,17 @@ fun DesktopJarConfigPage(
                     onRefresh = { reload++ },
                     onApplyFilter = { _, _ -> },
                     onRetrySort = { reload++ },
-                    onRetryPartition = { },
+                    onRetryPartition = { reload++ },
+                    // 配置中心项一次性全量加载（nextPage=2/maxPage=1 → hasMore=false），不会触发
                     onLoadMore = { },
                 ),
                 topPadding = 0.dp,
                 contentPadding = contentPadding,
                 pullState = pullState,
                 onCardClick = { video -> openItem(video.id) },
-                onCardLongClick = { },
+                // 配置项没有「收藏/搜相似」语义，长按与点击一致：直接打开该配置项
+                onCardLongClick = { video -> openItem(video.id) },
+                // 配置中心页不显示「继续观看」行（continueWatching 为空），不会触发
                 onOpenContinue = { },
             )
         }

@@ -41,7 +41,6 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.github.avbox.desktop.data.DesktopGraph
 import com.github.avbox.desktop.data.DesktopSourceClient
 import com.github.avbox.osc.bean.Movie
 import com.github.avbox.osc.bean.SourceBean
@@ -63,8 +62,6 @@ import com.github.avbox.osc.ui.components.VodCard
 import com.github.avbox.osc.ui.components.VodCardMenu
 import com.github.avbox.osc.ui.components.cardAspectRatio
 import com.github.avbox.osc.ui.components.cardLayout
-import com.github.avbox.osc.ui.components.rememberVodCardMenuState
-import com.github.avbox.osc.ui.components.toVodInfo
 import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import com.github.avbox.osc.util.HistoryHelper
 import com.github.avbox.osc.util.KV
@@ -393,20 +390,7 @@ fun DesktopSearchPage(
     val railState = rememberLazyListState()
     val railResultState = rememberLazyListState()
     val searchFocus = remember { FocusRequester() }
-    val vodMenu = rememberVodCardMenuState(
-        lookupCollected = { video ->
-            DesktopGraph.collectRepository.isVodCollect(video.sourceKey, video.id)
-        },
-        onCollectToggle = { video, toCollect ->
-            scope.launch {
-                if (toCollect) {
-                    DesktopGraph.collectRepository.insertVodCollect(video.sourceKey, toVodInfo(video))
-                } else {
-                    DesktopGraph.collectRepository.deleteVodCollect(video.sourceKey, toVodInfo(video))
-                }
-            }
-        },
-    )
+    val vodMenu = rememberDesktopVodCardMenu()
 
     // 桌面端打开搜索页直接聚焦输入框：等首帧布局完成再 requestFocus，否则会因节点未挂载而抛异常
     LaunchedEffect(Unit) {
@@ -608,8 +592,11 @@ fun DesktopSearchPartitionPage(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     onCardClick: (Movie.Video) -> Unit,
+    onSearchSimilar: (String) -> Unit,
 ) {
     PlatformBackHandler(enabled = true) { onBack() }
+    // 与主搜索页共用同一套长按菜单（收藏 / 搜相似），避免「全部」页长按无反应
+    val vodMenu = rememberDesktopVodCardMenu()
     AppTopBarScaffold(
         collapseEnabled = false,
         topBarStartInset = contentPadding.calculateStartPadding(LocalLayoutDirection.current),
@@ -649,7 +636,7 @@ fun DesktopSearchPartitionPage(
                     VodCard(
                         video = video,
                         onClick = { onCardClick(video) },
-                        onLongClick = {},
+                        onLongClick = { vodMenu.show(video) },
                         style = style.cardLayout(),
                         aspectRatio = style.cardAspectRatio(),
                     )
@@ -657,6 +644,7 @@ fun DesktopSearchPartitionPage(
             }
         }
     }
+    VodCardMenu(vodMenu, onSearchSimilar)
 }
 
 @Composable

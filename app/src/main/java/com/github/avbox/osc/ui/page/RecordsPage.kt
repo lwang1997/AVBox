@@ -145,6 +145,9 @@ fun RecordsPage(
     }
 
     AppTopBarScaffold(
+        // 记录页顶栏固定不折叠，滚动时用毛玻璃挡住下方内容
+        collapseEnabled = false,
+        frostedChrome = true,
         topBarStartInset = navStart,
         titleContent = {
             Text(

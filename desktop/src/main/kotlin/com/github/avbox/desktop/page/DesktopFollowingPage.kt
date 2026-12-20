@@ -78,6 +78,8 @@ fun DesktopFollowingPage(
     var rawFollows by remember { mutableStateOf<List<VodFollow>>(emptyList()) }
     var rebindState by remember { mutableStateOf<RebindState?>(null) }
     var rebindToken by remember { mutableIntStateOf(0) }
+    /** 重绑搜索命中的总页数（站点 pagecount），0 表示未知，按空回包判定到底。 */
+    var rebindPageCount by remember { mutableIntStateOf(0) }
     val incognito = remember { HistoryHelper.isIncognito() }
 
     /** 没有 TMDB 更新快照、或快照里集数为空的条目才需要回站点核对。 */
@@ -225,6 +227,7 @@ fun DesktopFollowingPage(
         val rawKeyword = keyword.trim().ifEmpty { state.follow.name?.trim().orEmpty() }
         if (rawKeyword.isEmpty()) return
         val token = ++rebindToken
+        rebindPageCount = 0
         rebindState = state.copy(
             siteKey = siteKey,
             siteName = siteName,
@@ -244,11 +247,12 @@ fun DesktopFollowingPage(
                 val candidates = SearchKeywords.candidates(rawKeyword).ifEmpty { listOf(rawKeyword) }
                 for (candidate in candidates) {
                     val outcome = client.search(source, candidate)
-                    val list = (outcome as? DesktopSourceClient.Outcome.Ok)
-                        ?.value?.movie?.videoList.orEmpty()
+                    val xml = (outcome as? DesktopSourceClient.Outcome.Ok)?.value
+                    val list = xml?.movie?.videoList.orEmpty()
                     if (list.isNotEmpty()) {
                         hitKeyword = candidate
                         hit = list.sortedByDescending { it.name?.trim() == state.follow.name?.trim() }
+                        rebindPageCount = xml?.movie?.pagecount ?: 0
                         break
                     }
                 }
@@ -260,8 +264,42 @@ fun DesktopFollowingPage(
                 results = hit,
                 matchedKeyword = hitKeyword,
                 page = if (hit.isEmpty()) 0 else 1,
-                hasMore = false,
+                hasMore = hit.isNotEmpty() && rebindHasMore(1, rebindPageCount),
                 loadingMore = false,
+            )
+        }
+    }
+
+    /** 重绑搜索结果翻页：空回包即到底，与手机端 `FollowingViewModel.loadMoreRebind` 一致。 */
+    fun loadMoreRebind() {
+        val state = rebindState ?: return
+        val siteKey = state.siteKey ?: return
+        val keyword = state.matchedKeyword?.trim()?.takeIf { it.isNotEmpty() }
+            ?: state.keyword.trim()
+        if (keyword.isEmpty() || state.searching || state.loadingMore || !state.hasMore) return
+        val nextPage = state.page + 1
+        if (!rebindHasMore(state.page, rebindPageCount)) return
+        val token = rebindToken
+        rebindState = state.copy(loadingMore = true)
+        scope.launch {
+            val source = repo.find(siteKey)
+            val incoming = if (source != null) {
+                val outcome = client.search(source, keyword, nextPage)
+                val xml = (outcome as? DesktopSourceClient.Outcome.Ok)?.value
+                xml?.movie?.pagecount?.let { if (it > 0) rebindPageCount = it }
+                xml?.movie?.videoList.orEmpty()
+            } else emptyList()
+            val current = rebindState
+            if (current == null || rebindToken != token) return@launch
+            rebindState = current.copy(
+                loadingMore = false,
+                page = if (incoming.isEmpty()) current.page else nextPage,
+                hasMore = incoming.isNotEmpty() && rebindHasMore(nextPage, rebindPageCount),
+                results = if (incoming.isEmpty()) {
+                    current.results
+                } else {
+                    (current.results + incoming).distinctBy { it.id ?: it.name.orEmpty() }
+                },
             )
         }
     }
@@ -358,7 +396,7 @@ fun DesktopFollowingPage(
                     beginRebindSearch(siteKey, state.siteName.orEmpty(), keyword)
                 }
             },
-            loadMoreRebind = {},
+            loadMoreRebind = ::loadMoreRebind,
             confirmRebind = { video ->
                 val state = rebindState
                 val siteKey = state?.siteKey
@@ -396,3 +434,12 @@ private const val SITE_CHECK_INTERVAL_MS = 60L * 60 * 1000
 
 /** 逐条核对时的请求间隔，避免同时打满站点。 */
 private const val SITE_CHECK_GAP_MS = 400L
+
+/** 重绑搜索最多翻到第 3 页，与手机端 `FollowingViewModel.REBIND_MAX_PAGE` 一致。 */
+private const val REBIND_MAX_PAGE = 3
+
+/** 与手机端 `REBIND_MAX_PAGE` 同口径：最多翻到第 3 页；站点给出 pagecount 时按它收口。 */
+private fun rebindHasMore(currentPage: Int, pageCount: Int): Boolean {
+    if (currentPage >= REBIND_MAX_PAGE) return false
+    return if (pageCount > 0) currentPage < pageCount else true
+}

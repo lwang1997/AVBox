@@ -173,6 +173,12 @@ class DesktopSourceClient(
         source.type == 0 || source.type == 1 || source.type == 4 ||
             (source.type == 3 && (isPySource(source) || jarLoader.supports(source, globalJar())))
 
+    /** 是否 Python 脚本源：体检据此放宽单站超时，避免低于桥内部请求超时。 */
+    fun isPythonSource(source: SourceBean): Boolean = isPySource(source)
+
+    /** Python 桥是否就绪；未就绪时 py 源不参与探测（否则整批被标红）。 */
+    fun pyBridgeReady(): Boolean = pySource() != null
+
     fun unsupportedReason(source: SourceBean): String = when (source.type) {
         3 -> when {
             isPySource(source) -> "Python 源桥未就绪（缺 python 运行时或 runner）"
@@ -252,14 +258,23 @@ class DesktopSourceClient(
                     headers(source.header.orEmpty())
                 }
             }
-            val parsed = if (source.type == 0) {
+            val parsed = if (isPySource(source) && body.isEmpty()) {
+                // 桥返回 null（脚本未就绪 / 首页超时）不是「空响应」：不能当成分类为空的站点，
+                // 否则会误判成「仅搜索源」并白跑一轮试搜
+                null
+            } else if (source.type == 0) {
                 DesktopXmlSourceParser.parseSort(body)
             } else {
                 SourceJsonParser.parseSort(gson, body)
             }
             if (parsed == null) {
-                AppLog.e("desktop sorts failed " + source.key + ": 分类解析失败（响应 " + body.length + " 字节）")
-                Outcome.Err("分类解析失败（响应 " + body.length + " 字节）")
+                val reason = if (isPySource(source) && body.isEmpty()) {
+                    "Python 源无响应（脚本未就绪或首页请求超时）"
+                } else {
+                    "分类解析失败（响应 " + body.length + " 字节）"
+                }
+                AppLog.e("desktop sorts failed " + source.key + ": " + reason)
+                Outcome.Err(reason)
             } else {
                 AppLog.i("desktop sorts resp " + source.key + " " + (System.currentTimeMillis() - t0) + "ms len=" + body.length)
                 // 首页推荐位（`list` 字段）如果没随分类一起下发，就不再额外请求，交给「分类页」承担

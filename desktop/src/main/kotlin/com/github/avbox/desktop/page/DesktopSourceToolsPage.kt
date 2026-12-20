@@ -18,7 +18,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -49,6 +48,8 @@ import com.github.avbox.desktop.data.DesktopSourceDebugger
 import com.github.avbox.desktop.data.DesktopSourceHealthController
 import com.github.avbox.osc.bean.SourceBean
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
+import com.github.avbox.osc.ui.components.CapsuleSegmentedButton
+import com.github.avbox.osc.ui.components.SegmentOption
 import com.github.avbox.osc.ui.components.SettingsCard
 import com.github.avbox.osc.ui.components.SettingsCardPosition
 import com.github.avbox.osc.ui.components.SettingsGroup
@@ -59,13 +60,18 @@ import com.github.avbox.osc.ui.platform.PlatformToast
 import com.github.avbox.ui.resources.Res
 import com.github.avbox.ui.resources.common_back
 import com.github.avbox.ui.resources.ic_arrow_left
+import com.github.avbox.ui.resources.ic_settings_source_debug
+import com.github.avbox.ui.resources.ic_settings_source_health
 import com.github.avbox.ui.resources.settings_source_tools_title
+import com.github.avbox.ui.resources.source_tools_tab_debug
+import com.github.avbox.ui.resources.source_tools_tab_health
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+import org.jetbrains.compose.resources.painterResource
 import org.jetbrains.compose.resources.stringResource
 
 /**
- * 桌面端「源工具」：单源调试 + 批量体检。
+ * 桌面端「源诊断」：批量体检 + 单源调试，用顶部分段控件切换（与手机端 SourceToolsScreen 同序）。
  *
  * 调试请求复用 [DesktopSourceClient.rawCall]（与生产同参数），结果与日志经
  * [DesktopSourceDebugger] 脱敏后展示；体检复用 [DesktopSiteHealth] 的低并发补查。
@@ -105,42 +111,32 @@ fun DesktopSourceToolsPage(
         },
     ) { topPad, _ ->
         Column(Modifier.fillMaxSize().padding(top = topPad)) {
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                FilterChip(
-                    selected = tab == 0,
-                    onClick = { tab = 0 },
-                    label = { Text("单源调试") },
-                )
-                FilterChip(
-                    selected = tab == 1,
-                    onClick = { tab = 1 },
-                    label = { Text("批量体检") },
-                )
-                FilterChip(
-                    selected = tab == 2,
-                    onClick = { tab = 2 },
-                    label = { Text("局域网日志") },
-                )
-                if (sources.isEmpty() && tab != 2) {
-                    Text(
-                        text = "尚未加载站点配置",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 8.dp),
-                    )
-                }
-            }
-            HorizontalDivider()
+            CapsuleSegmentedButton(
+                options = listOf(
+                    SegmentOption(
+                        label = stringResource(Res.string.source_tools_tab_health),
+                        value = 0,
+                        iconPainter = painterResource(Res.drawable.ic_settings_source_health),
+                    ),
+                    SegmentOption(
+                        label = stringResource(Res.string.source_tools_tab_debug),
+                        value = 1,
+                        iconPainter = painterResource(Res.drawable.ic_settings_source_debug),
+                    ),
+                ),
+                selectedValue = tab,
+                onOptionSelected = { tab = it },
+                // 与手机端 SourceToolsScreen 一致：surfaceBright 胶囊 + 稳定形状
+                containerColor = MaterialTheme.colorScheme.surfaceBright,
+                stableShape = true,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, top = 8.dp),
+            )
             if (tab == 0) {
-                DebugPanel(sources, client, Modifier.weight(1f))
-            } else if (tab == 1) {
                 HealthPanel(health, Modifier.weight(1f))
             } else {
-                DesktopNetLogPanel(Modifier.weight(1f))
+                DebugPanel(sources, client, Modifier.weight(1f))
             }
         }
     }

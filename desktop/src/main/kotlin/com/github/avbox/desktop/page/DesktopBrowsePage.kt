@@ -63,6 +63,7 @@ import com.github.avbox.osc.util.SiteManageRules
 import com.github.avbox.osc.ui.DetailResponseGuard
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
 import com.github.avbox.osc.ui.components.TopBarActionBox
+import com.github.avbox.osc.ui.components.VodCardMenu
 import com.github.avbox.osc.ui.page.HomeGridActions
 import com.github.avbox.osc.ui.page.HomeGridLayout
 import com.github.avbox.osc.ui.page.HomeGridState
@@ -294,6 +295,11 @@ fun DesktopBrowsePage(
             onCardClick = { video ->
                 openVideo(video) { searchController.search(searchController.searchedTitle) }
             },
+            onSearchSimilar = { keyword ->
+                searchPartitionTarget = null
+                searchOpen = true
+                searchController.search(keyword)
+            },
         )
         return
     }
@@ -322,6 +328,11 @@ fun DesktopBrowsePage(
             onBack = { partitionTarget = null },
             onCardClick = { video ->
                 openVideo(video) { controller.refreshPartition(partition.id.orEmpty()) }
+            },
+            onSearchSimilar = { keyword ->
+                partitionTarget = null
+                searchOpen = true
+                searchController.search(keyword)
             },
         )
         return
@@ -443,11 +454,14 @@ private fun PartitionPage(
     contentPadding: PaddingValues,
     onBack: () -> Unit,
     onCardClick: (Movie.Video) -> Unit,
+    onSearchSimilar: (String) -> Unit,
 ) {
     val navStart = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
     val navBottom = contentPadding.calculateBottomPadding()
     val pullState = rememberPullToRefreshState()
     val p = controller.partitions.firstOrNull { it.sort.id == sort.id }
+    // 与首页/搜索页一致：卡片长按弹「收藏 / 搜相似」菜单
+    val vodMenu = rememberDesktopVodCardMenu()
 
     AppTopBarScaffold(
         topBarStartInset = navStart,
@@ -499,12 +513,14 @@ private fun PartitionPage(
                 contentPadding = PaddingValues(start = navStart, bottom = navBottom),
                 pullState = pullState,
                 onCardClick = onCardClick,
-                onCardLongClick = {},
+                onCardLongClick = { vodMenu.show(it) },
+                // 分区页不显示「继续观看」行（与原版分区页版式一致），这两个回调不会被触发
                 onOpenRecords = {},
                 onOpenContinue = {},
             )
         }
     }
+    VodCardMenu(vodMenu, onSearchSimilar)
 }
 
 /** 换配置地址：写入 KV 的 `api_url` 后重新拉取站点并刷新首页。 */
