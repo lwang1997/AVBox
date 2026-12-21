@@ -193,24 +193,57 @@ object DesktopUpdateChecker {
                     true
                 }
             }.getOrDefault(false)
-            if (ok && target.length() > 0) {
+            if (ok && validInstaller(target, asset.size, safeName)) {
                 AppLog.i("echo-desktop update downloaded ${target.absolutePath} bytes=${target.length()}")
                 return@withContext target
             }
+            AppLog.i("echo-desktop update rejected ${url} ok=$ok bytes=${target.length()} expect=${asset.size}")
             runCatching { target.delete() }
         }
         null
     }
 
+    /** 防止镜像返回 HTML/截断内容被当成完整安装包。 */
+    private fun validInstaller(file: File, expectedSize: Long, name: String): Boolean = runCatching {
+        if (!file.isFile || file.length() <= 0) return@runCatching false
+        if (expectedSize > 0 && file.length() != expectedSize) return@runCatching false
+        val magic = file.inputStream().use { it.readNBytes(2) }
+        if (name.lowercase().endsWith(".msi")) {
+            magic.contentEquals(byteArrayOf(0xD0.toByte(), 0xCF.toByte()))
+        } else {
+            magic.contentEquals(byteArrayOf('M'.code.toByte(), 'Z'.code.toByte()))
+        }
+    }.getOrDefault(false)
+
     /** 用系统默认方式启动安装器；失败返回 false。 */
     fun launchInstaller(file: File): Boolean = runCatching {
-        if (java.awt.Desktop.isDesktopSupported() &&
+        if (!file.isFile || file.length() <= 0) error("安装包不存在或为空: ${file.absolutePath}")
+        val windows = System.getProperty("os.name").orEmpty()
+            .startsWith("Windows", ignoreCase = true)
+        if (windows) {
+            // JBR 21 的 java.awt.Desktop.open(exe) 在 Windows 下会抛
+            // "Unsupported URI content"，必须直接创建进程才能拉起 Inno Setup 安装器；
+            // msi 不是可执行文件，需要交给 msiexec。
+            val command = if (file.name.lowercase().endsWith(".msi")) {
+                listOf("msiexec", "/i", file.absolutePath)
+            } else {
+                listOf(file.absolutePath)
+            }
+            ProcessBuilder(command)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
+        } else if (java.awt.Desktop.isDesktopSupported() &&
             java.awt.Desktop.getDesktop().isSupported(java.awt.Desktop.Action.OPEN)
         ) {
             java.awt.Desktop.getDesktop().open(file)
         } else {
-            ProcessBuilder("cmd", "/c", "start", "", file.absolutePath).start()
+            ProcessBuilder("xdg-open", file.absolutePath)
+                .redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(ProcessBuilder.Redirect.DISCARD)
+                .start()
         }
+        AppLog.i("echo-desktop update launch ok ${file.absolutePath}")
         true
     }.getOrElse {
         AppLog.e("echo-desktop update launch failed: " + it.message)

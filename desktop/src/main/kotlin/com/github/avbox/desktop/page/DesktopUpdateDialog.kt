@@ -97,9 +97,21 @@ fun DesktopUpdateDialog(
                         } else {
                             val launched = DesktopUpdateChecker.launchInstaller(file)
                             onDismiss()
-                            PlatformToast.show(
-                                if (launched) "安装程序已启动" else "安装包已保存：" + file.absolutePath,
-                            )
+                            if (launched) {
+                                PlatformToast.show("安装程序已启动")
+                            } else {
+                                val openedDir = file.parentFile?.let { dir ->
+                                    runCatching {
+                                        java.awt.Desktop.getDesktop().open(dir)
+                                        true
+                                    }.getOrDefault(false)
+                                } == true
+                                PlatformToast.show(
+                                    if (openedDir) "安装程序启动失败，已打开安装包目录，请手动双击安装"
+                                    else "安装程序启动失败，请手动运行：" + file.absolutePath,
+                                    long = true,
+                                )
+                            }
                         }
                     }
                 },
