@@ -72,13 +72,13 @@ import org.jetbrains.compose.resources.painterResource
  * 但去掉安卓专属项（电池、投屏、弹幕、PiP、旋转），桌面只保留可落地的字幕 / 音轨 / 全屏。
  */
 
-private val DefaultTopGradient = Brush.verticalGradient(
+internal val DefaultTopGradient = Brush.verticalGradient(
     0f to Color.Black.copy(alpha = 0.65f),
     0.45f to Color.Black.copy(alpha = 0.28f),
     1f to Color.Transparent,
 )
 
-private val DefaultBottomGradient = Brush.verticalGradient(
+internal val DefaultBottomGradient = Brush.verticalGradient(
     0f to Color.Transparent,
     0.5f to Color.Black.copy(alpha = 0.35f),
     1f to Color.Black.copy(alpha = 0.7f),
@@ -400,7 +400,7 @@ private fun TransportRow(
 }
 
 @Composable
-private fun TransportButton(
+internal fun TransportButton(
     iconRes: DrawableResource,
     description: String,
     box: Dp,

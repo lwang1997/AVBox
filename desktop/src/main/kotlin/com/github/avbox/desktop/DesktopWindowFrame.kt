@@ -68,6 +68,8 @@ private val CloseHoverColor = Color(0xFFC42B1C)
 fun FrameWindowScope.DesktopWindowFrame(
     onClose: () -> Unit,
     immersiveTitleBar: Boolean = false,
+    // 真全屏（例如直播播放）：连标题栏一起不画，画面从窗口最顶端开始
+    hideTitleBar: Boolean = false,
     contentTopInset: Dp = TitleBarHeight,
     content: @Composable () -> Unit,
 ) {
@@ -115,6 +117,7 @@ fun FrameWindowScope.DesktopWindowFrame(
             DesktopTitleBar(
                 maximized = maximized,
                 overlay = immersiveTitleBar,
+                visible = !hideTitleBar,
                 onToggleMaximize = toggleMaximize,
                 onClose = onClose,
             )
@@ -126,9 +129,11 @@ fun FrameWindowScope.DesktopWindowFrame(
 private fun FrameWindowScope.DesktopTitleBar(
     maximized: Boolean,
     overlay: Boolean,
+    visible: Boolean,
     onToggleMaximize: () -> Unit,
     onClose: () -> Unit,
 ) {
+    if (!visible) return
     WindowDraggableArea(modifier = Modifier.fillMaxWidth().height(TitleBarHeight)) {
         Row(
             modifier = Modifier

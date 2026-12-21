@@ -1071,6 +1071,8 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
         var detailOpen by remember { mutableStateOf(false) }
         // 直播：与手机端一致，作为导航中间的独立入口（不是普通 tab），进入后收起导航
         var liveOpen by remember { mutableStateOf(false) }
+        // 直播页内的全屏态：真全屏要连自绘标题栏一起收掉，否则画面上下会留一条 36dp 的窗口条
+        var liveFullscreen by remember { mutableStateOf(false) }
         // 设置页「下载管理」入口：跳到记录 tab 并直接落在下载分段（复用已有下载内容）
         var recordsStartAtDownload by remember { mutableStateOf(false) }
         // 内嵌播放：设置里选择「直接在当前界面播放」时，播放器覆盖主窗口内容
@@ -1085,11 +1087,14 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
             homeLayout == HomeSettings.HomeLayout.Horizontal
         val immersiveTitleBar = detailOpen ||
             (inlineSession != null && inlineFullscreen) ||
-            homeImmersive
+            homeImmersive ||
+            (liveOpen && liveFullscreen)
         DesktopWindowFrame(
             onClose = onClose,
             // 内嵌播放全屏 / 详情页 / 首页 hero 版式时让出标题栏，其余页面仍保留可拖拽的标题栏
             immersiveTitleBar = immersiveTitleBar,
+            // 直播全屏：整窗不要任何窗口条（标题栏按钮也不画），Esc 退出全屏后再回来
+            hideTitleBar = liveOpen && liveFullscreen,
             contentTopInset = if (immersiveTitleBar) 0.dp else 36.dp,
         ) {
         Box(Modifier.fillMaxSize()) {
@@ -1166,7 +1171,11 @@ private fun FrameWindowScope.Shell(dataDir: File, debugUi: Boolean, onClose: () 
                 DesktopLivePage(
                     repo = repo,
                     client = client,
-                    onBack = { liveOpen = false },
+                    onBack = {
+                        liveOpen = false
+                        liveFullscreen = false
+                    },
+                    onFullscreenChange = { liveFullscreen = it },
                 )
             }
         }

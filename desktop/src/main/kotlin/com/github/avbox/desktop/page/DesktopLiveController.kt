@@ -32,6 +32,8 @@ internal data class DesktopLivePlaying(
     val url: String = "",
     val headers: Map<String, String> = emptyMap(),
     val sourceIndex: Int = 0,
+    /** true = 正在播 EPG 回看地址，播放器角标显示「回看中」而非「直播中」。 */
+    val replay: Boolean = false,
     val generation: Long = 0L,
 )
 
@@ -243,6 +245,7 @@ internal class DesktopLiveController(
                     url = url,
                     headers = item.headers,
                     sourceIndex = sourceIndex,
+                    replay = false,
                     // 同频道同线路再点一次也要重载（相当于「重新播放」）
                     generation = current.playing.generation + 1,
                 ),
@@ -268,6 +271,7 @@ internal class DesktopLiveController(
                     url = url,
                     headers = item.headers,
                     sourceIndex = sourceIndex,
+                    replay = true,
                     generation = current.playing.generation + 1,
                 ),
                 epg = it.epg.copy(visible = false),
