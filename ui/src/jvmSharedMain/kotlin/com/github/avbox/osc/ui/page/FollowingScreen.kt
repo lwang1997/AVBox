@@ -3,11 +3,14 @@
 package com.github.avbox.osc.ui.page
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -46,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -98,6 +102,7 @@ fun FollowingScreen(
 ) {
     val navStart = contentPadding.calculateStartPadding(LocalLayoutDirection.current)
     val navBottom = contentPadding.calculateBottomPadding()
+    val focusManager = LocalFocusManager.current
 
     val listState = rememberLazyGridState()
     BackToTopEffect(listState)
@@ -108,6 +113,9 @@ fun FollowingScreen(
     val pullState = rememberPullToRefreshState()
     var deleteDialog by remember { mutableStateOf(false) }
     var clearDialog by remember { mutableStateOf(false) }
+    // 追剧搜索：顶栏放大镜开关 + 搜索词；只过滤展示，不改追剧数据
+    var searchOpen by rememberSaveable { mutableStateOf(false) }
+    var searchQuery by rememberSaveable { mutableStateOf("") }
 
     // 半自动「已看」：手动标记之外，按历史与集数快照现算「已追平」，双端都在这一处合并。
     val resolved = remember(items, episodeTotals, siteTotals) {
@@ -117,9 +125,34 @@ fun FollowingScreen(
     val visible = remember(resolved, selectedDay) { FollowListRules.visible(resolved, selectedDay) }
     val dayLabels = WeekdayRes.map { stringResource(it) }
 
-    PlatformBackHandler(enabled = editMode) { actions.exitEdit() }
-    LaunchedEffect(followIds) { actions.pruneSelection(followIds.toSet()) }
+    val keyword = searchQuery.trim()
+    // 搜索跨全部更新日：只在选中的那天里搜，会让人以为片子丢了
+    val searching = searchOpen && keyword.isNotEmpty()
+    val matches = remember(resolved, keyword) {
+        if (keyword.isEmpty()) {
+            resolved
+        } else {
+            resolved.filter { (it.follow.name ?: "").contains(keyword, ignoreCase = true) }
+        }
+    }
+    val shown = if (searching) matches else visible
+    // 搜索结果不带「某一天」的上下文，已看格按整周口径展示
+    val dayContext = if (searching) null else selectedDay
+
+    PlatformBackHandler(enabled = editMode || searchOpen) {
+        if (editMode) {
+            actions.exitEdit()
+        } else {
+            searchOpen = false
+            searchQuery = ""
+        }
+    }
+    // 搜索态把选中项收窄到结果里；平时仍按整周列表收窄（跨天批量删除是既有用法）
+    val pruneIds = if (searching) matches.map { it.follow.id } else followIds
+    LaunchedEffect(pruneIds) { actions.pruneSelection(pruneIds.toSet()) }
     LaunchedEffect(selectedDay) { if (visible.isNotEmpty()) listState.scrollToItem(0) }
+    // 搜索词一变就回到顶部：原地过滤会停在旧滚动位置
+    LaunchedEffect(keyword) { if (keyword.isNotEmpty()) listState.animateScrollToItem(0) }
 
     AppTopBarScaffold(
         // 记录/追剧是长期停留的列表页，顶栏固定不折叠，滚动时用毛玻璃挡住下方内容
@@ -144,33 +177,50 @@ fun FollowingScreen(
                 },
                 label = "followingTopAction",
             ) { managing ->
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                ManageActionGroup {
                     if (managing) {
                         ManageActionIcon(
                             iconRes = Res.drawable.ic_check,
                             contentDescription = stringResource(Res.string.common_done),
                             onClick = { actions.exitEdit() },
+                            glass = false,
                         )
                         ManageActionIcon(
                             iconRes = Res.drawable.ic_delete,
                             contentDescription = stringResource(Res.string.common_delete_selected),
                             enabled = selected.isNotEmpty(),
+                            glass = false,
                             onClick = { deleteDialog = true },
                         )
                     } else if (resolved.isNotEmpty()) {
+                        // 一屏半以内不用搜索；但搜索开着时按钮必须保留，否则收不回去
+                        if (resolved.size >= SEARCH_MIN_ITEMS || searchOpen) {
+                            ManageActionIcon(
+                                iconRes = Res.drawable.ic_search,
+                                contentDescription = stringResource(Res.string.common_search),
+                                glass = false,
+                                onClick = {
+                                    if (searchOpen) {
+                                        searchOpen = false
+                                        searchQuery = ""
+                                    } else {
+                                        searchOpen = true
+                                    }
+                                },
+                            )
+                        }
                         ManageActionIcon(
                             iconRes = Res.drawable.ic_edit,
                             contentDescription = stringResource(Res.string.common_edit),
                             onClick = { actions.enterEdit(null) },
+                            glass = false,
                         )
                         // 原版顶栏：非编辑态还提供「清空全部」
                         if (actions.clearAll != null) {
                             ManageActionIcon(
                                 iconRes = Res.drawable.ic_delete,
                                 contentDescription = stringResource(Res.string.following_clear),
+                                glass = false,
                                 onClick = { clearDialog = true },
                             )
                         }
@@ -181,21 +231,50 @@ fun FollowingScreen(
     ) { topPad, _ ->
         Box(modifier = Modifier.fillMaxSize()) {
             Column(modifier = Modifier.fillMaxSize()) {
-            if (resolved.isNotEmpty()) {
-                WeekdayFilterBar(
-                    topPad = topPad,
-                    navStart = navStart,
-                    items = resolved,
-                    today = today,
-                    selectedDay = selectedDay,
-                    onSelectDay = { actions.selectDay(it) },
+            AnimatedVisibility(
+                visible = searchOpen,
+                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                    expandVertically(
+                        expandFrom = Alignment.Top,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    ),
+                exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                    shrinkVertically(
+                        shrinkTowards = Alignment.Top,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    ),
+            ) {
+                SearchField(
+                    query = searchQuery,
+                    onQueryChange = { searchQuery = it },
+                    // 已是即时过滤，回车只负责收起键盘
+                    onSearch = { focusManager.clearFocus() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(start = 16.dp + navStart, end = 16.dp, top = topPad + 8.dp, bottom = 4.dp),
                 )
+            }
+            if (resolved.isNotEmpty()) {
+                // 搜索是跨日期的，搜的时候收起星期条，免得选中的那天看着像筛选条件
+                if (!searching) {
+                    WeekdayFilterBar(
+                        // 搜索框已经占了顶栏下的位置，星期条不再重复让位
+                        topPad = if (searchOpen) 0.dp else topPad,
+                        navStart = navStart,
+                        items = resolved,
+                        today = today,
+                        selectedDay = selectedDay,
+                        onSelectDay = { actions.selectDay(it) },
+                    )
+                }
                 val currentDay = selectedDay
                 Text(
-                    text = if (currentDay == null) {
-                        stringResource(Res.string.following_section_week, visible.size)
-                    } else {
-                        stringResource(Res.string.following_section_day, dayLabels[currentDay], visible.size)
+                    text = when {
+                        searching || currentDay == null ->
+                            stringResource(Res.string.following_section_week, shown.size)
+
+                        else ->
+                            stringResource(Res.string.following_section_day, dayLabels[currentDay], shown.size)
                     },
                     style = MaterialTheme.typography.titleMedium,
                     color = MaterialTheme.colorScheme.onSurface,
@@ -221,7 +300,20 @@ fun FollowingScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
 
-                visible.isEmpty() -> Column(
+                searching && shown.isEmpty() -> Column(
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                ) {
+                    Text(
+                        text = stringResource(Res.string.search_no_result, keyword),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+
+                // 搜索态走上面的「暂无搜索结果」，这里只管「选中的那天没有要追更的剧」
+                !searching && visible.isEmpty() -> Column(
                     modifier = Modifier.fillMaxSize(),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.Center,
@@ -239,7 +331,7 @@ fun FollowingScreen(
                 else -> BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                     val columns = WindowSize.rowColumns((maxWidth - 32.dp - navStart).value.toInt(), 3)
                     // 追更列表按 follow.id 当 key，重复 id 会让 Lazy 网格抛「Key was already used」
-                    val itemKeys = remember(visible) { visible.uniqueLazyKeys { it.follow.id.toString() } }
+                    val itemKeys = remember(shown) { shown.uniqueLazyKeys { it.follow.id.toString() } }
                     WithTmdbPosterLookup(posterCache) {
                         LazyVerticalGrid(
                             state = listState,
@@ -261,7 +353,7 @@ fun FollowingScreen(
                             horizontalArrangement = Arrangement.spacedBy(12.dp),
                             verticalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
-                            itemsIndexed(visible, key = { index, _ -> itemKeys[index] }) { _, entry ->
+                            itemsIndexed(shown, key = { index, _ -> itemKeys[index] }) { _, entry ->
                                 val follow = entry.follow
                                 FollowRow(
                                     follow = follow,
@@ -269,10 +361,10 @@ fun FollowingScreen(
                                     totalEpisodes = episodeTotals[EpisodeTotals.key(follow.sourceKey, follow.vodId)],
                                     siteTotal = siteTotals[EpisodeTotals.key(follow.sourceKey, follow.vodId)],
                                     playedPercent = playedPercents[PlaybackProgress.key(follow.sourceKey, follow.vodId)],
-                                    watched = FollowListRules.isWatched(entry, selectedDay),
+                                    watched = FollowListRules.isWatched(entry, dayContext),
                                     editMode = editMode,
                                     selected = follow.id in selected,
-                                    selectedDay = selectedDay,
+                                    selectedDay = dayContext,
                                     today = today,
                                     modifier = Modifier.animateItem(
                                         fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),

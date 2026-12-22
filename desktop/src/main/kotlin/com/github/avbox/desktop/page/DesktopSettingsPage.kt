@@ -257,7 +257,7 @@ private fun SettingsHome(
     var checkingUpdate by remember { mutableStateOf(false) }
 
     // 原版 SettingsPageUi：历史条数与 DOH 选项都在进入页面时格式化好，直接喂给下拉行。
-    val historyOptions = (0..2).map { index ->
+    val historyOptions = (0 until HistoryHelper.hisNumCount()).map { index ->
         stringResource(Res.string.settings_history_limit_value, HistoryHelper.getHisNum(index))
     }
     val dohLabels = dohOptions.mapIndexed { index, name ->

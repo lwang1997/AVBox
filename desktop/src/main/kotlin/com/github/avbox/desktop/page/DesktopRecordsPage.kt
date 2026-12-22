@@ -1,10 +1,8 @@
 package com.github.avbox.desktop.page
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateEndPadding
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
@@ -39,10 +37,14 @@ import com.github.avbox.osc.data.EpisodeTotals
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.data.VodCollect
 import com.github.avbox.osc.ui.components.AppTopBarScaffold
-import com.github.avbox.osc.ui.components.TopBarActionBox
 import com.github.avbox.osc.ui.page.CollectRowModel
 import com.github.avbox.osc.ui.page.CollectTab
 import com.github.avbox.osc.ui.page.HistoryTab
+import com.github.avbox.osc.ui.page.ManageActionGroup
+import com.github.avbox.osc.ui.page.ManageActionIcon
+import com.github.avbox.osc.ui.page.SEARCH_MIN_ITEMS
+import com.github.avbox.osc.ui.page.filterByName
+import com.github.avbox.osc.ui.page.filterHistoryItems
 import com.github.avbox.osc.ui.page.vodKey
 import com.github.avbox.osc.ui.platform.PlatformBackHandler
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
@@ -64,6 +66,7 @@ import com.github.avbox.ui.resources.common_delete
 import com.github.avbox.ui.resources.common_delete_selected
 import com.github.avbox.ui.resources.common_done
 import com.github.avbox.ui.resources.common_edit
+import com.github.avbox.ui.resources.common_search
 import com.github.avbox.ui.resources.common_unnamed
 import com.github.avbox.ui.resources.detail_uncollect
 import com.github.avbox.ui.resources.history_clear
@@ -76,6 +79,7 @@ import com.github.avbox.ui.resources.ic_check
 import com.github.avbox.ui.resources.ic_delete
 import com.github.avbox.ui.resources.ic_download
 import com.github.avbox.ui.resources.ic_edit
+import com.github.avbox.ui.resources.ic_search
 import com.github.avbox.ui.resources.ic_tab_collect
 import com.github.avbox.ui.resources.ic_tab_history
 import com.github.avbox.ui.resources.tab_download
@@ -132,22 +136,54 @@ fun DesktopRecordsPage(
     var editMode by remember { mutableStateOf(false) }
     var selectedHistory by remember { mutableStateOf<Set<String>>(emptySet()) }
     var selectedCollect by remember { mutableStateOf<Set<Int>>(emptySet()) }
+    // 播放记录 / 收藏搜索：顶栏放大镜开关 + 搜索词；只过滤展示，不改原始数据
+    var historySearch by remember { mutableStateOf(false) }
+    var historyQuery by remember { mutableStateOf("") }
+    var collectSearch by remember { mutableStateOf(false) }
+    var collectQuery by remember { mutableStateOf("") }
 
     val playedPercents by PlaybackProgress.percents.collectAsState()
     val incognito = remember { HistoryHelper.isIncognito() }
 
     val isHistory = mode == RecordsMode.History
+    val isCollect = mode == RecordsMode.Collect
     val canEdit = if (isHistory) {
         !incognito && !historyItems.isNullOrEmpty()
     } else {
         !collectItems.isNullOrEmpty()
     }
     val selectedCount = if (isHistory) selectedHistory.size else selectedCollect.size
+    // 一屏半以内不用搜索；但搜索开着时按钮必须保留，否则收不回去
+    val searchReady = when {
+        isHistory -> (historyItems?.size ?: 0) >= SEARCH_MIN_ITEMS || historySearch
+        isCollect -> (collectItems?.size ?: 0) >= SEARCH_MIN_ITEMS || collectSearch
+        else -> false
+    }
 
     fun exitEdit() {
         editMode = false
         selectedHistory = emptySet()
         selectedCollect = emptySet()
+    }
+
+    fun toggleSearch() {
+        if (isHistory) {
+            if (historySearch) {
+                historySearch = false
+                historyQuery = ""
+            } else {
+                exitEdit()
+                historySearch = true
+            }
+        } else if (isCollect) {
+            if (collectSearch) {
+                collectSearch = false
+                collectQuery = ""
+            } else {
+                exitEdit()
+                collectSearch = true
+            }
+        }
     }
 
     val secondaryOpen = detailTarget != null
@@ -170,18 +206,39 @@ fun DesktopRecordsPage(
     LaunchedEffect(mode) {
         exitEdit()
         dialog = null
+        historySearch = false
+        historyQuery = ""
+        collectSearch = false
+        collectQuery = ""
     }
-    LaunchedEffect(historyItems) {
-        val ids = historyItems.orEmpty().map { vodKey(it) }.toSet()
+    // 搜索时选中项要跟着可见列表收窄，避免搜走的记录仍被批量删除
+    val visibleHistory = remember(historyItems, historyQuery) {
+        filterHistoryItems(historyItems.orEmpty(), historyQuery)
+    }
+    val visibleCollect = remember(collectItems, collectQuery) {
+        filterByName(collectItems.orEmpty(), collectQuery) { it.name }
+    }
+    LaunchedEffect(visibleHistory) {
+        val ids = visibleHistory.map { vodKey(it) }.toSet()
         if (selectedHistory != selectedHistory.intersect(ids)) selectedHistory = selectedHistory.intersect(ids)
         if (ids.isEmpty()) editMode = false
     }
-    LaunchedEffect(collectItems) {
-        val ids = collectItems.orEmpty().map { it.id }.toSet()
+    LaunchedEffect(visibleCollect) {
+        val ids = visibleCollect.map { it.id }.toSet()
         if (selectedCollect != selectedCollect.intersect(ids)) selectedCollect = selectedCollect.intersect(ids)
         if (ids.isEmpty()) editMode = false
     }
-    PlatformBackHandler(enabled = editMode) { exitEdit() }
+    PlatformBackHandler(enabled = editMode || historySearch || collectSearch) {
+        if (editMode) {
+            exitEdit()
+        } else if (historySearch) {
+            historySearch = false
+            historyQuery = ""
+        } else {
+            collectSearch = false
+            collectQuery = ""
+        }
+    }
 
     // 只在这里触发一次配置装载：冷启动拉网络时避免和收藏流各拉一遍
     LaunchedEffect(repo) {
@@ -270,20 +327,19 @@ fun DesktopRecordsPage(
         actions = {
             // 下载分段由 Download 内容自己管理，顶栏不显示编辑/删除
             if (mode != RecordsMode.Download) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            ManageActionGroup {
                 if (editMode) {
-                    TopBarActionBox(
+                    ManageActionIcon(
                         iconRes = Res.drawable.ic_check,
                         contentDescription = stringResource(Res.string.common_done),
                         onClick = { exitEdit() },
+                        glass = false,
                     )
                     if (selectedCount > 0) {
-                        TopBarActionBox(
+                        ManageActionIcon(
                             iconRes = Res.drawable.ic_delete,
                             contentDescription = stringResource(Res.string.common_delete_selected),
+                            glass = false,
                             onClick = {
                                 dialog = if (isHistory) {
                                     RecordsDialog.DeleteSelectedHistory
@@ -294,19 +350,30 @@ fun DesktopRecordsPage(
                         )
                     }
                 } else {
-                    if (canEdit) {
-                        TopBarActionBox(
-                            iconRes = Res.drawable.ic_edit,
-                            contentDescription = stringResource(Res.string.common_edit),
-                            onClick = { editMode = true },
+                    // 与手机端同一套判定：非无痕有记录 / 有收藏，且达到阈值或搜索已打开
+                    if ((isHistory || isCollect) && canEdit && searchReady) {
+                        ManageActionIcon(
+                            iconRes = Res.drawable.ic_search,
+                            contentDescription = stringResource(Res.string.common_search),
+                            glass = false,
+                            onClick = { toggleSearch() },
                         )
                     }
                     if (canEdit) {
-                        TopBarActionBox(
+                        ManageActionIcon(
+                            iconRes = Res.drawable.ic_edit,
+                            contentDescription = stringResource(Res.string.common_edit),
+                            onClick = { editMode = true },
+                            glass = false,
+                        )
+                    }
+                    if (canEdit) {
+                        ManageActionIcon(
                             iconRes = Res.drawable.ic_delete,
                             contentDescription = stringResource(
                                 if (isHistory) Res.string.history_clear else Res.string.collect_clear,
                             ),
+                            glass = false,
                             onClick = {
                                 dialog = if (isHistory) {
                                     RecordsDialog.ClearHistory
@@ -385,6 +452,12 @@ fun DesktopRecordsPage(
                             },
                             navStart = navStart,
                             navBottom = navBottom,
+                            searchQuery = historyQuery,
+                            onSearchQueryChange = if (historySearch) {
+                                { historyQuery = it }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }
@@ -457,6 +530,12 @@ fun DesktopRecordsPage(
                             onOpenItem = { row -> openDetail(row.vodId, row.sourceKey, row.name, row.pic) },
                             navStart = navStart,
                             navBottom = navBottom,
+                            searchQuery = collectQuery,
+                            onSearchQueryChange = if (collectSearch) {
+                                { collectQuery = it }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }

@@ -3,8 +3,12 @@ package com.github.avbox.osc.util
 import java.util.ArrayList
 
 object HistoryHelper {
-    private val hisNumArray = arrayOf(30, 50, 100)
+    private val hisNumArray = arrayOf(30, 50, 100, 200)
     private const val API_LINE_SPLIT = "\t"
+
+    /** 档位数量；设置页据此生成选项，别再写死 0..2。 */
+    @JvmStatic
+    fun hisNumCount(): Int = hisNumArray.size
 
     @JvmStatic
     fun getHisNum(index: Int): Int {

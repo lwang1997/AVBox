@@ -11,10 +11,8 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -29,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.res.painterResource
@@ -105,25 +102,79 @@ fun RecordsPage(
         isCollect -> collectSelected.size
         else -> 0
     }
+    // 播放记录 / 收藏搜索：顶栏放大镜开关 + 搜索词；只过滤展示，不改原始数据
+    var historySearch by rememberSaveable { mutableStateOf(false) }
+    var historyQuery by rememberSaveable { mutableStateOf("") }
+    var collectSearch by rememberSaveable { mutableStateOf(false) }
+    var collectQuery by rememberSaveable { mutableStateOf("") }
+
+    // 一屏半以内不用搜索；但搜索开着时按钮必须保留，否则收不回去
+    val searchReady = when {
+        isHistory -> historyItems.size >= SEARCH_MIN_ITEMS || historySearch
+        isCollect -> collectItems.size >= SEARCH_MIN_ITEMS || collectSearch
+        else -> false
+    }
 
     fun exitEdit() {
         historyVm.exitEdit()
         collectVm.exitEdit()
     }
 
-    BackHandler(enabled = editing) { exitEdit() }
+    fun toggleSearch() {
+        if (isHistory) {
+            if (historySearch) {
+                historySearch = false
+                historyQuery = ""
+            } else {
+                exitEdit()
+                historySearch = true
+            }
+        } else if (isCollect) {
+            if (collectSearch) {
+                collectSearch = false
+                collectQuery = ""
+            } else {
+                exitEdit()
+                collectSearch = true
+            }
+        }
+    }
+
+    BackHandler(enabled = editing || historySearch || collectSearch) {
+        if (editing) {
+            exitEdit()
+        } else if (historySearch) {
+            historySearch = false
+            historyQuery = ""
+        } else {
+            collectSearch = false
+            collectQuery = ""
+        }
+    }
 
     LaunchedEffect(mode) {
         exitEdit()
         dialog = null
+        historySearch = false
+        historyQuery = ""
+        collectSearch = false
+        collectQuery = ""
     }
 
-    LaunchedEffect(historyItems) {
-        historyVm.pruneSelection(historyItems.map { HistoryViewModel.key(it) }.toSet())
+    // 搜索时选中项要跟着可见列表收窄，避免搜走的记录仍被批量删除
+    val visibleHistory = remember(historyItems, historyQuery) {
+        filterHistoryItems(historyItems, historyQuery)
+    }
+    val visibleCollect = remember(collectItems, collectQuery) {
+        filterByName(collectItems, collectQuery) { it.name }
     }
 
-    LaunchedEffect(collectItems) {
-        collectVm.pruneSelection(collectItems.map { it.id }.toSet())
+    LaunchedEffect(visibleHistory) {
+        historyVm.pruneSelection(visibleHistory.map { HistoryViewModel.key(it) }.toSet())
+    }
+
+    LaunchedEffect(visibleCollect) {
+        collectVm.pruneSelection(visibleCollect.map { it.id }.toSet())
     }
 
     var historyScrollPending by remember { mutableStateOf(false) }
@@ -167,20 +218,19 @@ fun RecordsPage(
                     },
                     label = "recordsTopAction",
                 ) { managing ->
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
+                    ManageActionGroup {
                         if (managing) {
                             ManageActionIcon(
                                 iconRes = Res.drawable.ic_check,
                                 contentDescription = stringResource(Res.string.common_done),
                                 onClick = { exitEdit() },
+                                glass = false,
                             )
                             ManageActionIcon(
                                 iconRes = Res.drawable.ic_delete,
                                 contentDescription = stringResource(Res.string.common_delete_selected),
                                 enabled = selectedCount > 0,
+                                glass = false,
                                 onClick = {
                                     dialog = if (isHistory) {
                                         RecordsDialog.DeleteSelectedHistory
@@ -190,10 +240,19 @@ fun RecordsPage(
                                 },
                             )
                         } else {
+                            if ((isHistory || isCollect) && canEdit && searchReady) {
+                                ManageActionIcon(
+                                    iconRes = Res.drawable.ic_search,
+                                    contentDescription = stringResource(Res.string.common_search),
+                                    glass = false,
+                                    onClick = { toggleSearch() },
+                                )
+                            }
                             if (canEdit) {
                                 ManageActionIcon(
                                     iconRes = Res.drawable.ic_edit,
                                     contentDescription = stringResource(Res.string.common_edit),
+                                    glass = false,
                                     onClick = {
                                         if (isHistory) historyVm.enterEdit() else collectVm.enterEdit()
                                     },
@@ -201,6 +260,7 @@ fun RecordsPage(
                             }
                             ManageActionIcon(
                                 iconRes = Res.drawable.ic_delete,
+                                glass = false,
                                 contentDescription = if (isHistory) {
                                     stringResource(Res.string.history_clear)
                                 } else {
@@ -274,6 +334,12 @@ fun RecordsPage(
                             onRequestDelete = { dialog = RecordsDialog.DeleteHistoryItem(it) },
                             navStart = navStart,
                             navBottom = navBottom,
+                            searchQuery = historyQuery,
+                            onSearchQueryChange = if (historySearch) {
+                                { historyQuery = it }
+                            } else {
+                                null
+                            },
                         )
                     }
 
@@ -294,6 +360,12 @@ fun RecordsPage(
                             },
                             navStart = navStart,
                             navBottom = navBottom,
+                            searchQuery = collectQuery,
+                            onSearchQueryChange = if (collectSearch) {
+                                { collectQuery = it }
+                            } else {
+                                null
+                            },
                         )
                     }
                 }

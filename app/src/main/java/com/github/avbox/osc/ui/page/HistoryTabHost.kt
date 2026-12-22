@@ -24,6 +24,8 @@ internal fun HistoryTab(
     onRequestDelete: (VodInfo) -> Unit,
     navStart: Dp,
     navBottom: Dp,
+    searchQuery: String = "",
+    onSearchQueryChange: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val items by vm.items.collectAsStateWithLifecycle()
@@ -51,5 +53,7 @@ internal fun HistoryTab(
         onSearchTitle = { title -> context.jumpToSearch(title) },
         navStart = navStart,
         navBottom = navBottom,
+        searchQuery = searchQuery,
+        onSearchQueryChange = onSearchQueryChange,
     )
 }

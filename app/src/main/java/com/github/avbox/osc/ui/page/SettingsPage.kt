@@ -490,7 +490,7 @@ fun SettingsPage(
                             R.string.settings_history_limit_value,
                             HistoryHelper.getHisNum(SearchSettingsState.config.historyNumIndex),
                         ),
-                        options = listOf(0, 1, 2).map {
+                        options = (0 until HistoryHelper.hisNumCount()).map {
                             stringResource(Res.string.settings_history_limit_value, HistoryHelper.getHisNum(it))
                         },
                         selectedIndex = SearchSettingsState.config.historyNumIndex,

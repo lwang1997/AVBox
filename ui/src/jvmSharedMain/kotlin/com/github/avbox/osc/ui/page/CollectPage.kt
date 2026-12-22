@@ -1,10 +1,13 @@
 package com.github.avbox.osc.ui.page
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
@@ -28,11 +31,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -42,6 +47,7 @@ import com.github.avbox.osc.ui.uniqueLazyKeys
 import com.github.avbox.osc.ui.components.BackToTopEffect
 import com.github.avbox.osc.ui.components.LoadState
 import com.github.avbox.osc.ui.components.LoadStateBox
+import com.github.avbox.osc.ui.components.SearchField
 import com.github.avbox.osc.ui.components.VodPoster
 import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import com.github.avbox.ui.resources.*
@@ -78,8 +84,27 @@ fun CollectTab(
     onOpenItem: (CollectRowModel) -> Unit,
     navStart: Dp,
     navBottom: Dp,
+    /** 搜索词；配合 [onSearchQueryChange] 使用，只影响展示，不改动原始收藏。 */
+    searchQuery: String = "",
+    /** 非 null 时在列表上方渲染搜索框（如手机端记录页顶栏的搜索按钮）；null 表示本端不提供搜索。 */
+    onSearchQueryChange: ((String) -> Unit)? = null,
 ) {
     BackToTopEffect(listState)
+    val query = searchQuery.trim()
+    val focusManager = LocalFocusManager.current
+    val shownList = if (onSearchQueryChange != null && query.isNotEmpty()) {
+        remember(items, query) { filterByName(items, query) { it.name } }
+    } else {
+        items
+    }
+    // 真的一条收藏都没有时仍显示「暂无收藏」，只有搜不到才提示搜索无结果
+    val noSearchResult = query.isNotEmpty() && items.isNotEmpty() && shownList.isEmpty()
+
+    // 搜索词一变就回到顶部：原地过滤会停在旧滚动位置，结果容易悬在半空
+    LaunchedEffect(query) {
+        if (query.isNotEmpty()) listState.animateScrollToItem(0)
+    }
+
     when {
         loading -> Box(
             modifier = Modifier
@@ -90,75 +115,116 @@ fun CollectTab(
             PlatformLoadingIndicator(Modifier.size(64.dp))
         }
 
-        else -> AnimatedContent(
-            targetState = items,
-            contentKey = { it.isEmpty() },
-            transitionSpec = {
-                fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
-                    fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
-            },
-            label = "collectContent",
-        ) { list ->
-            if (list.isEmpty()) {
-                LoadStateBox(
-                    state = LoadState.Empty,
-                    emptyText = stringResource(Res.string.collect_empty),
-                    errorText = "",
-                    retryText = "",
-                    emptyIconRes = Res.drawable.ic_empty_record,
+        else -> Column(modifier = Modifier.fillMaxSize()) {
+            AnimatedVisibility(
+                visible = onSearchQueryChange != null,
+                enter = fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                    expandVertically(
+                        expandFrom = Alignment.Top,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    ),
+                exit = fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) +
+                    shrinkVertically(
+                        shrinkTowards = Alignment.Top,
+                        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                    ),
+            ) {
+                SearchField(
+                    query = searchQuery,
+                    onQueryChange = { onSearchQueryChange?.invoke(it) },
+                    // 已是即时过滤，回车只负责收起键盘
+                    onSearch = { focusManager.clearFocus() },
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(bottom = navBottom),
+                        .fillMaxWidth()
+                        .padding(start = 16.dp + navStart, end = 16.dp, top = 4.dp, bottom = 4.dp),
                 )
-            } else {
-                BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
-                    val gridColumns = WindowSize.gridColumns(
-                        availableWidthDp = (maxWidth - 32.dp - navStart).value.toInt(),
-                        minColumns = columns,
+            }
+            AnimatedContent(
+                modifier = Modifier.weight(1f),
+                targetState = shownList,
+                contentKey = { it.isEmpty() },
+                transitionSpec = {
+                    fadeIn(animationSpec = spring(stiffness = Spring.StiffnessMediumLow)) togetherWith
+                        fadeOut(animationSpec = spring(stiffness = Spring.StiffnessMediumLow))
+                },
+                label = "collectContent",
+            ) { list ->
+                if (list.isEmpty()) {
+                    LoadStateBox(
+                        state = LoadState.Empty,
+                        emptyText = if (noSearchResult) {
+                            stringResource(Res.string.search_no_result, query)
+                        } else {
+                            stringResource(Res.string.collect_empty)
+                        },
+                        errorText = "",
+                        retryText = "",
+                        emptyIconRes = Res.drawable.ic_empty_record,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .padding(bottom = navBottom),
                     )
-                    // 收藏列表按 id 当 key，重复 id 会让 Lazy 网格抛「Key was already used」
-                    val itemKeys = remember(list) { list.uniqueLazyKeys { it.id.toString() } }
-                    LazyVerticalGrid(
-                        state = listState,
-                        columns = GridCells.Fixed(gridColumns),
-                        modifier = Modifier.fillMaxSize(),
-                        contentPadding = PaddingValues(
-                            start = 16.dp + navStart,
-                            end = 16.dp,
-                            top = 12.dp,
-                            bottom = 8.dp + navBottom,
-                        ),
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(12.dp),
-                    ) {
-                        itemsIndexed(list, key = { index, _ -> itemKeys[index] }) { _, item ->
-                            CollectCard(
-                                item = item,
-                                unavailable = item.sourceKey?.let { unavailableKeys.contains(it) } == true,
-                                editMode = editMode,
-                                selected = item.id in selected,
-                                modifier = Modifier.animateItem(
-                                    fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                    placementSpec = if (placementAnim) {
-                                        spring(stiffness = Spring.StiffnessMediumLow)
-                                    } else {
-                                        null
+                } else {
+                    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                        val gridColumns = WindowSize.gridColumns(
+                            availableWidthDp = (maxWidth - 32.dp - navStart).value.toInt(),
+                            minColumns = columns,
+                        )
+                        // 收藏列表按 id 当 key，重复 id 会让 Lazy 网格抛「Key was already used」
+                        val itemKeys = remember(list) { list.uniqueLazyKeys { it.id.toString() } }
+                        LazyVerticalGrid(
+                            state = listState,
+                            columns = GridCells.Fixed(gridColumns),
+                            modifier = Modifier.fillMaxSize(),
+                            contentPadding = PaddingValues(
+                                start = 16.dp + navStart,
+                                end = 16.dp,
+                                top = 12.dp,
+                                bottom = 8.dp + navBottom,
+                            ),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            itemsIndexed(list, key = { index, _ -> itemKeys[index] }) { _, item ->
+                                CollectCard(
+                                    item = item,
+                                    unavailable = item.sourceKey?.let { unavailableKeys.contains(it) } == true,
+                                    editMode = editMode,
+                                    selected = item.id in selected,
+                                    modifier = Modifier.animateItem(
+                                        fadeInSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                        placementSpec = if (placementAnim) {
+                                            spring(stiffness = Spring.StiffnessMediumLow)
+                                        } else {
+                                            null
+                                        },
+                                        fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
+                                    ),
+                                    onClick = {
+                                        if (editMode) onToggleSelected(item.id) else onOpenItem(item)
                                     },
-                                    fadeOutSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                                ),
-                                onClick = {
-                                    if (editMode) onToggleSelected(item.id) else onOpenItem(item)
-                                },
-                                onLongClick = {
-                                    if (editMode) onToggleSelected(item.id) else onRequestDelete(item)
-                                },
-                            )
+                                    onLongClick = {
+                                        if (editMode) onToggleSelected(item.id) else onRequestDelete(item)
+                                    },
+                                )
+                            }
                         }
                     }
                 }
             }
         }
     }
+}
+
+/**
+ * 收藏搜索：按片名模糊匹配（忽略大小写），空词返回原列表。
+ * 只做展示层过滤，不改动原始收藏，删除等逻辑仍按原列表的 id 走。
+ * 展示模型与 Room 实体字段名不同，取名函数由调用方给。
+ */
+fun <T> filterByName(items: List<T>, query: String, nameOf: (T) -> String?): List<T> {
+    val keyword = query.trim()
+    if (keyword.isEmpty()) return items
+    return items.filter { nameOf(it)?.contains(keyword, ignoreCase = true) == true }
 }
 
 @OptIn(ExperimentalFoundationApi::class)

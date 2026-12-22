@@ -27,6 +27,8 @@ internal fun CollectTab(
     onRequestDelete: (CollectRowModel) -> Unit,
     navStart: Dp,
     navBottom: Dp,
+    searchQuery: String = "",
+    onSearchQueryChange: ((String) -> Unit)? = null,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -86,5 +88,7 @@ internal fun CollectTab(
         },
         navStart = navStart,
         navBottom = navBottom,
+        searchQuery = searchQuery,
+        onSearchQueryChange = onSearchQueryChange,
     )
 }
