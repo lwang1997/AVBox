@@ -228,5 +228,26 @@ object PlaybackProgress {
         refreshPercents()
     }
 
+    /**
+     * 应用同步墓碑：删掉被删除的历史记录对应的百分比条目。
+     * 条目自带保存时间 t，删除时间不早于 t 才删；删除后重新产生的进度（t 更新）会保留。
+     */
+    @Synchronized
+    fun pruneDeleted(tombstones: Map<String, Long>, now: Long) {
+        val ownerTombs = SyncTombstones.deletedOwners(tombstones, SyncTombstones.KIND_HISTORY, now)
+        val clearAt = SyncTombstones.clearTime(tombstones, SyncTombstones.KIND_HISTORY, now)
+        if (ownerTombs.isEmpty() && clearAt == null) return
+        val map = read()
+        val removed = map.entries.removeAll { (owner, raw) ->
+            val at = decodeSavedAt(raw)
+            val tomb = maxOf(ownerTombs[owner] ?: 0L, clearAt ?: 0L)
+            tomb > 0L && tomb >= at
+        }
+        if (removed) {
+            KV.put(KEY, map)
+            refreshPercents()
+        }
+    }
+
     private fun read(): HashMap<String, String> = KV.get(KEY, HashMap<String, String>())
 }

@@ -216,8 +216,27 @@ object DesktopSyncManager {
                 // 远端保留全量：合并时按开关裁剪，上传时用全量回填被禁用项，避免关开关清空云端
                 val remote = remoteEnvelope?.data
                 val now = System.currentTimeMillis()
-                val merged = if (remote == null) local else DesktopSyncMerger.merge(local, remote.filteredForSync(), now)
-                DesktopSyncSnapshot.apply(dataDir, merged)
+                val merged = if (remote == null) {
+                    local
+                } else {
+                    DesktopSyncMerger.merge(
+                        local,
+                        remote.filteredForSync(),
+                        now,
+                        syncHistory = DesktopSyncSettings.history,
+                        syncCollect = DesktopSyncSettings.collect,
+                        syncFollow = DesktopSyncSettings.follow,
+                        syncProgress = DesktopSyncSettings.progress,
+                    )
+                }
+                DesktopSyncSnapshot.apply(
+                    dataDir,
+                    merged,
+                    syncHistory = DesktopSyncSettings.history,
+                    syncCollect = DesktopSyncSettings.collect,
+                    syncFollow = DesktopSyncSettings.follow,
+                    syncProgress = DesktopSyncSettings.progress,
+                )
 
                 // 上传时保留远端被本机关闭的同步项（与手机端 SyncManager 同语义）
                 val upload = uploadWithRemoteFallback(merged, remote)

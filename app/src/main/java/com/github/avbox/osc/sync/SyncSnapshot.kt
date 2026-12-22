@@ -2,8 +2,12 @@ package com.github.avbox.osc.sync
 
 import com.github.avbox.osc.data.AppDataManager
 import com.github.avbox.osc.data.CacheEntry
+import com.github.avbox.osc.data.EpisodeTotals
+import com.github.avbox.osc.data.FollowWatched
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.data.SyncTombstones
+import com.github.avbox.osc.data.SyncTrackCleanup
+import com.github.avbox.osc.data.WatchProgressStore
 import com.github.avbox.osc.data.VodCollect
 import com.github.avbox.osc.data.VodFollow
 import com.github.avbox.osc.data.VodRecord
@@ -73,9 +77,20 @@ object SyncSnapshot {
         )
     }
 
-    /** 应用合并后的"数据类"快照：按业务键 upsert，不改动 id */
-    suspend fun applyData(data: SyncData) {
+    /**
+     * 应用合并后的"数据类"快照：按业务键 upsert，不改动 id，
+     * 并按合并后的删除墓碑真正删除本地记录及其派生数据（进度 / 百分比 / 集数 / 打卡 / 轨道记忆）。
+     * 各开关关闭时，对应类别不参与写回，避免关掉同步却被远端墓碑删除本地数据。
+     */
+    suspend fun applyData(
+        data: SyncData,
+        syncHistory: Boolean = true,
+        syncCollect: Boolean = true,
+        syncFollow: Boolean = true,
+        syncProgress: Boolean = true,
+    ) {
         val db = AppDataManager.get()
+        val now = System.currentTimeMillis()
 
         // 历史：按 (cid, sourceKey, vodId) 覆盖
         val historyDao = db.getVodRecordDao()
@@ -128,6 +143,79 @@ object SyncSnapshot {
             followDao.insert(record)
         }
 
+        // 墓碑取并集（时间戳大者）
+        val tombstones = SyncTombstones.read()
+        data.tombstones.forEach { (key, at) ->
+            val old = tombstones[key] ?: 0L
+            if (at > old) tombstones[key] = at
+        }
+        SyncTombstones.write(tombstones)
+
+        // 单条删除 / 清空：真正删掉本地仍存在的记录
+        if (syncHistory) {
+            val historyDao = db.getVodRecordDao()
+            historyDao.getAllRaw().forEach { r ->
+                if (
+                    SyncTombstones.isDeleted(
+                        tombstones,
+                        SyncTombstones.historyKey(r.cid, r.sourceKey, r.vodId),
+                        r.updateTime,
+                        now,
+                    ) || SyncTombstones.isCleared(
+                        tombstones,
+                        SyncTombstones.KIND_HISTORY,
+                        r.cid,
+                        r.updateTime,
+                        now,
+                    )
+                ) {
+                    historyDao.deleteByKey(r.cid, r.sourceKey, r.vodId)
+                }
+            }
+        }
+        if (syncCollect) {
+            val collectDao = db.getVodCollectDao()
+            collectDao.getAll().forEach { r ->
+                if (
+                    SyncTombstones.isDeleted(
+                        tombstones,
+                        SyncTombstones.collectKey(r.cid, r.sourceKey, r.vodId),
+                        r.updateTime,
+                        now,
+                    ) || SyncTombstones.isCleared(
+                        tombstones,
+                        SyncTombstones.KIND_COLLECT,
+                        r.cid,
+                        r.updateTime,
+                        now,
+                    )
+                ) {
+                    collectDao.deleteByKey(r.cid, r.sourceKey, r.vodId)
+                }
+            }
+        }
+        if (syncFollow) {
+            val followDao = db.getVodFollowDao()
+            followDao.getAllRaw().forEach { r ->
+                if (
+                    SyncTombstones.isDeleted(
+                        tombstones,
+                        SyncTombstones.followKey(r.cid, r.sourceKey, r.vodId),
+                        r.addedTime,
+                        now,
+                    ) || SyncTombstones.isCleared(
+                        tombstones,
+                        SyncTombstones.KIND_FOLLOW,
+                        r.cid,
+                        r.addedTime,
+                        now,
+                    )
+                ) {
+                    followDao.deleteByKey(r.cid, r.sourceKey, r.vodId)
+                }
+            }
+        }
+
         // 进度：写 cache 表 + 重建索引
         val cacheDao = db.getCacheDao()
         data.progress.forEach { e ->
@@ -153,13 +241,27 @@ object SyncSnapshot {
             if (key.startsWith(TRACK_PREFIX)) KV.rawPut(key, raw)
         }
 
-        // 墓碑取并集（时间戳大者）
-        val localTombs = SyncTombstones.read()
-        data.tombstones.forEach { (key, at) ->
-            val old = localTombs[key] ?: 0L
-            if (at > old) localTombs[key] = at
+        // 删除墓碑也清掉由历史记录派生的数据，避免“记录删了但进度还在”
+        if (syncProgress) {
+            WatchProgressStore.pruneDeletedByTombstones(tombstones, now, syncHistory)
+            if (syncHistory) {
+                PlaybackProgress.pruneDeleted(tombstones, now)
+                val historyOwners = db.getVodRecordDao().getAllRaw().mapTo(HashSet()) {
+                    it.sourceKey.orEmpty() + "|" + it.vodId.orEmpty()
+                }
+                val historyContentKeys = db.getVodRecordDao().getAllRaw().mapTo(HashSet()) {
+                    it.sourceKey.orEmpty() + "@" + it.vodId.orEmpty()
+                }
+                EpisodeTotals.pruneDeleted(tombstones, now, historyOwners)
+                SyncTrackCleanup.prune(tombstones, now, historyContentKeys)
+            }
         }
-        SyncTombstones.write(localTombs)
+        if (syncFollow) {
+            val followOwners = db.getVodFollowDao().getAllRaw().mapTo(HashSet()) {
+                it.sourceKey.orEmpty() + "|" + it.vodId.orEmpty()
+            }
+            FollowWatched.pruneDeleted(tombstones, now, followOwners)
+        }
 
         // 刷新进度条 UI
         PlaybackProgress.reload()

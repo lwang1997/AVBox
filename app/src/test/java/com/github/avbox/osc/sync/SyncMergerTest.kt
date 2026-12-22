@@ -74,6 +74,79 @@ class SyncMergerTest {
     }
 
     @Test
+    fun clearTombstone_keepsNewerRecord() {
+        val key = SyncTombstones.clearKey(SyncTombstones.KIND_HISTORY, "cid")
+        val local = SyncData(history = listOf(h("cid", "src", "v1", 300L, "new")))
+        val remote = SyncData(tombstones = mapOf(key to 200L))
+        val merged = SyncMerger.merge(local, remote, now)
+        assertEquals(1, merged.history.size)
+    }
+
+    @Test
+    fun globalClearTombstone_removesAllCids() {
+        val key = SyncTombstones.clearKey(SyncTombstones.KIND_COLLECT, "")
+        val local = SyncData(
+            collect = listOf(
+                CollectEntry("a", "src", "v1", 100L, "a", null),
+                CollectEntry("b", "src", "v2", 100L, "b", null),
+            ),
+        )
+        val merged = SyncMerger.merge(local, SyncData(tombstones = mapOf(key to 200L)), now)
+        assertTrue(merged.collect.isEmpty())
+    }
+
+    @Test
+    fun historyDelete_clearsDerivedData() {
+        val key = SyncTombstones.historyKey("cid", "src", "v1")
+        val local = SyncData(
+            history = listOf(h("cid", "src", "v1", 100L, "a")),
+            progress = listOf(p("src|v1", "ep1", 100L, 100L)),
+            percent = mapOf("src|v1" to "{\"p\":50,\"t\":100}"),
+            totals = mapOf("src|v1" to "12"),
+            tracks = mapOf("track_mem_src@v1_audio" to "A"),
+        )
+        val merged = SyncMerger.merge(local, SyncData(tombstones = mapOf(key to 200L)), now)
+        assertTrue(merged.history.isEmpty())
+        assertTrue(merged.progress.isEmpty())
+        assertTrue(merged.percent.isEmpty())
+        assertTrue(merged.totals.isEmpty())
+        assertTrue(merged.tracks.isEmpty())
+    }
+
+    @Test
+    fun followDelete_clearsFollowWatched() {
+        val key = SyncTombstones.followKey("cid", "src", "v1")
+        val local = SyncData(
+            follow = listOf(FollowEntry("cid", "src", "v1", 100L, "a")),
+            watched = mapOf("src|v1|3" to "100"),
+        )
+        val merged = SyncMerger.merge(local, SyncData(tombstones = mapOf(key to 200L)), now)
+        assertTrue(merged.follow.isEmpty())
+        assertTrue(merged.watched.isEmpty())
+    }
+
+    @Test
+    fun historySwitchOff_doesNotClearDerivedData() {
+        val key = SyncTombstones.historyKey("cid", "src", "v1")
+        val local = SyncData(
+            progress = listOf(p("src|v1", "ep1", 100L, 100L)),
+            percent = mapOf("src|v1" to "{\"p\":50,\"t\":100}"),
+            totals = mapOf("src|v1" to "12"),
+            tracks = mapOf("track_mem_src@v1_audio" to "A"),
+        )
+        val merged = SyncMerger.merge(
+            local,
+            SyncData(tombstones = mapOf(key to 200L)),
+            now,
+            syncHistory = false,
+        )
+        assertEquals(1, merged.progress.size)
+        assertEquals(1, merged.percent.size)
+        assertEquals(1, merged.totals.size)
+        assertEquals(1, merged.tracks.size)
+    }
+
+    @Test
     fun progress_latestWinsAndOwnerTimeAggregated() {
         val local = SyncData(progress = listOf(p("o", "ep1", 100L, 100L)))
         val remote = SyncData(

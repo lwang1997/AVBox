@@ -72,6 +72,23 @@ object EpisodeTotals {
         KV.delete(KEY)
     }
 
+    /**
+     * 应用同步墓碑：历史记录被删除、且本地已没有这条历史时，清掉它的集数缓存。
+     * 集数表本身没有时间戳，所以以“是否还有存活的历史记录”判断；
+     * 删除后重新观看产生的历史记录会让 owner 重新出现在 [historyOwners] 里，从而保留新值。
+     */
+    @Synchronized
+    fun pruneDeleted(tombstones: Map<String, Long>, now: Long, historyOwners: Set<String>) {
+        val ownerTombs = SyncTombstones.deletedOwners(tombstones, SyncTombstones.KIND_HISTORY, now)
+        val clearAt = SyncTombstones.clearTime(tombstones, SyncTombstones.KIND_HISTORY, now)
+        if (ownerTombs.isEmpty() && clearAt == null) return
+        val map = read()
+        val removed = map.keys.removeAll { owner ->
+            owner !in historyOwners && (ownerTombs.containsKey(owner) || clearAt != null)
+        }
+        if (removed) KV.put(KEY, map)
+    }
+
     fun putFromVod(vod: VodInfo) {
         val list = vod.playFlag?.let { vod.seriesMap?.get(it) }
         put(vod.sourceKey, vod.id, list?.let { episodeCount(it.map { series -> series.name }) })

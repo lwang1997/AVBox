@@ -233,6 +233,61 @@ object WatchProgressStore {
         }
     }
 
+    /**
+     * 应用同步墓碑，删掉被删除的影片记录留下的进度索引与缓存。
+     * - 历史墓碑（含清空）按 owner 删除整部影片的进度；新进度索引时间更晚则保留。
+     * - 单个 P 墓碑按集删除；同样只删时间不晚于墓碑的索引。
+     * 由同步回写链路在 suspend 上下文中调用。
+     */
+    @JvmStatic
+    suspend fun pruneDeletedByTombstones(
+        tombstones: Map<String, Long>,
+        now: Long,
+        includeHistoryTombstones: Boolean,
+    ) {
+        submitAndAwait {
+            val ownerTombs = if (includeHistoryTombstones) {
+                SyncTombstones.deletedOwners(tombstones, SyncTombstones.KIND_HISTORY, now)
+            } else {
+                emptyMap()
+            }
+            val clearAt = if (includeHistoryTombstones) {
+                SyncTombstones.clearTime(tombstones, SyncTombstones.KIND_HISTORY, now)
+            } else {
+                null
+            }
+            val progressTombs = SyncTombstones.deletedProgress(tombstones, now)
+            if (ownerTombs.isEmpty() && clearAt == null && progressTombs.isEmpty()) return@submitAndAwait
+
+            val indexKeys = KV.keys(WatchProgressIndex.KEY_PREFIX).toList()
+            for (indexKey in indexKeys) {
+                val owner = WatchProgressIndex.ownerOf(indexKey)
+                val entry = WatchProgressIndex.decode(KV.get(indexKey, "")) ?: continue
+                val ownerTomb = maxOf(ownerTombs[owner] ?: 0L, clearAt ?: 0L)
+                if (ownerTomb > 0L && ownerTomb >= entry.at) {
+                    val cleared = clearTitleLocked(owner)
+                    discard(cleared)
+                    if (cleared.isNotEmpty()) PlaybackPorts.ports?.onProgressKeysCleared(cleared)
+                    PlaybackPorts.ports?.discardStartedContentOf(listOf(owner))
+                    PlaybackProgress.forget(owner)
+                    EpisodeTotals.remove(owner)
+                    continue
+                }
+                val doomed = entry.eps.filter { ep ->
+                    val at = progressTombs[ep] ?: return@filter false
+                    at > 0L && at >= entry.at
+                }
+                if (doomed.isEmpty()) continue
+                for (ep in doomed) {
+                    cache.delete(md5(ep), 0L)
+                    forget(owner, ep)
+                }
+                discard(doomed)
+                PlaybackPorts.ports?.onProgressKeysCleared(doomed)
+            }
+        }
+    }
+
     private fun takeTitleLocked(owner: String): List<String> {
         val indexKey = WatchProgressIndex.keyOf(owner)
         val eps = WatchProgressIndex.decode(KV.get(indexKey, ""))?.eps.orEmpty()

@@ -1,8 +1,12 @@
 package com.github.avbox.desktop.data
 
 import com.github.avbox.osc.data.CacheEntry
+import com.github.avbox.osc.data.EpisodeTotals
+import com.github.avbox.osc.data.FollowWatched
 import com.github.avbox.osc.data.PlaybackProgress
 import com.github.avbox.osc.data.SyncTombstones
+import com.github.avbox.osc.data.SyncTrackCleanup
+import com.github.avbox.osc.data.WatchProgressStore
 import com.github.avbox.osc.data.VodCollect
 import com.github.avbox.osc.data.VodFollow
 import com.github.avbox.osc.data.VodRecord
@@ -105,53 +109,156 @@ data class DesktopSyncProgress(
 
 object DesktopSyncMerger {
 
-    fun merge(local: DesktopSyncData, remote: DesktopSyncData, now: Long): DesktopSyncData {
-        val history = mergeByKey(
+    fun merge(
+        local: DesktopSyncData,
+        remote: DesktopSyncData,
+        now: Long,
+        syncHistory: Boolean = true,
+        syncCollect: Boolean = true,
+        syncFollow: Boolean = true,
+        syncProgress: Boolean = true,
+    ): DesktopSyncData {
+        val historyMerged = mergeByKey(
             local.history, remote.history,
             key = { businessKey(it.cid, it.sourceKey, it.vodId) },
             merge = { a, b -> if (a.updateTime >= b.updateTime) a else b },
         )
-        val collect = mergeByKey(
+        val collectMerged = mergeByKey(
             local.collect, remote.collect,
             key = { businessKey(it.cid, it.sourceKey, it.vodId) },
             merge = { a, b -> if (a.updateTime >= b.updateTime) a else b },
         )
-        val follow = mergeByKey(
+        val followMerged = mergeByKey(
             local.follow, remote.follow,
             key = { businessKey(it.cid, it.sourceKey, it.vodId) },
             merge = { a, b -> if (followStamp(a) >= followStamp(b)) a else b },
         )
-        val progress = mergeProgress(local.progress, remote.progress)
+        val progressMerged = mergeProgress(local.progress, remote.progress)
 
         val tombs = HashMap<String, Long>()
         listOf(local.tombstones, remote.tombstones).forEach { map ->
             map.forEach { (key, at) -> if (at > (tombs[key] ?: 0L)) tombs[key] = at }
         }
-        val filteredHistory = history.filterNot {
-            tombs.isDeleted(SyncTombstones.historyKey(it.cid, it.sourceKey, it.vodId), it.updateTime, now)
+        val history = if (!syncHistory) {
+            emptyList()
+        } else {
+            historyMerged.filterNot {
+                SyncTombstones.isDeleted(
+                    tombs, SyncTombstones.historyKey(it.cid, it.sourceKey, it.vodId), it.updateTime, now,
+                ) || SyncTombstones.isCleared(
+                    tombs, SyncTombstones.KIND_HISTORY, it.cid, it.updateTime, now,
+                )
+            }
         }
-        val filteredCollect = collect.filterNot {
-            tombs.isDeleted(SyncTombstones.collectKey(it.cid, it.sourceKey, it.vodId), it.updateTime, now)
+        val collect = if (!syncCollect) {
+            emptyList()
+        } else {
+            collectMerged.filterNot {
+                SyncTombstones.isDeleted(
+                    tombs, SyncTombstones.collectKey(it.cid, it.sourceKey, it.vodId), it.updateTime, now,
+                ) || SyncTombstones.isCleared(
+                    tombs, SyncTombstones.KIND_COLLECT, it.cid, it.updateTime, now,
+                )
+            }
         }
-        val filteredFollow = follow.filterNot {
-            tombs.isDeleted(SyncTombstones.followKey(it.cid, it.sourceKey, it.vodId), it.addedTime, now)
+        val follow = if (!syncFollow) {
+            emptyList()
+        } else {
+            followMerged.filterNot {
+                SyncTombstones.isDeleted(
+                    tombs, SyncTombstones.followKey(it.cid, it.sourceKey, it.vodId), it.addedTime, now,
+                ) || SyncTombstones.isCleared(
+                    tombs, SyncTombstones.KIND_FOLLOW, it.cid, it.addedTime, now,
+                )
+            }
         }
-        val filteredProgress = progress.filterNot {
-            tombs.isDeleted(SyncTombstones.progressKey(it.ep), it.at, now)
+
+        val historyOwners = history.mapTo(HashSet()) { it.sourceKey.orEmpty() + "|" + it.vodId.orEmpty() }
+        val historyContentKeys = history.mapTo(HashSet()) { it.sourceKey.orEmpty() + "@" + it.vodId.orEmpty() }
+        val followOwners = follow.mapTo(HashSet()) { it.sourceKey.orEmpty() + "|" + it.vodId.orEmpty() }
+
+        val historyOwnerTombs = if (syncHistory) {
+            SyncTombstones.deletedOwners(tombs, SyncTombstones.KIND_HISTORY, now)
+        } else {
+            emptyMap()
         }
-        val historyCleared = applyClear(filteredHistory, tombs, SyncTombstones.KIND_HISTORY, now) { it.cid.orEmpty() }
-        val collectCleared = applyClear(filteredCollect, tombs, SyncTombstones.KIND_COLLECT, now) { it.cid.orEmpty() }
-        val followCleared = applyClear(filteredFollow, tombs, SyncTombstones.KIND_FOLLOW, now) { it.cid.orEmpty() }
+        val historyClearAt = if (syncHistory) {
+            SyncTombstones.clearTime(tombs, SyncTombstones.KIND_HISTORY, now)
+        } else {
+            null
+        }
+        val historyContentTombs = if (syncHistory) {
+            SyncTombstones.deletedRecords(tombs, SyncTombstones.KIND_HISTORY, now)
+                .mapTo(HashSet()) { it.sourceKey + "@" + it.vodId }
+        } else {
+            emptySet()
+        }
+        val followOwnerTombs = if (syncFollow) {
+            SyncTombstones.deletedOwners(tombs, SyncTombstones.KIND_FOLLOW, now)
+        } else {
+            emptyMap()
+        }
+        val followClearAt = if (syncFollow) {
+            SyncTombstones.clearTime(tombs, SyncTombstones.KIND_FOLLOW, now)
+        } else {
+            null
+        }
+
+        val progressTombs = SyncTombstones.deletedProgress(tombs, now)
+        val progress = if (!syncProgress) {
+            emptyList()
+        } else {
+            progressMerged.filterNot { it ->
+                val pTomb = progressTombs[it.ep] ?: 0L
+                val hTomb = maxOf(historyOwnerTombs[it.owner] ?: 0L, historyClearAt ?: 0L)
+                (pTomb > 0L && pTomb >= it.at) || (hTomb > 0L && hTomb >= it.at)
+            }
+        }
+
+        val percentMerged = mergeKVMap(local.percent, remote.percent) { rawTime(it) }
+        val percent = if (!syncProgress) {
+            emptyMap()
+        } else {
+            percentMerged.filterKeys { owner ->
+                val at = rawTime(percentMerged[owner].orEmpty())
+                val tomb = maxOf(historyOwnerTombs[owner] ?: 0L, historyClearAt ?: 0L)
+                !(tomb > 0L && tomb >= at)
+            }
+        }
+        val totals = if (!syncProgress) {
+            emptyMap()
+        } else {
+            mergeKVMap(local.totals, remote.totals) { 0L }.filterKeys { owner ->
+                !(owner !in historyOwners && (historyOwnerTombs.containsKey(owner) || historyClearAt != null))
+            }
+        }
+        val watched = if (!syncFollow) {
+            emptyMap()
+        } else {
+            mergeKVMap(local.watched, remote.watched) { it.toLongOrNull() ?: 0L }.filterKeys { rawKey ->
+                val owner = FollowWatched.ownerFromKey(rawKey)
+                !(owner !in followOwners && (followOwnerTombs.containsKey(owner) || followClearAt != null))
+            }
+        }
+        val tracks = if (!syncProgress) {
+            emptyMap()
+        } else {
+            mergeKVMap(local.tracks, remote.tracks) { 0L }.filterKeys { key ->
+                val contentKey = key.removePrefix("track_mem_").substringBeforeLast('_')
+                !(contentKey !in historyContentKeys &&
+                    (contentKey in historyContentTombs || historyClearAt != null))
+            }
+        }
 
         return DesktopSyncData(
-            history = historyCleared,
-            collect = collectCleared,
-            follow = followCleared,
-            progress = filteredProgress,
-            percent = mergeKVMap(local.percent, remote.percent) { rawTime(it) },
-            totals = mergeKVMap(local.totals, remote.totals) { 0L },
-            watched = mergeKVMap(local.watched, remote.watched) { it.toLongOrNull() ?: 0L },
-            tracks = mergeKVMap(local.tracks, remote.tracks) { 0L },
+            history = history,
+            collect = collect,
+            follow = follow,
+            progress = progress,
+            percent = percent,
+            totals = totals,
+            watched = watched,
+            tracks = tracks,
             tombstones = tombs,
         )
     }
@@ -210,23 +317,6 @@ object DesktopSyncMerger {
         return runCatching { JsonParser.parseString(json).asJsonObject.get("t")?.asLong ?: 0L }
             .getOrDefault(0L)
     }
-
-    private fun Map<String, Long>.isDeleted(key: String, recordTime: Long, now: Long): Boolean {
-        val at = this[key] ?: return false
-        if (at > now) return false
-        return at >= recordTime
-    }
-
-    private fun <T> applyClear(
-        list: List<T>,
-        tombs: Map<String, Long>,
-        kind: String,
-        now: Long,
-        cidOf: (T) -> String,
-    ): List<T> = list.filterNot { item ->
-        val at = tombs[SyncTombstones.clearKey(kind, cidOf(item))] ?: return@filterNot false
-        at <= now && at >= 0L
-    }
 }
 
 object DesktopSyncSnapshot {
@@ -283,9 +373,20 @@ object DesktopSyncSnapshot {
         )
     }
 
-    /** 应用合并后的快照：按业务键 upsert，不动已有 id。 */
-    suspend fun apply(dataDir: File, data: DesktopSyncData) {
+    /**
+     * 应用合并后的快照：按业务键 upsert，不动已有 id；
+     * 并按删除墓碑真正删掉本地记录及其派生数据（进度 / 百分比 / 集数 / 打卡 / 轨道记忆）。
+     */
+    suspend fun apply(
+        dataDir: File,
+        data: DesktopSyncData,
+        syncHistory: Boolean = true,
+        syncCollect: Boolean = true,
+        syncFollow: Boolean = true,
+        syncProgress: Boolean = true,
+    ) {
         val db = DesktopDatabase.get(dataDir)
+        val now = System.currentTimeMillis()
 
         val historyDao = db.getVodRecordDao()
         data.history.forEach { e ->
@@ -332,6 +433,78 @@ object DesktopSyncSnapshot {
             followDao.insert(record)
         }
 
+        // 墓碑取并集（时间戳大者）
+        val tombstones = SyncTombstones.read()
+        data.tombstones.forEach { (key, at) ->
+            if (at > (tombstones[key] ?: 0L)) tombstones[key] = at
+        }
+        SyncTombstones.write(tombstones)
+
+        // 单条删除 / 清空：真正删掉本地仍存在的记录
+        if (syncHistory) {
+            val historyDao = db.getVodRecordDao()
+            historyDao.getAllRaw().forEach { r ->
+                if (
+                    SyncTombstones.isDeleted(
+                        tombstones,
+                        SyncTombstones.historyKey(r.cid, r.sourceKey, r.vodId),
+                        r.updateTime,
+                        now,
+                    ) || SyncTombstones.isCleared(
+                        tombstones,
+                        SyncTombstones.KIND_HISTORY,
+                        r.cid,
+                        r.updateTime,
+                        now,
+                    )
+                ) {
+                    historyDao.deleteByKey(r.cid, r.sourceKey, r.vodId)
+                }
+            }
+        }
+        if (syncCollect) {
+            val collectDao = db.getVodCollectDao()
+            collectDao.getAll().forEach { r ->
+                if (
+                    SyncTombstones.isDeleted(
+                        tombstones,
+                        SyncTombstones.collectKey(r.cid, r.sourceKey, r.vodId),
+                        r.updateTime,
+                        now,
+                    ) || SyncTombstones.isCleared(
+                        tombstones,
+                        SyncTombstones.KIND_COLLECT,
+                        r.cid,
+                        r.updateTime,
+                        now,
+                    )
+                ) {
+                    collectDao.deleteByKey(r.cid, r.sourceKey, r.vodId)
+                }
+            }
+        }
+        if (syncFollow) {
+            val followDao = db.getVodFollowDao()
+            followDao.getAllRaw().forEach { r ->
+                if (
+                    SyncTombstones.isDeleted(
+                        tombstones,
+                        SyncTombstones.followKey(r.cid, r.sourceKey, r.vodId),
+                        r.addedTime,
+                        now,
+                    ) || SyncTombstones.isCleared(
+                        tombstones,
+                        SyncTombstones.KIND_FOLLOW,
+                        r.cid,
+                        r.addedTime,
+                        now,
+                    )
+                ) {
+                    followDao.deleteByKey(r.cid, r.sourceKey, r.vodId)
+                }
+            }
+        }
+
         val cacheDao = db.getCacheDao()
         data.progress.forEach { e ->
             if (e.ep.isEmpty() || e.positionMs <= 0) return@forEach
@@ -353,11 +526,28 @@ object DesktopSyncSnapshot {
             if (key.startsWith(TRACK_PREFIX)) KV.rawPut(key, raw)
         }
 
-        val localTombs = SyncTombstones.read()
-        data.tombstones.forEach { (key, at) ->
-            if (at > (localTombs[key] ?: 0L)) localTombs[key] = at
+        // 删除墓碑也清掉由历史记录派生的数据，避免“记录删了但进度还在”
+        if (syncProgress) {
+            WatchProgressStore.pruneDeletedByTombstones(tombstones, now, syncHistory)
+            if (syncHistory) {
+                val historyRows = db.getVodRecordDao().getAllRaw()
+                val historyOwners = historyRows.mapTo(HashSet()) {
+                    it.sourceKey.orEmpty() + "|" + it.vodId.orEmpty()
+                }
+                val historyContentKeys = historyRows.mapTo(HashSet()) {
+                    it.sourceKey.orEmpty() + "@" + it.vodId.orEmpty()
+                }
+                PlaybackProgress.pruneDeleted(tombstones, now)
+                EpisodeTotals.pruneDeleted(tombstones, now, historyOwners)
+                SyncTrackCleanup.prune(tombstones, now, historyContentKeys)
+            }
         }
-        SyncTombstones.write(localTombs)
+        if (syncFollow) {
+            val followOwners = db.getVodFollowDao().getAllRaw().mapTo(HashSet()) {
+                it.sourceKey.orEmpty() + "|" + it.vodId.orEmpty()
+            }
+            FollowWatched.pruneDeleted(tombstones, now, followOwners)
+        }
 
         PlaybackProgress.reload()
     }

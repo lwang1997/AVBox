@@ -99,6 +99,31 @@ object FollowWatched {
         migrateSkip(oldOwner, newOwner, week)
     }
 
+    /** 从 watch 表键（可能带「还没看」前缀）还原 owner。 */
+    fun ownerFromKey(rawKey: String): String {
+        val key = if (rawKey.startsWith(SKIP_PREFIX)) rawKey.removePrefix(SKIP_PREFIX) else rawKey
+        return key.substringBeforeLast('|')
+    }
+
+    /**
+     * 应用同步墓碑：被删除的追剧条目不再保留它的「已看 / 还没看」标记。
+     * 追剧条目重新添加后 owner 会回到 [followOwners] 里，新标记得以保留。
+     */
+    fun pruneDeleted(tombstones: Map<String, Long>, now: Long, followOwners: Set<String>) {
+        val ownerTombs = SyncTombstones.deletedOwners(tombstones, SyncTombstones.KIND_FOLLOW, now)
+        val clearAt = SyncTombstones.clearTime(tombstones, SyncTombstones.KIND_FOLLOW, now)
+        if (ownerTombs.isEmpty() && clearAt == null) return
+        val map = read()
+        val removed = map.entries.removeAll { (rawKey, _) ->
+            val owner = ownerFromKey(rawKey)
+            owner !in followOwners && (ownerTombs.containsKey(owner) || clearAt != null)
+        }
+        if (removed) {
+            KV.put(KEY, map)
+            refreshState()
+        }
+    }
+
     private fun migrateSkip(oldOwner: String, newOwner: String, week: Long) {
         val map = read()
         val oldPrefix = SKIP_PREFIX + oldOwner + "|"

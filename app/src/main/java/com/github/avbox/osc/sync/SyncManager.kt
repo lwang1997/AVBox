@@ -91,11 +91,27 @@ object SyncManager {
                 val merged = if (remote == null) {
                     local
                 } else {
-                    SyncMerger.merge(local, remote.filterEnabledBy(SyncConfig), now)
+                    SyncMerger.merge(
+                        local,
+                        remote.filterEnabledBy(SyncConfig),
+                        now,
+                        syncHistory = SyncConfig.syncHistory,
+                        syncCollect = SyncConfig.syncCollect,
+                        syncFollow = SyncConfig.syncFollow,
+                        syncProgress = SyncConfig.syncProgress,
+                    )
                 }
 
                 // 远端没有可吸收的更新时跳过写库（merged == local 即本地导出原样）
-                if (merged != local) SyncSnapshot.applyData(merged)
+                if (merged != local) {
+                    SyncSnapshot.applyData(
+                        merged,
+                        syncHistory = SyncConfig.syncHistory,
+                        syncCollect = SyncConfig.syncCollect,
+                        syncFollow = SyncConfig.syncFollow,
+                        syncProgress = SyncConfig.syncProgress,
+                    )
+                }
 
                 // 上传时保留远端被本机关闭的同步项，避免禁用开关反而清空服务器数据
                 val upload = merged.copy(

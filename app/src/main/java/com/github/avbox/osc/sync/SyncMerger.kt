@@ -1,61 +1,167 @@
 package com.github.avbox.osc.sync
 
+import com.github.avbox.osc.data.FollowWatched
 import com.github.avbox.osc.data.SyncTombstones
 
 /**
  * 合并策略：按业务键做 Last-Write-Wins（时间戳大者胜），叠加删除墓碑。
  * 纯逻辑、无副作用，便于单测。
+ *
+ * 删除墓碑除了删掉历史 / 收藏 / 追剧条目，也负责把由历史记录派生的
+ * 进度、百分比、集数、追剧打卡、轨道记忆一并清掉，避免“记录删了但进度还在”。
+ * 各开关关闭时，对应类别不参与合并，也不会被其他类别的墓碑连带清理。
  */
 object SyncMerger {
 
-    fun merge(local: SyncData, remote: SyncData, now: Long): SyncData {
-        val history = mergeByKey(
+    fun merge(
+        local: SyncData,
+        remote: SyncData,
+        now: Long,
+        syncHistory: Boolean = true,
+        syncCollect: Boolean = true,
+        syncFollow: Boolean = true,
+        syncProgress: Boolean = true,
+    ): SyncData {
+        val historyMerged = mergeByKey(
             local.history, remote.history,
             key = { businessKey(it.cid, it.sourceKey, it.vodId) },
             merge = { a, b -> if (a.updateTime >= b.updateTime) a else b },
         )
-
-        val collect = mergeByKey(
+        val collectMerged = mergeByKey(
             local.collect, remote.collect,
             key = { businessKey(it.cid, it.sourceKey, it.vodId) },
             merge = { a, b -> if (a.updateTime >= b.updateTime) a else b },
         )
-
-        val follow = mergeByKey(
+        val followMerged = mergeByKey(
             local.follow, remote.follow,
             key = { businessKey(it.cid, it.sourceKey, it.vodId) },
             merge = { a, b -> if (followStamp(a) >= followStamp(b)) a else b },
         )
-
-        val progress = mergeProgress(local.progress, remote.progress)
+        val progressMerged = mergeProgress(local.progress, remote.progress)
 
         val tombs = HashMap<String, Long>()
         listOf(local.tombstones, remote.tombstones).forEach { map ->
             map.forEach { (k, v) -> if (v > (tombs[k] ?: 0L)) tombs[k] = v }
         }
 
-        // 应用墓碑：单条删除
-        val filteredHistory = history.filterNot { tombs.isDeleted(SyncTombstones.historyKey(it.cid, it.sourceKey, it.vodId), it.updateTime, now) }
-        val filteredCollect = collect.filterNot { tombs.isDeleted(SyncTombstones.collectKey(it.cid, it.sourceKey, it.vodId), it.updateTime, now) }
-        val filteredFollow = follow.filterNot { tombs.isDeleted(SyncTombstones.followKey(it.cid, it.sourceKey, it.vodId), it.addedTime, now) }
-        val filteredProgress = progress.filterNot { tombs.isDeleted(SyncTombstones.progressKey(it.ep), it.at, now) }
+        // 单条墓碑 + 清空墓碑（清空也按记录时间判断，清空之后新增的记录保留）
+        val history = if (!syncHistory) {
+            emptyList()
+        } else {
+            historyMerged.filterNot {
+                SyncTombstones.isDeleted(
+                    tombs, SyncTombstones.historyKey(it.cid, it.sourceKey, it.vodId), it.updateTime, now,
+                ) || SyncTombstones.isCleared(
+                    tombs, SyncTombstones.KIND_HISTORY, it.cid, it.updateTime, now,
+                )
+            }
+        }
+        val collect = if (!syncCollect) {
+            emptyList()
+        } else {
+            collectMerged.filterNot {
+                SyncTombstones.isDeleted(
+                    tombs, SyncTombstones.collectKey(it.cid, it.sourceKey, it.vodId), it.updateTime, now,
+                ) || SyncTombstones.isCleared(
+                    tombs, SyncTombstones.KIND_COLLECT, it.cid, it.updateTime, now,
+                )
+            }
+        }
+        val follow = if (!syncFollow) {
+            emptyList()
+        } else {
+            followMerged.filterNot {
+                SyncTombstones.isDeleted(
+                    tombs, SyncTombstones.followKey(it.cid, it.sourceKey, it.vodId), it.addedTime, now,
+                ) || SyncTombstones.isCleared(
+                    tombs, SyncTombstones.KIND_FOLLOW, it.cid, it.addedTime, now,
+                )
+            }
+        }
 
-        // 应用墓碑：按 cid 清空
-        val historyCleared = applyClear(filteredHistory, tombs, SyncTombstones.KIND_HISTORY, now) { it.cid.orEmpty() }
-        val collectCleared = applyClear(filteredCollect, tombs, SyncTombstones.KIND_COLLECT, now) { it.cid.orEmpty() }
-        val followCleared = applyClear(filteredFollow, tombs, SyncTombstones.KIND_FOLLOW, now) { it.cid.orEmpty() }
+        val historyOwners = history.mapTo(HashSet()) { it.sourceKey.orEmpty() + "|" + it.vodId.orEmpty() }
+        val historyContentKeys = history.mapTo(HashSet()) { it.sourceKey.orEmpty() + "@" + it.vodId.orEmpty() }
+        val followOwners = follow.mapTo(HashSet()) { it.sourceKey.orEmpty() + "|" + it.vodId.orEmpty() }
 
-        // KV 附加数据：按 key 做时间戳比较，无法比较时取远端（对端更新的值）
-        val percent = mergeKVMap(local.percent, remote.percent) { rawTime(it) }
-        val totals = mergeKVMap(local.totals, remote.totals) { 0L }
-        val watched = mergeKVMap(local.watched, remote.watched) { it.toLongOrNull() ?: 0L }
-        val tracks = mergeKVMap(local.tracks, remote.tracks) { 0L }
+        val historyOwnerTombs = if (syncHistory) {
+            SyncTombstones.deletedOwners(tombs, SyncTombstones.KIND_HISTORY, now)
+        } else {
+            emptyMap()
+        }
+        val historyClearAt = if (syncHistory) {
+            SyncTombstones.clearTime(tombs, SyncTombstones.KIND_HISTORY, now)
+        } else {
+            null
+        }
+        val historyContentTombs = if (syncHistory) {
+            SyncTombstones.deletedRecords(tombs, SyncTombstones.KIND_HISTORY, now)
+                .mapTo(HashSet()) { it.sourceKey + "@" + it.vodId }
+        } else {
+            emptySet()
+        }
+        val followOwnerTombs = if (syncFollow) {
+            SyncTombstones.deletedOwners(tombs, SyncTombstones.KIND_FOLLOW, now)
+        } else {
+            emptyMap()
+        }
+        val followClearAt = if (syncFollow) {
+            SyncTombstones.clearTime(tombs, SyncTombstones.KIND_FOLLOW, now)
+        } else {
+            null
+        }
+
+        val progressTombs = SyncTombstones.deletedProgress(tombs, now)
+        val progress = if (!syncProgress) {
+            emptyList()
+        } else {
+            progressMerged.filterNot { it ->
+                val pTomb = progressTombs[it.ep] ?: 0L
+                val hTomb = maxOf(historyOwnerTombs[it.owner] ?: 0L, historyClearAt ?: 0L)
+                (pTomb > 0L && pTomb >= it.at) || (hTomb > 0L && hTomb >= it.at)
+            }
+        }
+
+        // KV 附加数据：先按 key 做时间戳合并，再按墓碑删掉被删除记录留下的条目
+        val percentMerged = mergeKVMap(local.percent, remote.percent) { rawTime(it) }
+        val percent = if (!syncProgress) {
+            emptyMap()
+        } else {
+            percentMerged.filterKeys { owner ->
+                val at = rawTime(percentMerged[owner].orEmpty())
+                val tomb = maxOf(historyOwnerTombs[owner] ?: 0L, historyClearAt ?: 0L)
+                !(tomb > 0L && tomb >= at)
+            }
+        }
+        val totals = if (!syncProgress) {
+            emptyMap()
+        } else {
+            mergeKVMap(local.totals, remote.totals) { 0L }.filterKeys { owner ->
+                !(owner !in historyOwners && (historyOwnerTombs.containsKey(owner) || historyClearAt != null))
+            }
+        }
+        val watched = if (!syncFollow) {
+            emptyMap()
+        } else {
+            mergeKVMap(local.watched, remote.watched) { it.toLongOrNull() ?: 0L }.filterKeys { rawKey ->
+                val owner = FollowWatched.ownerFromKey(rawKey)
+                !(owner !in followOwners && (followOwnerTombs.containsKey(owner) || followClearAt != null))
+            }
+        }
+        val tracks = if (!syncProgress) {
+            emptyMap()
+        } else {
+            mergeKVMap(local.tracks, remote.tracks) { 0L }.filterKeys { key ->
+                val contentKey = key.removePrefix("track_mem_").substringBeforeLast('_')
+                !(contentKey !in historyContentKeys &&
+                    (contentKey in historyContentTombs || historyClearAt != null))
+            }
+        }
 
         return SyncData(
-            history = historyCleared,
-            collect = collectCleared,
-            follow = followCleared,
-            progress = filteredProgress,
+            history = history,
+            collect = collect,
+            follow = follow,
+            progress = progress,
             percent = percent,
             totals = totals,
             watched = watched,
@@ -119,25 +225,6 @@ object SyncMerger {
             obj.get("t")?.asLong ?: 0L
         } catch (e: Throwable) {
             0L
-        }
-    }
-
-    private fun Map<String, Long>.isDeleted(key: String, recordTime: Long, now: Long): Boolean {
-        val at = this[key] ?: return false
-        if (at > now) return false // 未来时间戳（时钟异常）忽略
-        return at >= recordTime
-    }
-
-    private fun <T> applyClear(
-        list: List<T>,
-        tombs: Map<String, Long>,
-        kind: String,
-        now: Long,
-        cidOf: (T) -> String,
-    ): List<T> {
-        return list.filterNot { item ->
-            val at = tombs[SyncTombstones.clearKey(kind, cidOf(item))] ?: return@filterNot false
-            at <= now && at >= 0L
         }
     }
 }
