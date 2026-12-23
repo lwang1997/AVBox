@@ -353,28 +353,56 @@ class JarLoader {
         throw ClassNotFoundException(name)
     }
 
+    /**
+     * 下载到 `file.tmp`，通过校验（zip 头 + 体积，见 [FileUtils.looksLikeJar]）后才替换目标文件。
+     * 断网、中断、`200 + HTML` 错误页都不会写坏本地好 jar —— 失败时旧文件原样保留，
+     * 由调用方回退加载旧缓存；旧文件不存在时才等同于"没下载到"。
+     */
     private fun download(url: String, file: File): File {
+        val temp = File(file.absolutePath + ".tmp")
+        var ok = false
+        var interrupted = false
         var inputStream: InputStream? = null
         var outputStream: FileOutputStream? = null
         try {
             val response = Http.getSync(url)
             val input = response.body.byteStream()
             inputStream = input
-            val output = FileOutputStream(create(file))
+            val parent = file.parentFile
+            if (parent != null && !parent.exists()) parent.mkdirs()
+            if (temp.exists()) temp.delete()
+            temp.createNewFile()
+            temp.setReadable(true)
+            temp.setWritable(true)
+            temp.setExecutable(true)
+            val output = FileOutputStream(temp)
             outputStream = output
             val buffer = ByteArray(16384)
             var length = 0
             while (input.read(buffer).also { length = it } != -1) {
-                if (Thread.interrupted()) return file
+                if (Thread.interrupted()) {
+                    interrupted = true
+                    break
+                }
                 output.write(buffer, 0, length)
             }
             output.flush()
+            ok = !interrupted && FileUtils.looksLikeJar(temp)
         } catch (e: Throwable) {
             AppLog.e("JarLoader", e)
         } finally {
             close(inputStream)
             close(outputStream)
+            if (ok) {
+                ok = temp.renameTo(file)
+                if (!ok && file.exists() && file.delete()) {
+                    // 个别文件系统拒绝覆盖已存在目标：删掉再改名，仍是原子替换
+                    ok = temp.renameTo(file)
+                }
+            }
+            if (!ok) temp.delete()
         }
+        if (!ok) AppLog.i("echo-jar download failed, keep old cache: " + file.absolutePath)
         return file
     }
 

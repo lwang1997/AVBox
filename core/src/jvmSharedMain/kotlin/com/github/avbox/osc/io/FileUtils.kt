@@ -230,6 +230,12 @@ object FileUtils {
 
     private val ELF_MAGIC = byteArrayOf(0x7F, 'E'.code.toByte(), 'L'.code.toByte(), 'F'.code.toByte())
 
+    /** jar/zip 文件头 `PK`。 */
+    private val ZIP_MAGIC = byteArrayOf('P'.code.toByte(), 'K'.code.toByte())
+
+    /** 下载结果的最小合理体积：低于它基本是错误页或截断文件。 */
+    private const val MIN_JAR_BYTES = 1024L
+
     private const val REPAIR_MAX_DEPTH = 3
 
     private fun repairBogusNativeLibs(dir: File?, depth: Int): Int {
@@ -259,19 +265,33 @@ object FileUtils {
         return lower.endsWith(".so") || lower.startsWith(".lib")
     }
 
-    private fun hasElfMagic(file: File): Boolean {
+    private fun hasElfMagic(file: File): Boolean = hasMagic(file, ELF_MAGIC)
+
+    private fun hasMagic(file: File, magic: ByteArray): Boolean {
         try {
             FileInputStream(file).use { ins ->
-                val magic = ByteArray(ELF_MAGIC.size)
-                if (ins.read(magic) != ELF_MAGIC.size) return false
-                for (i in ELF_MAGIC.indices) {
-                    if (magic[i] != ELF_MAGIC[i]) return false
+                val head = ByteArray(magic.size)
+                if (ins.read(head) != magic.size) return false
+                for (i in magic.indices) {
+                    if (head[i] != magic[i]) return false
                 }
                 return true
             }
         } catch (e: Throwable) {
             return false
         }
+    }
+
+    /**
+     * 下载结果是否像一个可用的 jar（zip）：文件头是 `PK` 且体积达标。
+     *
+     * 只做本地便宜校验，用来挡下「HTTP 200 + HTML 错误页 / 截断文件」覆盖本地好缓存 ——
+     * 不依赖服务器任何语义（ETag、Last-Modified、md5 文件都可能没有）。
+     */
+    @JvmStatic
+    fun looksLikeJar(file: File?): Boolean {
+        if (file == null || !file.isFile || file.length() < MIN_JAR_BYTES) return false
+        return hasMagic(file, ZIP_MAGIC)
     }
 
     @JvmStatic

@@ -12,6 +12,10 @@ import java.io.File
  *
  * 默认 [DEFAULT] = 12h：旧行为是固定 3 天（`FileUtils.isWeekAgo`），已由本策略取代。
  * 注意：`spider` 字段带 `;md5;` 时仍先做内容校验（配置钉死了期望内容），策略只决定"要不要重新下载"。
+ *
+ * 「重新下载」= 过期后整包拉取（远端多半不支持条件请求，不下载就不知道变没变），
+ * 下载结果先过 [com.github.avbox.osc.io.FileUtils.looksLikeJar] 再落盘；内容与本地一致时
+ * 只刷新 `lastModified` 续窗口、不覆盖文件 —— 见 `SpiderLoader.installCache`。
  */
 object JarRefreshPolicy {
 

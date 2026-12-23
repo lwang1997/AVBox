@@ -145,7 +145,7 @@ class SpiderLoader {
         })
     }
 
-    private fun downloadJarAsync(url: String, isJarInImg: Boolean, cache: File, callback: JarDownloadCallback, epoch: Long) {
+    private fun downloadJarAsync(url: String, isJarInImg: Boolean, cache: File, expectedMd5: String, callback: JarDownloadCallback, epoch: Long) {
         jarLoadExecutor.execute(Runnable {
             if (isJarLoadStale(epoch)) {
                 AppLog.debugI("echo-switch: drop stale jar download")
@@ -192,7 +192,8 @@ class SpiderLoader {
                         output.flush()
                         closeQuietly(output)
                         outputStream = null
-                        result = replaceCache(temp, cache)
+                        val installed = installCache(temp, cache, expectedMd5)
+                        if (installed == null) error = INVALID_JAR else result = installed
                     }
                 } else {
                     val input = response.body.byteStream()
@@ -208,7 +209,8 @@ class SpiderLoader {
                     output.flush()
                     closeQuietly(output)
                     outputStream = null
-                    result = replaceCache(temp, cache)
+                    val installed = installCache(temp, cache, expectedMd5)
+                    if (installed == null) error = INVALID_JAR else result = installed
                 }
             } catch (th: Throwable) {
                 error = th.message
@@ -241,6 +243,35 @@ class SpiderLoader {
             temp.delete()
         }
         return cache
+    }
+
+    /**
+     * 校验下载结果后再落盘（下载全程在 `.tmp`，失败不碰本地好缓存）：
+     * - 不像 jar（错误页 / 截断）→ 丢弃 tmp 返回 null，调用方按下载失败处理，旧 jar 原样保留；
+     * - 与本地内容一致 → 不替换，只刷新 `lastModified` 续一轮缓存窗口（省一次覆盖与重载）；
+     * - 内容有变 → 覆盖缓存。
+     *
+     * 关于 `;md5;` 钉扎：**装盘时不硬拒**。走到这里说明本地缓存本来就不匹配钉扎（或没有缓存），
+     * 拒装只会让引擎停在"没有可用 jar"上（作者的 md5 写旧了是常见情况，旧实现装盘后也不校验），
+     * 所以只记日志便于排查；PK + 体积校验已经挡掉真正的坏内容。
+     */
+    private fun installCache(temp: File, cache: File, expectedMd5: String): File? {
+        if (!FileUtils.looksLikeJar(temp)) {
+            AppLog.i("echo-load jar reject: not a jar (" + temp.length() + " bytes)")
+            temp.delete()
+            return null
+        }
+        val tempMd5 = MD5.fileMd5(temp)
+        if (expectedMd5.isNotEmpty() && !tempMd5.equals(expectedMd5, ignoreCase = true)) {
+            AppLog.i("echo-load jar md5 pin mismatch (install anyway): $expectedMd5 vs $tempMd5")
+        }
+        if (cache.exists() && MD5.fileMd5(cache).equals(tempMd5, ignoreCase = true)) {
+            temp.delete()
+            cache.setLastModified(System.currentTimeMillis())
+            AppLog.i("echo-load jar unchanged: keep cache, window extended")
+            return cache
+        }
+        return replaceCache(temp, cache)
     }
 
     private fun getImgJar(body: String): ByteArray? {
@@ -320,7 +351,7 @@ class SpiderLoader {
         jarUrl = jarUrl.replace("img+", "")
         AppLog.i("echo-load jar start:" + jarUrl)
         val requestUrl = jarUrl
-        downloadJarAsync(requestUrl, isJarInImg, cache, object : JarDownloadCallback {
+        downloadJarAsync(requestUrl, isJarInImg, cache, md5, object : JarDownloadCallback {
             private fun retryLoad(reason: String): Boolean {
                 if (retryCount >= LOAD_JAR_MAX_RETRY) return false
                 if (isJarLoadStale(epoch)) {
@@ -368,12 +399,13 @@ class SpiderLoader {
                     return
                 }
                 if (cache.exists()) {
+                    // 下载失败 / 内容校验失败一律不删本地好缓存：先用旧 jar 兜底，
+                    // 只有旧缓存本身装载失败（真坏）才删掉重下一次
                     loadJarAsync(cache, object : JarLoadCallback {
                         override fun complete(success: Boolean) {
                             if (success) {
                                 callback.success()
-                            } else {
-                                if (retryLoad("request_error")) return
+                            } else if (!retryLoad("broken_cache")) {
                                 callback.error(str(R.string.toast_network_error))
                             }
                         }
@@ -572,6 +604,9 @@ class SpiderLoader {
 
     companion object {
         private const val LOAD_JAR_MAX_RETRY = 1
+
+        /** 下载结果不像 jar（错误页 / 截断）时的错误标记：丢弃 tmp，不落盘。 */
+        private const val INVALID_JAR = "invalid jar content"
 
         @JvmStatic
         fun closeQuietly(closeable: Closeable?) {
