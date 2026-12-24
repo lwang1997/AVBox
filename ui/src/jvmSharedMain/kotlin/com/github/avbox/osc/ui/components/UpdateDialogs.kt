@@ -1,7 +1,6 @@
 package com.github.avbox.osc.ui.components
 
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -94,9 +93,18 @@ fun UpdateAvailableDialog(
                 checking = checking,
                 muted = muted,
                 onMuteChange = onMuteChange,
-                onOpenBrowser = onOpenBrowser,
             )
         },
+        // 与按钮同排：不再单独占一整行，正文与按钮之间那一大段空白就是这么来的
+        leadingAction = {
+            UpdateBrowserRow(
+                enabled = download !is DownloadState.Preparing &&
+                    download !is DownloadState.Downloading &&
+                    download !is DownloadState.Ready,
+                onClick = onOpenBrowser,
+            )
+        },
+        textBottomPadding = 8.dp,
         dismissButton = dismissButton,
         confirmButton = {
             when (download) {
@@ -135,7 +143,6 @@ private fun UpdateDialogBody(
     checking: Boolean,
     muted: Boolean,
     onMuteChange: (Boolean) -> Unit,
-    onOpenBrowser: () -> Unit,
 ) {
     // 勾选状态只在本弹窗内维护：初值来自 [muted]，勾选立即回调落盘
     var muteChecked by remember(info.versionName) { mutableStateOf(muted) }
@@ -162,34 +169,20 @@ private fun UpdateDialogBody(
                 onMuteChange(it)
             },
         )
-        // 「用浏览器打开」入口恒定占位（下载中 / 已就绪时只是禁用），不改弹窗高度
-        UpdateBrowserRow(
-            enabled = download !is DownloadState.Preparing &&
-                download !is DownloadState.Downloading &&
-                download !is DownloadState.Ready,
-            onClick = onOpenBrowser,
-        )
     }
 }
 
 /**
- * 「用浏览器打开」：把 APK 直链交给系统默认浏览器下载，
- * 内部下载失败时的兜底路径。
+ * 「用浏览器打开」：把 APK 直链交给系统默认浏览器下载，内部下载失败时的兜底路径。
+ * 放在按钮排左侧（[AVBoxAlertDialog] 的 leadingAction），与「取消下载」同排恒定占位。
  */
 @Composable
 private fun UpdateBrowserRow(enabled: Boolean, onClick: () -> Unit) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(top = 4.dp),
-        horizontalArrangement = Arrangement.Start,
-    ) {
-        TextButton(onClick = onClick, enabled = enabled) {
-            Text(
-                text = stringResource(Res.string.update_open_browser),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
+    TextButton(onClick = onClick, enabled = enabled) {
+        Text(
+            text = stringResource(Res.string.update_open_browser),
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
 }
 
@@ -273,7 +266,7 @@ private fun UpdateMuteRow(checked: Boolean, onCheckedChange: (Boolean) -> Unit) 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(top = 12.dp),
+            .padding(top = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Checkbox(

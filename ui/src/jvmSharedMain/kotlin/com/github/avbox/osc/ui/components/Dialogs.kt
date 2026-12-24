@@ -17,6 +17,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 @Composable
@@ -46,6 +47,10 @@ fun AVBoxAlertDialog(
     icon: (@Composable () -> Unit)? = null,
     title: (@Composable () -> Unit)? = null,
     text: (@Composable () -> Unit)? = null,
+    /** 左侧次要入口（与右侧按钮同排）：给了它就不再单独占一整行，底部更紧凑。 */
+    leadingAction: (@Composable () -> Unit)? = null,
+    /** 正文与按钮排之间的间距；默认沿用 24dp，正文很长的弹窗可调小。 */
+    textBottomPadding: Dp = 24.dp,
     dismissible: Boolean = true,
 ) {
     AVBoxDialog(
@@ -90,7 +95,7 @@ fun AVBoxAlertDialog(
                     ProvideTextStyle(MaterialTheme.typography.bodyMedium) {
                         Box(
                             modifier = Modifier
-                                .padding(bottom = 24.dp)
+                                .padding(bottom = textBottomPadding)
                                 .align(Alignment.Start),
                         ) {
                             it()
@@ -99,12 +104,22 @@ fun AVBoxAlertDialog(
                 }
             }
             Row(
-                modifier = Modifier.align(Alignment.End),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = if (leadingAction == null) {
+                    Arrangement.End
+                } else {
+                    Arrangement.SpaceBetween
+                },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                dismissButton?.invoke()
-                confirmButton()
+                leadingAction?.invoke()
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    dismissButton?.invoke()
+                    confirmButton()
+                }
             }
         }
     }

@@ -44,7 +44,8 @@ fun DesktopUpdateDialog(
 
     AVBoxAlertDialog(
         onDismissRequest = { if (!busy) onDismiss() },
-        title = { Text("发现新版本 " + info.tag) },
+        // v 由这里统一补：tag 可能带前缀也可能不带，交给 version 保证只出现一个 v
+        title = { Text("发现新版本 v" + info.version) },
         text = {
             Column(
                 Modifier

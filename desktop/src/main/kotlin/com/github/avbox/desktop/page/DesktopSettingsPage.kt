@@ -292,7 +292,8 @@ private fun SettingsHome(
             AppInfoHeaderCard(
                 versionName = versionName,
                 checking = checkingUpdate,
-                availableVersion = updateInfo?.tag,
+                // 共用文案已是「可更新至 v%1$s」，tag 自带 v（v1.5.0），传 tag 会渲染成 vv1.5.0
+                availableVersion = updateInfo?.version,
                 onVersionClick = {
                     if (!checkingUpdate) {
                         checkingUpdate = true
@@ -762,4 +763,3 @@ private fun DesktopLogSettings(onBack: () -> Unit) {
     // 返回按钮放在日志页自己的头部，不再依赖会随滚动折叠的共享顶栏
     DesktopLogPage(modifier = Modifier.fillMaxSize(), onBack = onBack)
 }
-
