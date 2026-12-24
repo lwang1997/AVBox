@@ -202,10 +202,15 @@ private fun UpdateStatusSlot(
     val scheme = MaterialTheme.colorScheme
     val failed = download is DownloadState.Failed
     val text = when (download) {
-        is DownloadState.Downloading -> stringResourceEscaped(
-            Res.string.update_downloading,
-            (downloadFraction(download) * 100).roundToInt(),
-        )
+        is DownloadState.Downloading -> {
+            val base = stringResourceEscaped(
+                Res.string.update_downloading,
+                (downloadFraction(download) * 100).roundToInt(),
+            )
+            // 速度是「卡住还是在下」的唯一现场证据：卡住时它会掉到 0KB/s，
+            // 比 1% 刻度的进度条灵敏得多，所以哪怕为 0 也照常显示
+            "$base · ${FileUtils.formatCacheSize(download.speedBps)}/s"
+        }
 
         is DownloadState.Preparing -> stringResource(Res.string.update_preparing)
         is DownloadState.Failed -> stringResource(

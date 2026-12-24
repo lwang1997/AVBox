@@ -39,12 +39,20 @@ object UpdateMirrors {
 
     private const val MAX_PREFIX_LENGTH = 200
 
-    /** 内置兜底：2026-12-16 实测筛选（ghfast.top / hub.gitmirror.com / gh.llkk.cc / ghproxy.net 已失效移除）。 */
+    /**
+     * 内置兜底：2026-12-16 实测筛选（ghfast.top / hub.gitmirror.com / gh.llkk.cc / ghproxy.net 已失效移除）；
+     * 2026-12-24 复测再剔除 gh-proxy.com（首包 28s、吞吐 9KB/s，下不动一个 67MB 的包）。
+     */
     private val BUILT_IN = listOf(
         "https://cdn.gh-proxy.com/",
         "https://gh.nxnow.top/",
-        "https://gh-proxy.com/",
     )
+
+    /**
+     * 已知不可用前缀：[sanitize] 对**远端下发与本地 KV 缓存**一并过滤。
+     * 只清内置清单不够——远端清单 24h 才刷新一次，旧缓存会把下架的镜像又带回来。
+     */
+    private val DENY = setOf("https://gh-proxy.com/")
 
     /** 配置源：必须独立于镜像本身，任一可用即可。 */
     private val CONFIG_URLS = listOf(
@@ -134,6 +142,7 @@ object UpdateMirrors {
             val prefix = runCatching { element.asString.trim() }.getOrNull().orEmpty()
             if (!prefix.startsWith("https://") || !prefix.endsWith("/")) continue
             if (prefix.length > MAX_PREFIX_LENGTH || prefix.contains(' ')) continue
+            if (prefix in DENY) continue
             prefixes.add(prefix)
             if (prefixes.size >= MAX_PREFIXES) break
         }

@@ -34,9 +34,13 @@ object UpdateChecker {
     private suspend fun apiUrls(): List<String> =
         UpdateMirrors.prefixes().map { UpdateMirrors.join(it, "https://api.github.com/$API_PATH") }
 
-    private const val PROBE_BYTES = 128 * 1024
+    /** 单个候选的吞吐采样上限：4 个源并发探测，最多约 2MB 流量。 */
+    private const val PROBE_MAX_BYTES = 512 * 1024
 
-    /** 弱网下 6s 内读不满 128KB（≈21KB/s）会把可用镜像全判失败，放宽到 15s。 */
+    /** 采样窗口下限：太短会被首包瞬时速度带偏——首包快不等于 67MB 的大文件也快。 */
+    private const val PROBE_WINDOW_MS = 2000L
+
+    /** 弱网下读不满样本会一直挂着，15s 没读够就判该源失败、排到兜底位。 */
     private const val PROBE_TIMEOUT_SECONDS = 15L
 
     private val versionCodeRegex = Regex("<!--\\s*avbox-version-code\\s*:\\s*(\\d+)\\s*-->")
@@ -82,8 +86,11 @@ object UpdateChecker {
     }
 
     /**
-     * 对直链和所有镜像做小范围 Range 探测，按耗时升序返回；
-     * 探测失败的地址排在最后作为兜底，保证至少还有重试机会。
+     * 对直链和所有镜像做**吞吐**采样（最多读 512KB / 2 秒），按吞吐降序返回；
+     * 采样失败的地址排在最后作为兜底，保证至少还有重试机会。
+     *
+     * 为什么不用首包耗时：实测 gh.nxnow.top 首包 2.6s（看着最快）但持续吞吐只有 72KB/s，
+     * 67MB 的包要下 15 分钟；按首包排序会把它排到直连前面，用户看到的就是「有进度但不动」。
      */
     suspend fun rankedApkUrls(directUrl: String): List<String> = coroutineScope {
         val candidates = UpdateMirrors.prefixes()
@@ -92,7 +99,7 @@ object UpdateChecker {
         val probed = candidates.map { url ->
             async(Dispatchers.IO) { url to probe(url) }
         }.awaitAll()
-        val reachable = probed.filter { it.second != null }.sortedBy { it.second }
+        val reachable = probed.filter { it.second != null }.sortedByDescending { it.second }
         reachable.map { it.first } + probed.filter { it.second == null }.map { it.first }
     }
 
@@ -159,28 +166,32 @@ object UpdateChecker {
     private fun semverParts(value: String): List<Int> =
         Regex("\\d+").findAll(value).map { it.value.toIntOrNull() ?: 0 }.toList()
 
-    /** 探测单个地址：读取最多 128KB，返回首包耗时（毫秒）；失败返回 null。 */
+    /** 采样单个地址的吞吐（字节/秒）：读满 512KB 或跑满 2 秒即停；失败返回 null。 */
     private fun probe(url: String): Long? {
         return try {
             val request = Request.Builder()
                 .url(url)
-                .header("Range", "bytes=0-${PROBE_BYTES - 1}")
+                .header("Range", "bytes=0-${PROBE_MAX_BYTES - 1}")
                 .header("Accept-Encoding", "identity")
                 .build()
             val start = System.nanoTime()
-            client().newCall(request).execute().use { response ->
+            val bytes = client().newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return null
                 val input = response.body.byteStream()
                 val buffer = ByteArray(16 * 1024)
                 var read = 0
-                while (read < PROBE_BYTES) {
+                var elapsedMs = 0L
+                while (read < PROBE_MAX_BYTES && elapsedMs < PROBE_WINDOW_MS) {
                     val count = input.read(buffer)
                     if (count <= 0) break
                     read += count
+                    elapsedMs = (System.nanoTime() - start) / 1_000_000L
                 }
-                if (read <= 0) return null
+                read
             }
-            (System.nanoTime() - start) / 1_000_000L
+            if (bytes <= 0) return null
+            val totalMs = ((System.nanoTime() - start) / 1_000_000L).coerceAtLeast(1L)
+            bytes * 1000L / totalMs
         } catch (e: CancellationException) {
             throw e
         } catch (t: Throwable) {

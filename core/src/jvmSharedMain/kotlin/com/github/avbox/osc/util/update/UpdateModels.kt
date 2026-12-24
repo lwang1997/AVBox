@@ -29,7 +29,10 @@ sealed interface CheckResult {
 sealed interface DownloadState {
     data object Idle : DownloadState
     data object Preparing : DownloadState
-    data class Downloading(val bytes: Long, val total: Long) : DownloadState
+    /**
+     * @param speedBps 当前吞吐（字节/秒），还没测出来时为 0，UI 据此决定要不要显示速度。
+     */
+    data class Downloading(val bytes: Long, val total: Long, val speedBps: Long = 0L) : DownloadState
     data class Ready(val file: File, val info: UpdateInfo) : DownloadState
     data class Failed(val message: String) : DownloadState
     data object Canceled : DownloadState
