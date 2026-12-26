@@ -29,6 +29,7 @@ import coil3.compose.LocalPlatformContext
 import coil3.request.ImageRequest
 import com.github.avbox.osc.bean.TMDB_SOURCE_KEY
 import com.github.avbox.osc.bean.TmdbPosterCache
+import com.github.avbox.osc.util.AppLog
 import com.github.avbox.osc.util.VodPicUrls
 import com.github.avbox.osc.util.TmdbImages
 import com.github.avbox.osc.util.TmdbImageQuality
@@ -179,11 +180,20 @@ fun VodPoster(
                         posterUrl != pic -> pic
                         else -> null
                     }
+                    AppLog.i(
+                        "VodPoster error url=${posterUrl.orEmpty().takeLast(64)} " +
+                            "fallback=${fallback?.takeLast(48) ?: "none"} name=${name.orEmpty().take(16)} " +
+                            "msg=${state.result.throwable?.message.orEmpty().take(80)}",
+                    )
                     if (fallback != null && fallback != posterUrl) posterUrl = fallback else showFallback = true
                 } else {
                     showFallback = false
                     if (state is AsyncImagePainter.State.Success) {
                         imageLoaded = true
+                        // 成功也记一条：验证封面链路（TMDB 图到底出来没有）时不再有盲区。
+                        AppLog.i(
+                            "VodPoster ok url=${posterUrl.orEmpty().takeLast(64)} name=${name.orEmpty().take(16)}",
+                        )
                         onUrlShown?.invoke(posterUrl.orEmpty())
                         onImage?.invoke(state.result.image)
                     }

@@ -74,10 +74,8 @@ fun TmdbCastSection(
         TmdbCastBlock(vm, cast)
         return
     }
-    // TMDB 没演员（未配置/请求失败/条目无数据）且已落定 → 豆瓣演员名单兜底。
-    // 加载中不回退，避免先闪豆瓣再换回 TMDB。豆瓣该接口只回名字，无头像无角色。
-    val settled by vm.tmdbDetailSettled.collectAsState()
-    if (!settled) return
+    // TMDB 没演员（未配置/请求失败/条目无数据）→ 豆瓣演员名单顶上。
+    // 不再等 TMDB 落定：豆瓣先渲染加速首屏，TMDB cast 到达后走上面分支自动切换。
     val actors = douban?.actors.orEmpty()
     if (actors.isNotEmpty()) DoubanCastBlock(actors)
 }
@@ -156,11 +154,9 @@ fun TmdbGenreSection(
     year: Int,
 ) {
     val detail = rememberTmdbDetail(vm, name, altName, year)
-    val settled by vm.tmdbDetailSettled.collectAsState()
-    // TMDB 无分类（未配置/失败/条目无数据）且已落定 → 豆瓣 genres 兜底；加载中不回退。
-    val genres = detail?.genres.orEmpty().ifEmpty {
-        if (settled) douban?.genres.orEmpty() else emptyList()
-    }
+    // TMDB 无分类（未配置/失败/条目无数据）→ 豆瓣 genres 顶上；
+    // 不再等落定（加速首屏），TMDB 到达后自动切换。
+    val genres = detail?.genres.orEmpty().ifEmpty { douban?.genres.orEmpty() }
     if (genres.isEmpty()) return
     Column(
         modifier = Modifier

@@ -125,13 +125,12 @@ fun DetailContentScreen(
     }
 
     // 简介回退链：TMDB overview（Hero 内部优先）→ 源站简介 → 豆瓣简介。
-    // 豆瓣简介只在 TMDB 已落定且无 overview 时启用，避免加载中先闪豆瓣再换 TMDB。
+    // TMDB 未落定时先用豆瓣简介顶上（首屏不再干等 TMDB），TMDB 到达且有 overview 后自动覆盖。
     val tmdbDetail by host.tmdbDetail.collectAsState()
-    val tmdbSettled by host.tmdbDetailSettled.collectAsState()
     val sourceDescription = remember(info.des) { removeHtmlTag(info.des) }
     val description = sourceDescription?.takeIf { it.isNotBlank() }
         ?: tmdbDetail?.overview?.takeIf { it.isNotBlank() }
-        ?: douban?.intro?.takeIf { it.isNotBlank() && tmdbSettled }
+        ?: douban?.intro?.takeIf { it.isNotBlank() }
 
     LazyColumn(
         state = listState,

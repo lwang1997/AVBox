@@ -25,7 +25,6 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -102,7 +101,6 @@ import com.github.avbox.osc.ui.platform.screenWidthDp
 import com.github.avbox.osc.ui.platform.screenHeightDp
 import com.github.avbox.osc.ui.platform.smallestScreenWidthDp
 import com.github.avbox.osc.ui.platform.PlatformStartedEffect
-import com.github.avbox.osc.ui.platform.PlatformLoadingIndicator
 import com.github.avbox.osc.ui.platform.PlatformMorphButton
 import com.github.avbox.osc.ui.platform.statusBarInsetsIgnoringVisibility
 import com.github.avbox.osc.ui.platform.platformPreloadImage
@@ -133,8 +131,6 @@ private val DetailHeroFadeStops = arrayOf(
     0.96f to 0.92f,
     1f to 1f,
 )
-
-private const val HERO_TMDB_LOADING_TIMEOUT_MS = 1200L
 
 private const val HERO_TMDB_LOGO_TIMEOUT_MS = 1200L
 
@@ -852,24 +848,12 @@ public fun DetailHeroPoster(
     val urls = remember(images, source, sizes) { heroUrls(images, source, sizes) }
     if (urls.isEmpty()) {
         val fixedPath = if (tmdbActive) posterPathState?.takeIf { it.key == heroKey }?.path else ""
-        val resolving = (source != HeroImageSource.NONE && images == null) || fixedPath == null
-        var waitExpired by remember(title, year, epoch) { mutableStateOf(false) }
-        LaunchedEffect(title, year, epoch, resolving) {
-            waitExpired = false
-            if (resolving) {
-                delay(HERO_TMDB_LOADING_TIMEOUT_MS)
-                waitExpired = true
-            }
-        }
         val fixedUrl = fixedPath?.takeIf { it.isNotEmpty() }?.let { tmdbUrlOf(it, sizes.poster) }
         LaunchedEffect(fixedUrl, picture) {
             val url = fixedUrl ?: picture
             if (!url.isNullOrEmpty()) onBackdropPic(url)
         }
-        if (resolving && !waitExpired) {
-            DetailHeroPosterLoading(modifier)
-            return
-        }
+        // 不再转圈等 TMDB：站点封面直接顶上（VodPoster 内部还会拿它垫底）。
         VodPoster(
             name = title,
             pic = picture,
@@ -947,17 +931,6 @@ public fun DetailHeroPoster(
                 }
             },
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun DetailHeroPosterLoading(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier.fillMaxSize(),
-        contentAlignment = Alignment.Center,
-    ) {
-        PlatformLoadingIndicator(Modifier.size(64.dp))
     }
 }
 
